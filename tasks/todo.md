@@ -339,14 +339,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] An unposted draft can be saved and restored locally
-- [ ] Posting a draft creates a real journal and removes or marks the draft posted
-- [ ] A draft does not change derived account balances
+- [x] An unposted draft can be saved and restored locally
+- [x] Posting a draft creates a real journal and removes or marks the draft posted
+- [x] A draft does not change derived account balances
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: refresh keeps an unposted draft and does not change the posted balance
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: refresh keeps an unposted draft and does not change the posted balance
 
 **Dependencies:** Task 9
 

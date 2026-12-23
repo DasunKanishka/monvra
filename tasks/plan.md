@@ -105,13 +105,13 @@ See `tasks/todo.md`.
 
 - [x] Task 11: Add reconciliation sessions
 - [x] Task 12: Record audit events and include ledger records in export and deletion
-- [ ] Task 13: Save local unposted transaction drafts
+- [x] Task 13: Save local unposted transaction drafts
 
 ### Checkpoint: Records
 
-- [ ] Reconciliation mismatch stays visible and invents no transaction
-- [ ] Export and deletion cover the owner’s books
-- [ ] Drafts do not change posted balances
+- [x] Reconciliation mismatch stays visible and invents no transaction
+- [x] Export and deletion cover the owner’s books
+- [x] Drafts do not change posted balances
 
 ### Phase 5: Verification, docs, review
 

@@ -1,4 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  listLedgerDrafts,
+  removeLedgerDraft,
+  saveLedgerDraft,
+  type LedgerDraft,
+} from '../../lib/ledger-drafts';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { formatMinor, parseMajorToMinor } from './money';
@@ -51,6 +57,14 @@ export function TransactionForm() {
   const [splitEnabled, setSplitEnabled] = useState(false);
   const [splitCategoryId, setSplitCategoryId] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
+  const [splitAmountA, setSplitAmountA] = useState('');
+  const [date, setDate] = useState(todayIso);
+  const [amount, setAmount] = useState('');
+  const [payee, setPayee] = useState('');
+  const [notes, setNotes] = useState('');
+  const [destinationAmount, setDestinationAmount] = useState('');
+  const [overrideRate, setOverrideRate] = useState('');
+  const [draftId, setDraftId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -116,14 +130,78 @@ export function TransactionForm() {
     );
   }
 
+  function applyDraft(draft: LedgerDraft) {
+    setDraftId(draft.id);
+    setDate(draft.date);
+    setKind(
+      draft.kind === 'income' ||
+        draft.kind === 'transfer' ||
+        draft.kind === 'card_payment' ||
+        draft.kind === 'opening_balance'
+        ? draft.kind
+        : 'expense',
+    );
+    setAccountId(draft.accountId);
+    setFromAccountId(draft.fromAccountId ?? draft.accountId);
+    setToAccountId(draft.toAccountId ?? '');
+    setCardAccountId(draft.cardAccountId ?? '');
+    setCategoryId(draft.categoryId ?? '');
+    setAmount(draft.amount);
+    setPayee(draft.payee);
+    setNotes(draft.notes);
+    setDestinationAmount(draft.destinationAmount ?? '');
+    setOverrideRate(draft.overrideRate ?? '');
+    setSplitEnabled(Boolean(draft.splitEnabled));
+    setSplitCategoryId(draft.splitCategoryId ?? '');
+    setSplitAmount(draft.splitAmount ?? '');
+    setSplitAmountA(draft.splitAmountA ?? '');
+  }
+
   useEffect(() => {
     void load();
+    void listLedgerDrafts()
+      .then((drafts) => {
+        const latest = drafts[0];
+        if (latest) {
+          applyDraft(latest);
+        }
+      })
+      .catch(() => {
+        setError('Could not restore the local draft.');
+      });
     function refresh() {
       void load();
     }
     window.addEventListener('monvra:ledger-changed', refresh);
     return () => window.removeEventListener('monvra:ledger-changed', refresh);
   }, []);
+
+  async function onSaveDraft() {
+    setError(null);
+    try {
+      const saved = await saveLedgerDraft({
+        date,
+        kind,
+        accountId,
+        fromAccountId,
+        toAccountId,
+        cardAccountId,
+        categoryId,
+        amount,
+        destinationAmount,
+        overrideRate,
+        payee,
+        notes,
+        splitEnabled,
+        splitCategoryId,
+        splitAmount,
+        splitAmountA,
+      });
+      setDraftId(saved.id);
+    } catch {
+      setError('Could not save the draft on this device.');
+    }
+  }
 
   const selectedAccount = accounts?.find((account) => account.id === accountId);
   const fromAccount = accounts?.find((account) => account.id === fromAccountId);
@@ -143,11 +221,10 @@ export function TransactionForm() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    const form = new FormData(event.currentTarget);
-    const date = String(form.get('date') ?? '');
-    const payee = String(form.get('payee') ?? '').trim();
-    const notes = String(form.get('notes') ?? '').trim();
-    const amountValue = String(form.get('amount') ?? '');
+    const postedDate = date;
+    const postedPayee = payee.trim();
+    const postedNotes = notes.trim();
+    const amountValue = amount;
 
     const currencyAccount =
       kind === 'transfer' || kind === 'card_payment'
@@ -167,18 +244,18 @@ export function TransactionForm() {
     let body: Record<string, unknown>;
     if (kind === 'transfer') {
       body = {
-        date,
+        date: postedDate,
         kind,
         fromAccountId,
         toAccountId,
         amountMinor,
         currency: currencyAccount.currency,
-        payee,
-        notes,
+        payee: postedPayee,
+        notes: postedNotes,
       };
       if (crossCurrencyTransfer && toAccount) {
         const destinationMinor = parseMajorToMinor(
-          String(form.get('destinationAmount') ?? ''),
+          destinationAmount,
           minorUnits.get(toAccount.currency) ?? 2,
         );
         if (destinationMinor === null) {
@@ -186,48 +263,45 @@ export function TransactionForm() {
           return;
         }
         body.toAmountMinor = destinationMinor;
-        const overrideRate = String(form.get('overrideRate') ?? '').trim();
-        if (overrideRate) {
-          body.overrideRate = overrideRate;
+        const postedOverride = overrideRate.trim();
+        if (postedOverride) {
+          body.overrideRate = postedOverride;
         }
       }
     } else if (kind === 'card_payment') {
       body = {
-        date,
+        date: postedDate,
         kind,
         fromAccountId,
         cardAccountId,
         amountMinor,
         currency: currencyAccount.currency,
-        payee,
-        notes,
+        payee: postedPayee,
+        notes: postedNotes,
       };
     } else if (kind === 'opening_balance') {
       body = {
-        date,
+        date: postedDate,
         kind,
         accountId,
         amountMinor,
         currency: currencyAccount.currency,
       };
     } else if (splitEnabled) {
-      const firstMinor = parseMajorToMinor(
-        String(form.get('splitAmountA') ?? ''),
-        minorUnit,
-      );
+      const firstMinor = parseMajorToMinor(splitAmountA, minorUnit);
       const secondMinor = parseMajorToMinor(splitAmount, minorUnit);
       if (firstMinor === null || secondMinor === null) {
         setError('Split lines must use the original currency.');
         return;
       }
       body = {
-        date,
+        date: postedDate,
         kind,
         accountId,
         amountMinor,
         currency: currencyAccount.currency,
-        payee,
-        notes,
+        payee: postedPayee,
+        notes: postedNotes,
         splits: [
           { categoryId, amountMinor: firstMinor },
           { categoryId: splitCategoryId, amountMinor: secondMinor },
@@ -235,13 +309,13 @@ export function TransactionForm() {
       };
     } else {
       body = {
-        date,
+        date: postedDate,
         kind,
         accountId,
         amountMinor,
         currency: currencyAccount.currency,
-        payee,
-        notes,
+        payee: postedPayee,
+        notes: postedNotes,
         ...(categoryId ? { categoryId } : {}),
       };
     }
@@ -264,6 +338,15 @@ export function TransactionForm() {
         );
         return;
       }
+      if (draftId) {
+        await removeLedgerDraft(draftId);
+        setDraftId(null);
+      }
+      setAmount('');
+      setPayee('');
+      setNotes('');
+      setDestinationAmount('');
+      setOverrideRate('');
       window.dispatchEvent(new Event('monvra:ledger-changed'));
       await load();
     } catch {
@@ -304,7 +387,8 @@ export function TransactionForm() {
       <p className="mt-2 max-w-xl text-muted">
         Post income, expense, transfers, card payments, opening balances, and
         reversals. Original amounts stay in the account currency. Balances come
-        from posted entries only.
+        from posted entries only. Unposted drafts stay on this device until you
+        post them.
       </p>
       {accounts && categories && transactions ? (
         <>
@@ -344,7 +428,8 @@ export function TransactionForm() {
                 name="date"
                 label="Date"
                 type="date"
-                defaultValue={todayIso()}
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
                 required
               />
               {kind === 'transfer' || kind === 'card_payment' ? (
@@ -470,6 +555,8 @@ export function TransactionForm() {
                 name="amount"
                 label="Transaction amount"
                 inputMode="decimal"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
                 required
               />
               {crossCurrencyTransfer ? (
@@ -479,6 +566,10 @@ export function TransactionForm() {
                     name="destinationAmount"
                     label="Destination amount"
                     inputMode="decimal"
+                    value={destinationAmount}
+                    onChange={(event) =>
+                      setDestinationAmount(event.target.value)
+                    }
                     required
                   />
                   <Input
@@ -486,6 +577,8 @@ export function TransactionForm() {
                     name="overrideRate"
                     label="Override rate"
                     inputMode="decimal"
+                    value={overrideRate}
+                    onChange={(event) => setOverrideRate(event.target.value)}
                   />
                 </>
               ) : null}
@@ -494,8 +587,20 @@ export function TransactionForm() {
               kind === 'transfer' ||
               kind === 'card_payment' ? (
                 <>
-                  <Input id="txn-payee" name="payee" label="Payee" />
-                  <Input id="txn-notes" name="notes" label="Notes" />
+                  <Input
+                    id="txn-payee"
+                    name="payee"
+                    label="Payee"
+                    value={payee}
+                    onChange={(event) => setPayee(event.target.value)}
+                  />
+                  <Input
+                    id="txn-notes"
+                    name="notes"
+                    label="Notes"
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                  />
                 </>
               ) : null}
               {kind === 'expense' || kind === 'income' ? (
@@ -515,6 +620,8 @@ export function TransactionForm() {
                     name="splitAmountA"
                     label="First split amount"
                     inputMode="decimal"
+                    value={splitAmountA}
+                    onChange={(event) => setSplitAmountA(event.target.value)}
                   />
                   <label
                     className="flex flex-col gap-2 text-sm text-ink"
@@ -548,7 +655,20 @@ export function TransactionForm() {
                   />
                 </>
               ) : null}
-              <div className="md:col-span-2">
+              {draftId ? (
+                <p className="text-sm text-muted md:col-span-2">
+                  Unposted draft saved on this device. It does not change posted
+                  balances.
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-3 md:col-span-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void onSaveDraft()}
+                >
+                  Save draft
+                </Button>
                 <Button type="submit" disabled={pending}>
                   {pending ? 'Posting transaction' : 'Post transaction'}
                 </Button>

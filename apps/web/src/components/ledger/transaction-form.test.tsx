@@ -1,11 +1,14 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
+import { listLedgerDrafts, removeLedgerDraft } from '../../lib/ledger-drafts';
 import { TransactionForm } from './transaction-form';
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
+  const drafts = await listLedgerDrafts();
+  await Promise.all(drafts.map((draft) => removeLedgerDraft(draft.id)));
 });
 
 function jsonResponse(body: unknown, ok = true) {
@@ -206,4 +209,123 @@ test('a missing cross-currency rate stays visible and does not invent a posting'
     /no usable exchange rate/i,
   );
   expect(screen.getByText(/no transactions yet/i)).toBeInTheDocument();
+});
+
+function stubLedgerFetch(options?: {
+  accounts?: Array<typeof cashAccount>;
+  onPost?: () => void;
+}) {
+  const accounts = options?.accounts ?? [{ ...cashAccount }];
+  const transactions: Array<Record<string, unknown>> = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/currencies') {
+        return jsonResponse({
+          currencies: [{ code: 'LKR', name: 'Sri Lanka Rupee', minorUnit: 2 }],
+        });
+      }
+      if (url === '/api/ledger/accounts') {
+        return jsonResponse({ accounts });
+      }
+      if (url === '/api/ledger/categories') {
+        return jsonResponse({ categories: [foodCategory] });
+      }
+      if (url === '/api/ledger/transactions' && init?.method === 'POST') {
+        options?.onPost?.();
+        const body = JSON.parse(String(init.body)) as {
+          amountMinor: number;
+          currency: string;
+          payee?: string;
+        };
+        accounts[0] = { ...cashAccount, balanceMinor: -body.amountMinor };
+        const created = {
+          id: 'txn-draft-post',
+          journalId: 'jnl-draft-post',
+          kind: 'expense',
+          accountId: cashAccount.id,
+          categoryId: foodCategory.id,
+          originalAmountMinor: body.amountMinor,
+          originalCurrency: body.currency,
+          payee: body.payee ?? '',
+          notes: '',
+          balanceMinor: -body.amountMinor,
+          reversed: false,
+        };
+        transactions.push(created);
+        return jsonResponse(created);
+      }
+      if (url === '/api/ledger/transactions') {
+        return jsonResponse({ transactions });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+}
+
+test('saving a draft does not change the derived balance', async () => {
+  const user = userEvent.setup();
+  let posted = false;
+  stubLedgerFetch({
+    onPost: () => {
+      posted = true;
+    },
+  });
+
+  render(<TransactionForm />);
+  expect(await screen.findByText(/Cash tin · LKR · 0.00/)).toBeInTheDocument();
+
+  await user.selectOptions(screen.getByLabelText('Account'), 'acct-cash');
+  await user.type(screen.getByLabelText('Transaction amount'), '25.00');
+  await user.type(screen.getByLabelText('Payee'), 'Market');
+  await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+  expect(posted).toBe(false);
+  expect(await screen.findByText(/Cash tin · LKR · 0.00/)).toBeInTheDocument();
+  expect(screen.getByText(/no transactions yet/i)).toBeInTheDocument();
+  expect(
+    screen.getByText(/unposted draft saved on this device/i),
+  ).toBeInTheDocument();
+});
+
+test('a saved draft is restored after reload without posting', async () => {
+  const user = userEvent.setup();
+  stubLedgerFetch();
+
+  const first = render(<TransactionForm />);
+  expect(await screen.findByText(/no transactions yet/i)).toBeInTheDocument();
+  await user.type(screen.getByLabelText('Transaction amount'), '25.00');
+  await user.type(screen.getByLabelText('Payee'), 'Market');
+  await user.click(screen.getByRole('button', { name: 'Save draft' }));
+  first.unmount();
+
+  render(<TransactionForm />);
+  expect(await screen.findByDisplayValue('25.00')).toBeInTheDocument();
+  expect(screen.getByDisplayValue('Market')).toBeInTheDocument();
+  expect(screen.getByText(/Cash tin · LKR · 0.00/)).toBeInTheDocument();
+  expect(screen.getByText(/no transactions yet/i)).toBeInTheDocument();
+});
+
+test('posting a restored draft creates a journal and clears the draft', async () => {
+  const user = userEvent.setup();
+  stubLedgerFetch();
+
+  const first = render(<TransactionForm />);
+  expect(await screen.findByText(/no transactions yet/i)).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('Category'), 'cat-food');
+  await user.type(screen.getByLabelText('Transaction amount'), '25.00');
+  await user.type(screen.getByLabelText('Payee'), 'Market');
+  await user.click(screen.getByRole('button', { name: 'Save draft' }));
+  first.unmount();
+
+  render(<TransactionForm />);
+  expect(await screen.findByDisplayValue('Market')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Post transaction' }));
+
+  expect(await screen.findByText('Market')).toBeInTheDocument();
+  expect(screen.getByText(/Cash tin · LKR · -25.00/)).toBeInTheDocument();
+  expect(
+    screen.queryByText(/unposted draft saved on this device/i),
+  ).not.toBeInTheDocument();
 });
