@@ -283,14 +283,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] An enrolled user can start a reconciliation session and mark transactions cleared
-- [ ] The session finishes only when the cleared total matches the statement balance
-- [ ] A mismatch stays visible and creates no balancing transaction
+- [x] An enrolled user can start a reconciliation session and mark transactions cleared
+- [x] The session finishes only when the cleared total matches the statement balance
+- [x] A mismatch stays visible and creates no balancing transaction
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] `pnpm --filter @monvra/web test`
+- [x] `pnpm --filter @monvra/api test`
+- [x] `pnpm --filter @monvra/web test`
 
 **Dependencies:** Task 8, Task 9
 

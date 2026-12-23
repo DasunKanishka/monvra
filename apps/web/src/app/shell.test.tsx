@@ -249,7 +249,7 @@ test('the signed-in shell shows no fake finance figures', async () => {
   ).toBeInTheDocument();
   expect(screen.getByText(/no transactions yet/i)).toBeInTheDocument();
   expect(
-    screen.getByText(/reconciliation is not available yet/i),
+    await screen.findByRole('heading', { name: 'Reconciliation' }),
   ).toBeInTheDocument();
   expect(
     await screen.findByRole('heading', { name: 'Rate book' }),

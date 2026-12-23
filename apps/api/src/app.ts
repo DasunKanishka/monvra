@@ -595,6 +595,15 @@ export function createApp({
     app.patch('/api/ledger/journals/:id', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
+    app.post('/api/ledger/reconciliations', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/ledger/reconciliations/:id/clear', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/ledger/reconciliations/:id/finish', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
   }
 
   app.notFound(() => jsonError('not_found', 'Route not found', 404));

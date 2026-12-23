@@ -1214,3 +1214,154 @@ test('changing primary currency does not rewrite posted FX snapshots', async () 
     originalCurrency: 'USD',
   });
 });
+
+test('reconciliation finishes only when the cleared total matches the statement', async () => {
+  const app = createTestApp();
+  const email = `ledger-recon-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'opening_balance',
+    accountId: account.id,
+    amountMinor: 100000,
+    currency: 'LKR',
+  });
+  const expense = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'expense',
+    accountId: account.id,
+    amountMinor: 25000,
+    currency: 'LKR',
+    payee: 'Market',
+  });
+  const expenseId = ((await expense.json()) as { id: string }).id;
+  const openingListed = await app.request('/api/ledger/transactions', {
+    headers: { origin, cookie: cookies },
+  });
+  const openingId = (
+    (await openingListed.json()) as {
+      transactions: Array<{ id: string; kind: string }>;
+    }
+  ).transactions.find((item) => item.kind === 'opening_balance')?.id;
+
+  const started = await app.request('/api/ledger/reconciliations', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      accountId: account.id,
+      statementDate: '2026-12-23',
+      statementBalanceMinor: 75000,
+      statementCurrency: 'LKR',
+    }),
+  });
+  expect(started.status).toBe(200);
+  const session = (await started.json()) as { id: string };
+
+  const cleared = await app.request(
+    `/api/ledger/reconciliations/${session.id}/clear`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({ transactionIds: [openingId, expenseId] }),
+    },
+  );
+  expect(cleared.status).toBe(200);
+
+  const finished = await app.request(
+    `/api/ledger/reconciliations/${session.id}/finish`,
+    {
+      method: 'POST',
+      headers: { origin, cookie: cookies },
+    },
+  );
+  expect(finished.status).toBe(200);
+  expect(await finished.json()).toMatchObject({
+    status: 'finished',
+    clearedTotalMinor: 75000,
+    differenceMinor: 0,
+  });
+});
+
+test('a reconciliation mismatch stays visible and invents no transaction', async () => {
+  const app = createTestApp();
+  const email = `ledger-recon-miss-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'opening_balance',
+    accountId: account.id,
+    amountMinor: 100000,
+    currency: 'LKR',
+  });
+
+  const started = await app.request('/api/ledger/reconciliations', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      accountId: account.id,
+      statementDate: '2026-12-23',
+      statementBalanceMinor: 90000,
+      statementCurrency: 'LKR',
+    }),
+  });
+  const session = (await started.json()) as { id: string };
+  const listed = await app.request('/api/ledger/transactions', {
+    headers: { origin, cookie: cookies },
+  });
+  const openingId = (
+    (await listed.json()) as { transactions: Array<{ id: string }> }
+  ).transactions[0]?.id;
+  await app.request(`/api/ledger/reconciliations/${session.id}/clear`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ transactionIds: [openingId] }),
+  });
+
+  const finished = await app.request(
+    `/api/ledger/reconciliations/${session.id}/finish`,
+    {
+      method: 'POST',
+      headers: { origin, cookie: cookies },
+    },
+  );
+  expect(finished.status).toBe(400);
+  const payload = (await finished.json()) as {
+    error?: { code?: string };
+    differenceMinor?: number;
+  };
+  expect(payload.error?.code ?? '').toMatch(/mismatch|invalid/);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const journals = await pool.query<{ count: string }>(
+    'SELECT count(*)::text AS count FROM journal_entry WHERE "userId" = $1',
+    [user.rows[0]?.id],
+  );
+  expect(journals.rows[0]?.count).toBe('1');
+
+  const sessionRow = await pool.query<{ status: string }>(
+    'SELECT status FROM reconciliation_session WHERE id = $1',
+    [session.id],
+  );
+  expect(sessionRow.rows[0]?.status).toBe('open');
+});

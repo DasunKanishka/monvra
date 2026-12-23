@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ConvertForm } from '../components/fx/convert-form';
 import { RateBook } from '../components/fx/rate-book';
 import { AccountList } from '../components/ledger/account-list';
+import { Reconciliation } from '../components/ledger/reconciliation';
 import { TransactionForm } from '../components/ledger/transaction-form';
 import { AccountData } from '../components/auth/account-data';
 import { AccountSettings } from '../components/auth/account-settings';
@@ -15,7 +16,6 @@ import { BrandLogo } from '../components/shell/brand-logo';
 import { HealthStatus } from '../components/shell/health-status';
 import { SourceOffer } from '../components/shell/source-offer';
 import { Button } from '../components/ui/button';
-import { EmptyState } from '../components/ui/empty-state';
 import { LoadingState } from '../components/ui/loading-state';
 import { getSession, signOut, type AuthSession } from '../lib/auth';
 import { ThemeProvider } from '../theme/theme-provider';
@@ -90,6 +90,9 @@ export function App() {
             <a href="#transactions" className="pl-3 text-sm text-ink">
               Transactions
             </a>
+            <a href="#reconciliation" className="pl-3 text-sm text-ink">
+              Reconciliation
+            </a>
             <a href="#rate-book" className="pl-3 text-sm text-ink">
               FX rates
             </a>
@@ -158,10 +161,7 @@ export function App() {
                 <HealthStatus />
                 <AccountList />
                 <TransactionForm />
-                <EmptyState
-                  title="Reconciliation is not available yet"
-                  description="Statement matching comes next. Posted history stays empty until you record a transaction."
-                />
+                <Reconciliation />
                 <div id="rate-book">
                   <RateBook />
                 </div>

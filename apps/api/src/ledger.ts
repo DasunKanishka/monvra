@@ -127,6 +127,17 @@ const reverseSchema = z.object({
   memo: z.string().optional(),
 });
 
+const reconciliationStartSchema = z.object({
+  accountId: z.string().min(1),
+  statementDate: dateSchema,
+  statementBalanceMinor: z.number().int(),
+  statementCurrency: z.string(),
+});
+
+const reconciliationClearSchema = z.object({
+  transactionIds: z.array(z.string().min(1)).min(1),
+});
+
 type SessionGate = (
   headers: Headers,
 ) => Promise<{ error: Response } | { session: { user: { id: string } } }>;
@@ -258,6 +269,42 @@ async function listAccounts(database: Pool, userId: string) {
     [userId],
   );
   return result.rows.map(serializeAccount);
+}
+
+async function clearedAccountTotal(
+  database: Pool,
+  userId: string,
+  accountId: string,
+  statementDate: string,
+): Promise<number> {
+  const result = await database.query<{ total: string | number }>(
+    `SELECT COALESCE(SUM(
+        CASE
+          WHEN posted.id IS NULL THEN 0
+          WHEN la.type = 'liability' AND posted.direction = 'credit' THEN posted."amountMinor"
+          WHEN la.type = 'liability' AND posted.direction = 'debit' THEN -posted."amountMinor"
+          WHEN posted.direction = 'debit' THEN posted."amountMinor"
+          ELSE -posted."amountMinor"
+        END
+      ), 0) AS total
+      FROM "financial_account" fa
+      JOIN "ledger_account" la ON la.id = fa."ledgerAccountId"
+      LEFT JOIN "ledger_transaction" t
+        ON t."financialAccountId" = fa.id
+        AND t."userId" = fa."userId"
+        AND t.cleared = true
+        AND t.reversed = false
+      LEFT JOIN "journal_entry" journal
+        ON journal.id = t."journalId"
+        AND journal.status = 'posted'
+        AND journal.date <= $3
+      LEFT JOIN "posting" posted
+        ON posted."journalId" = journal.id
+        AND posted."ledgerAccountId" = la.id
+      WHERE fa.id = $1 AND fa."userId" = $2`,
+    [accountId, userId, statementDate],
+  );
+  return asSafeInteger(result.rows[0]?.total ?? 0);
 }
 
 async function loadFinancialAccount(
@@ -630,6 +677,7 @@ export function registerLedgerRoutes(
       originalAmountMinor: string | number;
       originalCurrency: string;
       reversed: boolean;
+      cleared: boolean;
     }>(
       `SELECT
           t.id,
@@ -643,7 +691,8 @@ export function registerLedgerRoutes(
           t.notes,
           t."originalAmountMinor",
           t."originalCurrency",
-          t.reversed
+          t.reversed,
+          t.cleared
         FROM "ledger_transaction" t
         JOIN "journal_entry" j ON j.id = t."journalId"
         JOIN "financial_account" fa ON fa.id = t."financialAccountId"
@@ -665,6 +714,7 @@ export function registerLedgerRoutes(
         originalAmountMinor: asSafeInteger(row.originalAmountMinor),
         originalCurrency: row.originalCurrency,
         reversed: row.reversed,
+        cleared: row.cleared,
       })),
     });
   });
@@ -1272,5 +1322,209 @@ export function registerLedgerRoutes(
       'Posted journals cannot be edited in place',
       409,
     );
+  });
+
+  app.post('/api/ledger/reconciliations', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return jsonError(
+        'invalid_reconciliation',
+        'Reconciliation is invalid',
+        400,
+      );
+    }
+    const parsed = reconciliationStartSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError(
+        'invalid_reconciliation',
+        'Reconciliation is invalid',
+        400,
+      );
+    }
+    if (!database) {
+      return jsonError('not_found', 'Reconciliation is unavailable', 404);
+    }
+    const account = await loadFinancialAccount(
+      database,
+      result.session.user.id,
+      parsed.data.accountId,
+    );
+    if (!account || account.currency !== parsed.data.statementCurrency) {
+      return jsonError(
+        'invalid_reconciliation',
+        'Reconciliation is invalid',
+        400,
+      );
+    }
+    const sessionId = crypto.randomUUID();
+    await database.query(
+      `INSERT INTO "reconciliation_session"
+        (id, "userId", "financialAccountId", "statementDate", "statementBalanceMinor", "statementCurrency", status)
+       VALUES ($1, $2, $3, $4, $5, $6, 'open')`,
+      [
+        sessionId,
+        result.session.user.id,
+        account.id,
+        parsed.data.statementDate,
+        parsed.data.statementBalanceMinor,
+        parsed.data.statementCurrency,
+      ],
+    );
+    const clearedTotalMinor = await clearedAccountTotal(
+      database,
+      result.session.user.id,
+      account.id,
+      parsed.data.statementDate,
+    );
+    return c.json({
+      id: sessionId,
+      accountId: account.id,
+      statementDate: parsed.data.statementDate,
+      statementBalanceMinor: parsed.data.statementBalanceMinor,
+      statementCurrency: parsed.data.statementCurrency,
+      status: 'open',
+      clearedTotalMinor,
+      differenceMinor: clearedTotalMinor - parsed.data.statementBalanceMinor,
+    });
+  });
+
+  app.post('/api/ledger/reconciliations/:id/clear', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return jsonError(
+        'invalid_reconciliation',
+        'Reconciliation is invalid',
+        400,
+      );
+    }
+    const parsed = reconciliationClearSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError(
+        'invalid_reconciliation',
+        'Reconciliation is invalid',
+        400,
+      );
+    }
+    if (!database) {
+      return jsonError('not_found', 'Reconciliation is unavailable', 404);
+    }
+    const session = await database.query<{
+      id: string;
+      financialAccountId: string;
+      statementDate: string;
+      statementBalanceMinor: string | number;
+      status: string;
+    }>(
+      `SELECT id, "financialAccountId", "statementDate"::text AS "statementDate", "statementBalanceMinor", status
+       FROM "reconciliation_session"
+       WHERE id = $1 AND "userId" = $2`,
+      [c.req.param('id'), result.session.user.id],
+    );
+    const row = session.rows[0];
+    if (!row || row.status !== 'open') {
+      return jsonError(
+        'invalid_reconciliation',
+        'Reconciliation is invalid',
+        400,
+      );
+    }
+    await database.query(
+      `UPDATE "ledger_transaction"
+       SET cleared = true
+       WHERE "userId" = $1
+         AND "financialAccountId" = $2
+         AND id = ANY($3::text[])`,
+      [
+        result.session.user.id,
+        row.financialAccountId,
+        parsed.data.transactionIds,
+      ],
+    );
+    const clearedTotalMinor = await clearedAccountTotal(
+      database,
+      result.session.user.id,
+      row.financialAccountId,
+      row.statementDate.slice(0, 10),
+    );
+    const statementBalanceMinor = asSafeInteger(row.statementBalanceMinor);
+    return c.json({
+      id: row.id,
+      status: 'open',
+      clearedTotalMinor,
+      differenceMinor: clearedTotalMinor - statementBalanceMinor,
+    });
+  });
+
+  app.post('/api/ledger/reconciliations/:id/finish', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    if (!database) {
+      return jsonError('not_found', 'Reconciliation is unavailable', 404);
+    }
+    const session = await database.query<{
+      id: string;
+      financialAccountId: string;
+      statementDate: string;
+      statementBalanceMinor: string | number;
+      status: string;
+    }>(
+      `SELECT id, "financialAccountId", "statementDate"::text AS "statementDate", "statementBalanceMinor", status
+       FROM "reconciliation_session"
+       WHERE id = $1 AND "userId" = $2`,
+      [c.req.param('id'), result.session.user.id],
+    );
+    const row = session.rows[0];
+    if (!row || row.status !== 'open') {
+      return jsonError(
+        'invalid_reconciliation',
+        'Reconciliation is invalid',
+        400,
+      );
+    }
+    const clearedTotalMinor = await clearedAccountTotal(
+      database,
+      result.session.user.id,
+      row.financialAccountId,
+      row.statementDate.slice(0, 10),
+    );
+    const statementBalanceMinor = asSafeInteger(row.statementBalanceMinor);
+    const differenceMinor = clearedTotalMinor - statementBalanceMinor;
+    if (differenceMinor !== 0) {
+      return Response.json(
+        {
+          error: {
+            code: 'reconciliation_mismatch',
+            message: 'Cleared total does not match the statement',
+          },
+          differenceMinor,
+          clearedTotalMinor,
+        },
+        { status: 400 },
+      );
+    }
+    await database.query(
+      `UPDATE "reconciliation_session" SET status = 'finished' WHERE id = $1 AND "userId" = $2`,
+      [row.id, result.session.user.id],
+    );
+    return c.json({
+      id: row.id,
+      status: 'finished',
+      clearedTotalMinor,
+      differenceMinor: 0,
+    });
   });
 }
