@@ -1,8 +1,8 @@
 # Monvra
 
-Monvra is a personal financial intelligence platform for Sri Lanka. This repository currently contains the approved research baseline, the runnable foundation, and the identity module: registration, login, TOTP, passkeys, sessions, preferences, export, deletion, and local operator recovery.
+Monvra is a personal financial intelligence platform for Sri Lanka. This repository currently contains the approved research baseline, the runnable foundation, the identity module, and a manual FX module: currency catalogue, per-user rate history, conversion snapshots, registration, login, TOTP, passkeys, sessions, preferences, export, deletion, and local operator recovery.
 
-The financial workspace still has no ledger, FX rates, imports, budgets, or reports. Those modules stay unavailable in the shell. The UI does not invent balances, transactions, or charts.
+The signed-in shell can open the FX rate book and conversion form. Ledger, imports, budgets, and reports stay unavailable. The UI does not invent balances, transactions, charts, or market rates. Automatic FX feeds, including CBSL ingestion, are not part of this build.
 
 Licence: `AGPL-3.0-or-later`. Network users can obtain the Corresponding Source from the running app and from this repository.
 
@@ -77,7 +77,7 @@ The Vite preview server keeps `script-src 'self'`, and adds Cloudflare Turnstile
 | `pnpm format:check`             | Prettier check                         |
 | `pnpm typecheck`                | TypeScript                             |
 | `pnpm test`                     | Unit and component tests               |
-| `pnpm test:e2e`                 | Playwright shell tests                 |
+| `pnpm test:e2e`                 | Playwright shell and FX tests          |
 | `docker compose up --build`     | API and PostgreSQL                     |
 | `docker compose down`           | Stop Compose                           |
 
@@ -87,16 +87,18 @@ Local operator recovery, when email cannot be sent, is documented in `docs/deplo
 
 - `apps/web` — React, Vite, Tailwind CSS v4, PWA shell
 - `apps/api` — Hono API for Node and Cloudflare Workers
-- `packages/domain` — host-independent money and persistence ports
-- `packages/infra-db` — PostgreSQL and D1 adapters, foundation and identity migrations
+- `packages/domain` — host-independent money, currency catalogue, integer FX ratios, and conversion
+- `packages/infra-db` — PostgreSQL and D1 adapters, foundation, identity, and FX migrations
 - `packages/infra-files` — filesystem and R2 adapters
 - `packages/config` — shared TypeScript config
 
 `packages/domain` must not import Cloudflare, D1, R2, Hono, or React.
 
-Identity migrations add Better Auth tables, including TOTP, passkeys, sessions, and rate-limit storage. Ledger tables belong to the `ledger` module.
+Identity migrations add Better Auth tables, including TOTP, passkeys, sessions, and rate-limit storage. FX migrations add the ISO catalogue, per-user rate history, and conversion snapshots. Ledger tables belong to the `ledger` module.
 
-Default locale is International English. Default timezone is `Asia/Colombo`. Default currency is `LKR`. Changing primary currency stores a preference only. It does not convert or invent amounts.
+Default locale is International English. Default timezone is `Asia/Colombo`. Default currency is `LKR`. Preference writes accept catalogue codes only. Changing primary currency stores a preference only. It does not convert or rewrite stored FX snapshots.
+
+FX rates are entered by the signed-in user. History is append-only. Conversion keeps the original amount, stores an integer ratio, and fails closed when no usable rate exists. Account export includes that user’s FX rates and snapshots. Password-confirmed deletion removes those rows.
 
 Passwords are hashed with Better Auth `scrypt`. That cost is not weakened to fit the Workers Free 10 ms CPU cap. Docker and local Node remain the dogfood runtime if a future Worker cannot verify `scrypt` honestly.
 

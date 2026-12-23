@@ -18,3 +18,6 @@
 - Better Auth rate limiting for registration, login, and TOTP. Turnstile is required only when both Turnstile keys are configured. Missing keys are a documented bot-protection gap.
 - Local operator recovery for unlock, TOTP reset, and password reset. Email delivery is not claimed.
 - The PWA service worker does not cache `/api/*` or `/health`.
+- Manual FX: ISO 4217 catalogue with cited minor-unit exponents, per-user append-only rate history, integer-ratio conversion, and immutable snapshots. Rates stay user-entered. Automatic CBSL or paid FX feeds are not included.
+- FX endpoints require an enrolled TOTP session and filter by owner. Preference currency must be a catalogue code. Account export includes FX rates and snapshots; deletion removes those rows.
+- Signed-in rate-book and conversion surfaces. Ledger, imports, budgets, and reports remain unavailable.

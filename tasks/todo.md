@@ -323,14 +323,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] README, CHANGELOG, security model, and privacy draft describe manual FX behaviour
-- [ ] Feature checklist records manual catalogue, rates, and conversion without claiming automatic feeds
-- [ ] Docs do not claim CBSL ingestion, ledger posting, or production deploy
+- [x] README, CHANGELOG, security model, and privacy draft describe manual FX behaviour
+- [x] Feature checklist records manual catalogue, rates, and conversion without claiming automatic feeds
+- [x] Docs do not claim CBSL ingestion, ledger posting, or production deploy
 
 **Verification:**
 
-- [ ] Manual check: docs do not claim automatic FX or production deploy
-- [ ] Manual check: checklist still excludes bank aggregation and asset tracking
+- [x] Manual check: docs do not claim automatic FX or production deploy
+- [x] Manual check: checklist still excludes bank aggregation and asset tracking
 
 **Dependencies:** Task 10, Task 11
 

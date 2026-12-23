@@ -6,6 +6,7 @@ Legend:
 
 - `foundation` — present in the foundation module
 - `identity` — present in the identity module
+- `fx` — present in the FX module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -31,6 +32,10 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Passkeys that still require TOTP | identity |
 | Identity export and password-confirmed deletion | identity |
 | Auth rate limits and optional Turnstile | identity |
+| ISO currency catalogue and minor-unit exponents | fx |
+| Manual per-user FX rates and conversion snapshots | fx |
+| Catalogue-backed primary-currency preference | fx |
+| FX records in account export and deletion | fx |
 
 ## Product brief
 
@@ -40,7 +45,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | A2 | Category and rollover budgeting | FEASIBLE | not started |
 | A3 | Flex and safe-to-spend planning | FEASIBLE | not started |
 | A4 | Watchlists and tags | FEASIBLE | not started |
-| A5 | Multi-currency support | CONDITIONAL | not started |
+| A5 | Multi-currency support | CONDITIONAL | fx covers the manual catalogue, user-entered rates, and conversion; automatic reference-rate feeds remain not started |
 | B1 | Automated bank aggregation | FUTURE | excluded |
 | B2 | File imports and exports | FEASIBLE | not started |
 | B3 | Migration tools | FEASIBLE | not started |
