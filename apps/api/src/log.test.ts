@@ -31,3 +31,21 @@ test('redacts TOTP secrets, backup codes, and inline credentials', () => {
     'password=[redacted] token=[redacted]',
   );
 });
+
+test('redacts payees, notes, balances, and posting amounts from log fields', () => {
+  expect(
+    redactLogFields({
+      payee: 'Market',
+      notes: 'weekly shop',
+      balanceMinor: 125000,
+      amountMinor: 25000,
+      action: 'transaction.post',
+    }),
+  ).toEqual({
+    payee: '[redacted]',
+    notes: '[redacted]',
+    balanceMinor: '[redacted]',
+    amountMinor: '[redacted]',
+    action: 'transaction.post',
+  });
+});

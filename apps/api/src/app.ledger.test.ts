@@ -1365,3 +1365,146 @@ test('a reconciliation mismatch stays visible and invents no transaction', async
   );
   expect(sessionRow.rows[0]?.status).toBe('open');
 });
+
+test('ledger changes write audit events and export includes the owner books', async () => {
+  const app = createTestApp();
+  const email = `ledger-audit-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const posted = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'expense',
+    accountId: account.id,
+    amountMinor: 25000,
+    currency: 'LKR',
+    payee: 'Market',
+  });
+  const postedBody = (await posted.json()) as { id: string };
+  await app.request(`/api/ledger/transactions/${postedBody.id}/reverse`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ date: '2026-12-24' }),
+  });
+  const started = await app.request('/api/ledger/reconciliations', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      accountId: account.id,
+      statementDate: '2026-12-23',
+      statementBalanceMinor: 0,
+      statementCurrency: 'LKR',
+    }),
+  });
+  const session = (await started.json()) as { id: string };
+  const listed = await app.request('/api/ledger/transactions', {
+    headers: { origin, cookie: cookies },
+  });
+  const transactionIds = (
+    (await listed.json()) as { transactions: Array<{ id: string }> }
+  ).transactions.map((item) => item.id);
+  await app.request(`/api/ledger/reconciliations/${session.id}/clear`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ transactionIds }),
+  });
+  const finished = await app.request(
+    `/api/ledger/reconciliations/${session.id}/finish`,
+    {
+      method: 'POST',
+      headers: { origin, cookie: cookies },
+    },
+  );
+  expect(finished.status).toBe(200);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const audits = await pool.query<{ action: string; entityType: string }>(
+    'SELECT action, "entityType" FROM audit_event WHERE "userId" = $1 ORDER BY "createdAt"',
+    [user.rows[0]?.id],
+  );
+  expect(audits.rows.map((row) => row.action)).toEqual(
+    expect.arrayContaining([
+      'account.create',
+      'transaction.post',
+      'transaction.reverse',
+      'reconciliation.finish',
+    ]),
+  );
+
+  const exported = await app.request('/api/account/export', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(exported.status).toBe(200);
+  const payload = (await exported.json()) as {
+    ledgerAccounts?: unknown[];
+    financialAccounts?: unknown[];
+    categories?: unknown[];
+    journals?: unknown[];
+    postings?: unknown[];
+    transactions?: unknown[];
+    reconciliationSessions?: unknown[];
+    auditEvents?: unknown[];
+  };
+  expect(payload.financialAccounts?.length).toBeGreaterThan(0);
+  expect(payload.ledgerAccounts?.length).toBeGreaterThan(0);
+  expect(payload.journals?.length).toBeGreaterThan(0);
+  expect(payload.postings?.length).toBeGreaterThan(0);
+  expect(payload.transactions?.length).toBeGreaterThan(0);
+  expect(payload.reconciliationSessions?.length).toBeGreaterThan(0);
+  expect(payload.auditEvents?.length).toBeGreaterThan(0);
+});
+
+test('password-confirmed deletion removes ledger records', async () => {
+  const app = createTestApp();
+  const email = `ledger-delete-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'expense',
+    accountId: account.id,
+    amountMinor: 10000,
+    currency: 'LKR',
+  });
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const userId = user.rows[0]?.id;
+
+  const deleted = await app.request('/api/account/delete', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ password }),
+  });
+  expect(deleted.status).toBe(200);
+
+  const remaining = await pool.query<{ count: string }>(
+    `SELECT (
+        (SELECT count(*) FROM financial_account WHERE "userId" = $1) +
+        (SELECT count(*) FROM journal_entry WHERE "userId" = $1) +
+        (SELECT count(*) FROM ledger_transaction WHERE "userId" = $1) +
+        (SELECT count(*) FROM audit_event WHERE "userId" = $1)
+      )::text AS count`,
+    [userId],
+  );
+  expect(remaining.rows[0]?.count).toBe('0');
+});

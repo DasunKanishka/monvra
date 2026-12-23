@@ -104,7 +104,7 @@ See `tasks/todo.md`.
 ### Phase 4: Reconciliation, records, drafts
 
 - [x] Task 11: Add reconciliation sessions
-- [ ] Task 12: Record audit events and include ledger records in export and deletion
+- [x] Task 12: Record audit events and include ledger records in export and deletion
 - [ ] Task 13: Save local unposted transaction drafts
 
 ### Checkpoint: Records

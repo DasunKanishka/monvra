@@ -20,7 +20,7 @@ import {
   toDatedRate,
   type RateRow,
 } from './fx.js';
-import { registerLedgerRoutes } from './ledger.js';
+import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
 type AuthInstance = MonvraAuth;
@@ -433,6 +433,7 @@ export function createApp({
         'SELECT id, "baseCurrency", "quoteCurrency", numerator, denominator, source, "effectiveOn", "recordedAt" FROM "fx_rate" WHERE "userId" = $1 ORDER BY "effectiveOn" DESC, "recordedAt" DESC',
         [userId],
       );
+      const ledger = await loadOwnerLedgerExport(database, userId);
       const fxSnapshots = await database.query<{
         id: string;
         originalAmountMinor: string | number;
@@ -489,6 +490,7 @@ export function createApp({
           effectiveOn: asDateOnly(snapshot.effectiveOn),
           rateId: snapshot.rateId,
         })),
+        ...ledger,
       });
     });
 

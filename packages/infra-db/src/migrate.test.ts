@@ -19,7 +19,10 @@ function sqlBeforeLedger(
   migrations: Array<{ id: string; sql: string }>,
 ): string {
   return migrations
-    .filter((migration) => migration.id !== '0005_ledger')
+    .filter(
+      (migration) =>
+        migration.id !== '0005_ledger' && migration.id !== '0006_ledger_delete',
+    )
     .map((migration) => migration.sql)
     .join('\n');
 }
@@ -90,6 +93,20 @@ test('ledger migrations create owner-scoped books and no sample inserts', () => 
   }
 });
 
+test('ledger delete migration cascades remaining owner foreign keys', () => {
+  const postgres = POSTGRES_MIGRATIONS.find(
+    (migration) => migration.id === '0006_ledger_delete',
+  );
+  const d1 = D1_MIGRATIONS.find(
+    (migration) => migration.id === '0006_ledger_delete',
+  );
+
+  expect(postgres?.sql).toMatch(/ON DELETE CASCADE/i);
+  expect(d1?.sql).toMatch(/ON DELETE CASCADE/i);
+  expect(postgres?.sql).not.toMatch(/insert into "financial_account"/i);
+  expect(d1?.sql).not.toMatch(/insert into "financial_account"/i);
+});
+
 test('applies pending migrations once', async () => {
   const applied: string[] = [];
   const statements: string[] = [];
@@ -113,12 +130,14 @@ test('applies pending migrations once', async () => {
     '0003_session_two_factor',
     '0004_fx',
     '0005_ledger',
+    '0006_ledger_delete',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
   expect(statements[2]).toContain('twoFactorVerified');
   expect(statements[3]).toContain('fx_rate');
   expect(statements[4]).toContain('ledger_account');
+  expect(statements[5]).toContain('posting_ledgerAccountId_fkey');
 
   statements.length = 0;
   await applyMigrations(
@@ -140,6 +159,7 @@ test('applies pending migrations once', async () => {
     '0003_session_two_factor',
     '0004_fx',
     '0005_ledger',
+    '0006_ledger_delete',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');

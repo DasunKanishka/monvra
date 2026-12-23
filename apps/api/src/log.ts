@@ -1,5 +1,5 @@
 const sensitiveKey =
-  /authorization|cookie|password|secret|token|credential|totp|otp|backup/i;
+  /authorization|cookie|password|secret|token|credential|totp|otp|backup|payee|notes|balance|amountMinor|posting/i;
 
 export function redactLogFields(
   fields: Record<string, unknown>,

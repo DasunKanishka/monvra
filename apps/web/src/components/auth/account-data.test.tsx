@@ -35,7 +35,7 @@ test('exports account data and deletes the account after password confirmation',
   render(<AccountData onDeleted={onDeleted} />);
 
   expect(
-    screen.getByText(/does not include ledger records/i),
+    screen.getByText(/includes identity, preference, FX, and ledger records/i),
   ).toBeInTheDocument();
   expect(
     screen.getByText(/FX rate and conversion records/i),

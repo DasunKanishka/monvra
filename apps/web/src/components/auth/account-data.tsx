@@ -78,8 +78,8 @@ export function AccountData({ onDeleted }: AccountDataProps) {
     <section className="rounded-[var(--radius-control)] border border-line bg-surface p-6">
       <h2 className="font-serif text-2xl text-ink">Account data</h2>
       <p className="mt-2 max-w-xl text-muted">
-        Export includes identity, preference, and FX rate and conversion
-        records. It does not include ledger records, password hashes,
+        Export includes identity, preference, FX, and ledger records, including
+        FX rate and conversion records. It does not include password hashes,
         authenticator secrets, backup codes, or session tokens.
       </p>
       <div className="mt-4">

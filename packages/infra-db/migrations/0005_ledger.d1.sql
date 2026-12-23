@@ -47,14 +47,14 @@ CREATE TABLE IF NOT EXISTS "journal_entry" (
   "fxDenominator" integer CHECK ("fxDenominator" IS NULL OR "fxDenominator" > 0),
   "fxSource" text CHECK ("fxSource" IS NULL OR "fxSource" IN ('manual', 'user_override')),
   "fxEffectiveOn" text,
-  "reversedByJournalId" text REFERENCES "journal_entry" ("id"),
+  "reversedByJournalId" text REFERENCES "journal_entry" ("id") ON DELETE SET NULL,
   "createdAt" text NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS "posting" (
   "id" text PRIMARY KEY,
   "journalId" text NOT NULL REFERENCES "journal_entry" ("id") ON DELETE CASCADE,
-  "ledgerAccountId" text NOT NULL REFERENCES "ledger_account" ("id"),
+  "ledgerAccountId" text NOT NULL REFERENCES "ledger_account" ("id") ON DELETE CASCADE,
   "direction" text NOT NULL CHECK ("direction" IN ('debit', 'credit')),
   "amountMinor" integer NOT NULL CHECK ("amountMinor" > 0),
   "currency" text NOT NULL REFERENCES "currency" ("code")
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS "ledger_transaction" (
   "id" text PRIMARY KEY,
   "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
   "journalId" text NOT NULL REFERENCES "journal_entry" ("id") ON DELETE CASCADE,
-  "financialAccountId" text NOT NULL REFERENCES "financial_account" ("id"),
+  "financialAccountId" text NOT NULL REFERENCES "financial_account" ("id") ON DELETE CASCADE,
   "payee" text NOT NULL DEFAULT '',
   "notes" text NOT NULL DEFAULT '',
   "originalAmountMinor" integer NOT NULL CHECK ("originalAmountMinor" > 0),
@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS "ledger_transaction" (
 CREATE TABLE IF NOT EXISTS "ledger_transaction_split" (
   "id" text PRIMARY KEY,
   "transactionId" text NOT NULL REFERENCES "ledger_transaction" ("id") ON DELETE CASCADE,
-  "categoryId" text NOT NULL REFERENCES "category" ("id"),
+  "categoryId" text NOT NULL REFERENCES "category" ("id") ON DELETE CASCADE,
   "amountMinor" integer NOT NULL CHECK ("amountMinor" > 0),
   "currency" text NOT NULL REFERENCES "currency" ("code")
 );

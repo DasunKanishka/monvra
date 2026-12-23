@@ -310,23 +310,26 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Posting, reversal, account create, and reconciliation finish write audit events without putting payees or balances into routine logs
-- [ ] Account export includes accounts, categories, journals, postings, transactions, reconciliation sessions, and audit events
-- [ ] Password-confirmed deletion removes those ledger records
+- [x] Posting, reversal, account create, and reconciliation finish write audit events without putting payees or balances into routine logs
+- [x] Account export includes accounts, categories, journals, postings, transactions, reconciliation sessions, and audit events
+- [x] Password-confirmed deletion removes those ledger records
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] `pnpm --filter @monvra/web test`
+- [x] `pnpm --filter @monvra/api test`
+- [x] `pnpm --filter @monvra/web test`
 
 **Dependencies:** Task 11
 
 **Files likely touched:**
 
 - `apps/api/src/app.ts`
+- `apps/api/src/ledger.ts`
 - `apps/api/src/app.ledger.test.ts`
 - `apps/web/src/components/auth/account-data.tsx`
 - `apps/web/src/components/auth/account-data.test.tsx`
+- `packages/infra-db/migrations/0006_ledger_delete.postgres.sql`
+- `packages/infra-db/migrations/0006_ledger_delete.d1.sql`
 
 **Estimated scope:** Medium: 3-5 files
 

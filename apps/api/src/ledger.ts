@@ -471,7 +471,176 @@ async function persistPostedJournal(
       );
     }
   }
+  await writeAuditEvent(client, {
+    userId: input.userId,
+    action:
+      input.source === 'reversal' ? 'transaction.reverse' : 'transaction.post',
+    entityType: 'journal_entry',
+    entityId: journalId,
+  });
   return { journalId, transactionIds };
+}
+
+async function writeAuditEvent(
+  client: Queryable,
+  input: {
+    userId: string;
+    action: string;
+    entityType: string;
+    entityId: string;
+  },
+): Promise<void> {
+  await client.query(
+    'INSERT INTO "audit_event" (id, "userId", actor, action, "entityType", "entityId") VALUES ($1, $2, $3, $4, $5, $6)',
+    [
+      crypto.randomUUID(),
+      input.userId,
+      input.userId,
+      input.action,
+      input.entityType,
+      input.entityId,
+    ],
+  );
+}
+
+export async function loadOwnerLedgerExport(database: Pool, userId: string) {
+  const ledgerAccounts = await database.query(
+    `SELECT id, name, type, system, "systemKey", currency, archived, "createdAt"
+     FROM "ledger_account" WHERE "userId" = $1 ORDER BY "createdAt", id`,
+    [userId],
+  );
+  const financialAccounts = await database.query(
+    `SELECT id, name, kind, currency, "ledgerAccountId", archived, "createdAt"
+     FROM "financial_account" WHERE "userId" = $1 ORDER BY "createdAt", id`,
+    [userId],
+  );
+  const categories = await database.query(
+    `SELECT id, name, kind, "parentId", "ledgerAccountId", archived, "createdAt"
+     FROM "category" WHERE "userId" = $1 ORDER BY name, id`,
+    [userId],
+  );
+  const journals = await database.query<{
+    id: string;
+    date: string;
+    status: string;
+    source: string;
+    memo: string;
+    fxBaseCurrency: string | null;
+    fxQuoteCurrency: string | null;
+    fxNumerator: string | number | null;
+    fxDenominator: string | number | null;
+    fxSource: string | null;
+    fxEffectiveOn: string | null;
+    reversedByJournalId: string | null;
+    createdAt: Date | string;
+  }>(
+    `SELECT id, date::text AS date, status, source, memo,
+            "fxBaseCurrency", "fxQuoteCurrency", "fxNumerator", "fxDenominator",
+            "fxSource", "fxEffectiveOn"::text AS "fxEffectiveOn",
+            "reversedByJournalId", "createdAt"
+     FROM "journal_entry" WHERE "userId" = $1 ORDER BY date, "createdAt", id`,
+    [userId],
+  );
+  const postings = await database.query<{
+    id: string;
+    journalId: string;
+    ledgerAccountId: string;
+    direction: string;
+    amountMinor: string | number;
+    currency: string;
+  }>(
+    `SELECT p.id, p."journalId", p."ledgerAccountId", p.direction, p."amountMinor", p.currency
+     FROM posting p
+     INNER JOIN "journal_entry" j ON j.id = p."journalId"
+     WHERE j."userId" = $1
+     ORDER BY p.id`,
+    [userId],
+  );
+  const transactions = await database.query<{
+    id: string;
+    journalId: string;
+    financialAccountId: string;
+    payee: string;
+    notes: string;
+    originalAmountMinor: string | number;
+    originalCurrency: string;
+    categoryId: string | null;
+    transferId: string | null;
+    cleared: boolean;
+    excludedFromBudget: boolean;
+    excludedFromReport: boolean;
+    reversed: boolean;
+    createdAt: Date | string;
+  }>(
+    `SELECT id, "journalId", "financialAccountId", payee, notes, "originalAmountMinor",
+            "originalCurrency", "categoryId", "transferId", cleared,
+            "excludedFromBudget", "excludedFromReport", reversed, "createdAt"
+     FROM "ledger_transaction" WHERE "userId" = $1 ORDER BY "createdAt", id`,
+    [userId],
+  );
+  const splits = await database.query<{
+    id: string;
+    transactionId: string;
+    categoryId: string;
+    amountMinor: string | number;
+    currency: string;
+  }>(
+    `SELECT s.id, s."transactionId", s."categoryId", s."amountMinor", s.currency
+     FROM "ledger_transaction_split" s
+     INNER JOIN "ledger_transaction" t ON t.id = s."transactionId"
+     WHERE t."userId" = $1
+     ORDER BY s.id`,
+    [userId],
+  );
+  const reconciliationSessions = await database.query<{
+    id: string;
+    financialAccountId: string;
+    statementDate: string;
+    statementBalanceMinor: string | number;
+    statementCurrency: string;
+    status: string;
+    createdAt: Date | string;
+  }>(
+    `SELECT id, "financialAccountId", "statementDate"::text AS "statementDate",
+            "statementBalanceMinor", "statementCurrency", status, "createdAt"
+     FROM "reconciliation_session" WHERE "userId" = $1 ORDER BY "createdAt", id`,
+    [userId],
+  );
+  const auditEvents = await database.query(
+    `SELECT id, actor, action, "entityType", "entityId", "createdAt"
+     FROM "audit_event" WHERE "userId" = $1 ORDER BY "createdAt", id`,
+    [userId],
+  );
+
+  return {
+    ledgerAccounts: ledgerAccounts.rows,
+    financialAccounts: financialAccounts.rows,
+    categories: categories.rows,
+    journals: journals.rows.map((row) => ({
+      ...row,
+      fxNumerator:
+        row.fxNumerator === null ? null : asSafeInteger(row.fxNumerator),
+      fxDenominator:
+        row.fxDenominator === null ? null : asSafeInteger(row.fxDenominator),
+    })),
+    postings: postings.rows.map((row) => ({
+      ...row,
+      amountMinor: asSafeInteger(row.amountMinor),
+    })),
+    transactions: transactions.rows.map((row) => ({
+      ...row,
+      originalAmountMinor: asSafeInteger(row.originalAmountMinor),
+    })),
+    transactionSplits: splits.rows.map((row) => ({
+      ...row,
+      amountMinor: asSafeInteger(row.amountMinor),
+    })),
+    reconciliationSessions: reconciliationSessions.rows.map((row) => ({
+      ...row,
+      statementBalanceMinor: asSafeInteger(row.statementBalanceMinor),
+    })),
+    auditEvents: auditEvents.rows,
+  };
 }
 
 export function registerLedgerRoutes(
@@ -551,6 +720,12 @@ export function registerLedgerRoutes(
           ledgerAccountId,
         ],
       );
+      await writeAuditEvent(client, {
+        userId,
+        action: 'account.create',
+        entityType: 'financial_account',
+        entityId: accountId,
+      });
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
@@ -1516,10 +1691,26 @@ export function registerLedgerRoutes(
         { status: 400 },
       );
     }
-    await database.query(
-      `UPDATE "reconciliation_session" SET status = 'finished' WHERE id = $1 AND "userId" = $2`,
-      [row.id, result.session.user.id],
-    );
+    const client = await database.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE "reconciliation_session" SET status = 'finished' WHERE id = $1 AND "userId" = $2`,
+        [row.id, result.session.user.id],
+      );
+      await writeAuditEvent(client, {
+        userId: result.session.user.id,
+        action: 'reconciliation.finish',
+        entityType: 'reconciliation_session',
+        entityId: row.id,
+      });
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
     return c.json({
       id: row.id,
       status: 'finished',

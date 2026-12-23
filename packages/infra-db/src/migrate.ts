@@ -669,14 +669,14 @@ CREATE TABLE IF NOT EXISTS "journal_entry" (
   "fxDenominator" bigint CHECK ("fxDenominator" IS NULL OR "fxDenominator" > 0),
   "fxSource" text CHECK ("fxSource" IS NULL OR "fxSource" IN ('manual', 'user_override')),
   "fxEffectiveOn" date,
-  "reversedByJournalId" text REFERENCES "journal_entry" ("id"),
+  "reversedByJournalId" text REFERENCES "journal_entry" ("id") ON DELETE SET NULL,
   "createdAt" timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS "posting" (
   "id" text PRIMARY KEY,
   "journalId" text NOT NULL REFERENCES "journal_entry" ("id") ON DELETE CASCADE,
-  "ledgerAccountId" text NOT NULL REFERENCES "ledger_account" ("id"),
+  "ledgerAccountId" text NOT NULL REFERENCES "ledger_account" ("id") ON DELETE CASCADE,
   "direction" text NOT NULL CHECK ("direction" IN ('debit', 'credit')),
   "amountMinor" bigint NOT NULL CHECK ("amountMinor" > 0),
   "currency" text NOT NULL REFERENCES "currency" ("code")
@@ -686,7 +686,7 @@ CREATE TABLE IF NOT EXISTS "ledger_transaction" (
   "id" text PRIMARY KEY,
   "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
   "journalId" text NOT NULL REFERENCES "journal_entry" ("id") ON DELETE CASCADE,
-  "financialAccountId" text NOT NULL REFERENCES "financial_account" ("id"),
+  "financialAccountId" text NOT NULL REFERENCES "financial_account" ("id") ON DELETE CASCADE,
   "payee" text NOT NULL DEFAULT '',
   "notes" text NOT NULL DEFAULT '',
   "originalAmountMinor" bigint NOT NULL CHECK ("originalAmountMinor" > 0),
@@ -703,7 +703,7 @@ CREATE TABLE IF NOT EXISTS "ledger_transaction" (
 CREATE TABLE IF NOT EXISTS "ledger_transaction_split" (
   "id" text PRIMARY KEY,
   "transactionId" text NOT NULL REFERENCES "ledger_transaction" ("id") ON DELETE CASCADE,
-  "categoryId" text NOT NULL REFERENCES "category" ("id"),
+  "categoryId" text NOT NULL REFERENCES "category" ("id") ON DELETE CASCADE,
   "amountMinor" bigint NOT NULL CHECK ("amountMinor" > 0),
   "currency" text NOT NULL REFERENCES "currency" ("code")
 );
@@ -737,6 +737,27 @@ CREATE INDEX IF NOT EXISTS "posting_journalId_idx" ON "posting" ("journalId");
 CREATE INDEX IF NOT EXISTS "ledger_transaction_userId_idx" ON "ledger_transaction" ("userId");
 CREATE INDEX IF NOT EXISTS "reconciliation_session_userId_idx" ON "reconciliation_session" ("userId");
 CREATE INDEX IF NOT EXISTS "audit_event_userId_idx" ON "audit_event" ("userId");`;
+
+const POSTGRES_LEDGER_DELETE_SQL = `-- Let password-confirmed account deletion remove books with the owner.
+ALTER TABLE "posting" DROP CONSTRAINT IF EXISTS "posting_ledgerAccountId_fkey";
+ALTER TABLE "posting"
+  ADD CONSTRAINT "posting_ledgerAccountId_fkey"
+  FOREIGN KEY ("ledgerAccountId") REFERENCES "ledger_account" ("id") ON DELETE CASCADE;
+
+ALTER TABLE "ledger_transaction" DROP CONSTRAINT IF EXISTS "ledger_transaction_financialAccountId_fkey";
+ALTER TABLE "ledger_transaction"
+  ADD CONSTRAINT "ledger_transaction_financialAccountId_fkey"
+  FOREIGN KEY ("financialAccountId") REFERENCES "financial_account" ("id") ON DELETE CASCADE;
+
+ALTER TABLE "ledger_transaction_split" DROP CONSTRAINT IF EXISTS "ledger_transaction_split_categoryId_fkey";
+ALTER TABLE "ledger_transaction_split"
+  ADD CONSTRAINT "ledger_transaction_split_categoryId_fkey"
+  FOREIGN KEY ("categoryId") REFERENCES "category" ("id") ON DELETE CASCADE;
+
+ALTER TABLE "journal_entry" DROP CONSTRAINT IF EXISTS "journal_entry_reversedByJournalId_fkey";
+ALTER TABLE "journal_entry"
+  ADD CONSTRAINT "journal_entry_reversedByJournalId_fkey"
+  FOREIGN KEY ("reversedByJournalId") REFERENCES "journal_entry" ("id") ON DELETE SET NULL;`;
 
 const D1_LEDGER_SQL = `-- Ledger accounts, journals, transactions, reconciliation, and audit for D1/SQLite.
 -- No sample books.
@@ -787,14 +808,14 @@ CREATE TABLE IF NOT EXISTS "journal_entry" (
   "fxDenominator" integer CHECK ("fxDenominator" IS NULL OR "fxDenominator" > 0),
   "fxSource" text CHECK ("fxSource" IS NULL OR "fxSource" IN ('manual', 'user_override')),
   "fxEffectiveOn" text,
-  "reversedByJournalId" text REFERENCES "journal_entry" ("id"),
+  "reversedByJournalId" text REFERENCES "journal_entry" ("id") ON DELETE SET NULL,
   "createdAt" text NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS "posting" (
   "id" text PRIMARY KEY,
   "journalId" text NOT NULL REFERENCES "journal_entry" ("id") ON DELETE CASCADE,
-  "ledgerAccountId" text NOT NULL REFERENCES "ledger_account" ("id"),
+  "ledgerAccountId" text NOT NULL REFERENCES "ledger_account" ("id") ON DELETE CASCADE,
   "direction" text NOT NULL CHECK ("direction" IN ('debit', 'credit')),
   "amountMinor" integer NOT NULL CHECK ("amountMinor" > 0),
   "currency" text NOT NULL REFERENCES "currency" ("code")
@@ -804,7 +825,7 @@ CREATE TABLE IF NOT EXISTS "ledger_transaction" (
   "id" text PRIMARY KEY,
   "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
   "journalId" text NOT NULL REFERENCES "journal_entry" ("id") ON DELETE CASCADE,
-  "financialAccountId" text NOT NULL REFERENCES "financial_account" ("id"),
+  "financialAccountId" text NOT NULL REFERENCES "financial_account" ("id") ON DELETE CASCADE,
   "payee" text NOT NULL DEFAULT '',
   "notes" text NOT NULL DEFAULT '',
   "originalAmountMinor" integer NOT NULL CHECK ("originalAmountMinor" > 0),
@@ -821,7 +842,7 @@ CREATE TABLE IF NOT EXISTS "ledger_transaction" (
 CREATE TABLE IF NOT EXISTS "ledger_transaction_split" (
   "id" text PRIMARY KEY,
   "transactionId" text NOT NULL REFERENCES "ledger_transaction" ("id") ON DELETE CASCADE,
-  "categoryId" text NOT NULL REFERENCES "category" ("id"),
+  "categoryId" text NOT NULL REFERENCES "category" ("id") ON DELETE CASCADE,
   "amountMinor" integer NOT NULL CHECK ("amountMinor" > 0),
   "currency" text NOT NULL REFERENCES "currency" ("code")
 );
@@ -856,6 +877,78 @@ CREATE INDEX IF NOT EXISTS "ledger_transaction_userId_idx" ON "ledger_transactio
 CREATE INDEX IF NOT EXISTS "reconciliation_session_userId_idx" ON "reconciliation_session" ("userId");
 CREATE INDEX IF NOT EXISTS "audit_event_userId_idx" ON "audit_event" ("userId");`;
 
+const D1_LEDGER_DELETE_SQL = `-- SQLite cannot alter foreign keys in place. Recreate the constrained tables.
+PRAGMA foreign_keys=OFF;
+
+CREATE TABLE IF NOT EXISTS "posting_new" (
+  "id" text PRIMARY KEY,
+  "journalId" text NOT NULL REFERENCES "journal_entry" ("id") ON DELETE CASCADE,
+  "ledgerAccountId" text NOT NULL REFERENCES "ledger_account" ("id") ON DELETE CASCADE,
+  "direction" text NOT NULL CHECK ("direction" IN ('debit', 'credit')),
+  "amountMinor" integer NOT NULL CHECK ("amountMinor" > 0),
+  "currency" text NOT NULL REFERENCES "currency" ("code")
+);
+INSERT INTO "posting_new" SELECT * FROM "posting";
+DROP TABLE "posting";
+ALTER TABLE "posting_new" RENAME TO "posting";
+CREATE INDEX IF NOT EXISTS "posting_journalId_idx" ON "posting" ("journalId");
+
+CREATE TABLE IF NOT EXISTS "ledger_transaction_new" (
+  "id" text PRIMARY KEY,
+  "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+  "journalId" text NOT NULL REFERENCES "journal_entry" ("id") ON DELETE CASCADE,
+  "financialAccountId" text NOT NULL REFERENCES "financial_account" ("id") ON DELETE CASCADE,
+  "payee" text NOT NULL DEFAULT '',
+  "notes" text NOT NULL DEFAULT '',
+  "originalAmountMinor" integer NOT NULL CHECK ("originalAmountMinor" > 0),
+  "originalCurrency" text NOT NULL REFERENCES "currency" ("code"),
+  "categoryId" text REFERENCES "category" ("id") ON DELETE SET NULL,
+  "transferId" text,
+  "cleared" integer NOT NULL DEFAULT 0,
+  "excludedFromBudget" integer NOT NULL DEFAULT 0,
+  "excludedFromReport" integer NOT NULL DEFAULT 0,
+  "reversed" integer NOT NULL DEFAULT 0,
+  "createdAt" text NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO "ledger_transaction_new" SELECT * FROM "ledger_transaction";
+DROP TABLE "ledger_transaction";
+ALTER TABLE "ledger_transaction_new" RENAME TO "ledger_transaction";
+CREATE INDEX IF NOT EXISTS "ledger_transaction_userId_idx" ON "ledger_transaction" ("userId");
+
+CREATE TABLE IF NOT EXISTS "ledger_transaction_split_new" (
+  "id" text PRIMARY KEY,
+  "transactionId" text NOT NULL REFERENCES "ledger_transaction" ("id") ON DELETE CASCADE,
+  "categoryId" text NOT NULL REFERENCES "category" ("id") ON DELETE CASCADE,
+  "amountMinor" integer NOT NULL CHECK ("amountMinor" > 0),
+  "currency" text NOT NULL REFERENCES "currency" ("code")
+);
+INSERT INTO "ledger_transaction_split_new" SELECT * FROM "ledger_transaction_split";
+DROP TABLE "ledger_transaction_split";
+ALTER TABLE "ledger_transaction_split_new" RENAME TO "ledger_transaction_split";
+
+CREATE TABLE IF NOT EXISTS "journal_entry_new" (
+  "id" text PRIMARY KEY,
+  "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+  "date" text NOT NULL,
+  "status" text NOT NULL CHECK ("status" IN ('draft', 'posted', 'reversed')),
+  "source" text NOT NULL,
+  "memo" text NOT NULL DEFAULT '',
+  "fxBaseCurrency" text REFERENCES "currency" ("code"),
+  "fxQuoteCurrency" text REFERENCES "currency" ("code"),
+  "fxNumerator" integer CHECK ("fxNumerator" IS NULL OR "fxNumerator" > 0),
+  "fxDenominator" integer CHECK ("fxDenominator" IS NULL OR "fxDenominator" > 0),
+  "fxSource" text CHECK ("fxSource" IS NULL OR "fxSource" IN ('manual', 'user_override')),
+  "fxEffectiveOn" text,
+  "reversedByJournalId" text REFERENCES "journal_entry" ("id") ON DELETE SET NULL,
+  "createdAt" text NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO "journal_entry_new" SELECT * FROM "journal_entry";
+DROP TABLE "journal_entry";
+ALTER TABLE "journal_entry_new" RENAME TO "journal_entry";
+CREATE INDEX IF NOT EXISTS "journal_entry_userId_idx" ON "journal_entry" ("userId");
+
+PRAGMA foreign_keys=ON;`;
+
 export const POSTGRES_MIGRATIONS: Migration[] = [
   ...FOUNDATION_MIGRATIONS,
   {
@@ -873,6 +966,10 @@ export const POSTGRES_MIGRATIONS: Migration[] = [
   {
     id: '0005_ledger',
     sql: POSTGRES_LEDGER_SQL,
+  },
+  {
+    id: '0006_ledger_delete',
+    sql: POSTGRES_LEDGER_DELETE_SQL,
   },
 ];
 
@@ -896,6 +993,10 @@ export const D1_MIGRATIONS: Migration[] = [
   {
     id: '0005_ledger',
     sql: D1_LEDGER_SQL,
+  },
+  {
+    id: '0006_ledger_delete',
+    sql: D1_LEDGER_DELETE_SQL,
   },
 ];
 
