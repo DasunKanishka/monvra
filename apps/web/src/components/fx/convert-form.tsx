@@ -123,70 +123,76 @@ export function ConvertForm() {
         Conversion keeps the original amount. A missing rate does not invent a
         result.
       </p>
-      <form
-        className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
-        onSubmit={onSubmit}
-      >
-        <Input
-          id="convert-amount"
-          name="amount"
-          label="Amount"
-          inputMode="decimal"
-        />
-        <Input
-          id="convert-date"
-          name="effectiveOn"
-          label="Effective date"
-          type="date"
-        />
-        <label
-          className="flex flex-col gap-2 text-sm text-ink"
-          htmlFor="convert-from"
+      {currencies.length === 0 ? (
+        error ? null : (
+          <p className="mt-4 text-sm text-muted">Loading currencies</p>
+        )
+      ) : (
+        <form
+          className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
+          onSubmit={onSubmit}
         >
-          From currency
-          <select
-            id="convert-from"
-            name="currency"
-            className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
-            defaultValue="USD"
+          <Input
+            id="convert-amount"
+            name="amount"
+            label="Amount"
+            inputMode="decimal"
+          />
+          <Input
+            id="convert-date"
+            name="effectiveOn"
+            label="Effective date"
+            type="date"
+          />
+          <label
+            className="flex flex-col gap-2 text-sm text-ink"
+            htmlFor="convert-from"
           >
-            {currencies.map((currency) => (
-              <option key={currency.code} value={currency.code}>
-                {currency.code} — {currency.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label
-          className="flex flex-col gap-2 text-sm text-ink"
-          htmlFor="convert-to"
-        >
-          To currency
-          <select
-            id="convert-to"
-            name="targetCurrency"
-            className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
-            defaultValue="LKR"
+            From currency
+            <select
+              id="convert-from"
+              name="currency"
+              className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
+              defaultValue="USD"
+            >
+              {currencies.map((currency) => (
+                <option key={currency.code} value={currency.code}>
+                  {currency.code} — {currency.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label
+            className="flex flex-col gap-2 text-sm text-ink"
+            htmlFor="convert-to"
           >
-            {currencies.map((currency) => (
-              <option key={currency.code} value={currency.code}>
-                {currency.code} — {currency.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Input
-          id="convert-override"
-          name="overrideRate"
-          label="One-off override rate"
-          inputMode="decimal"
-        />
-        <div className="md:col-span-2">
-          <Button type="submit" disabled={pending}>
-            {pending ? 'Converting' : 'Convert'}
-          </Button>
-        </div>
-      </form>
+            To currency
+            <select
+              id="convert-to"
+              name="targetCurrency"
+              className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
+              defaultValue="LKR"
+            >
+              {currencies.map((currency) => (
+                <option key={currency.code} value={currency.code}>
+                  {currency.code} — {currency.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Input
+            id="convert-override"
+            name="overrideRate"
+            label="One-off override rate"
+            inputMode="decimal"
+          />
+          <div className="md:col-span-2">
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Converting' : 'Convert'}
+            </Button>
+          </div>
+        </form>
+      )}
       {error ? (
         <p role="alert" className="mt-4 text-sm text-ink">
           {error}

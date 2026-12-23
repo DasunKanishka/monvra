@@ -296,15 +296,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] E2E records a rate and converts an amount after TOTP
-- [ ] Keyboard can complete rate entry
-- [ ] Ledger remains unavailable and no fake figures appear
-- [ ] axe or equivalent runs on the FX screens
+- [x] E2E records a rate and converts an amount after TOTP
+- [x] Keyboard can complete rate entry
+- [x] Ledger remains unavailable and no fake figures appear
+- [x] axe or equivalent runs on the FX screens
 
 **Verification:**
 
-- [ ] `pnpm test:e2e`
-- [ ] Manual check: mobile viewport still reaches the rate book
+- [x] `pnpm test:e2e`
+- [x] Manual check: mobile viewport still reaches the rate book
 
 **Dependencies:** Task 8, Task 9, Task 10
 

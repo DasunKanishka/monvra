@@ -240,7 +240,7 @@ test('an enrolled user can append manual rates and list history', async () => {
   });
   expect(listed.status).toBe(200);
   const payload = (await listed.json()) as {
-    rates: Array<{ id: string; numerator: number }>;
+    rates: Array<{ id: string; numerator: number; effectiveOn: string }>;
   };
   expect(payload.rates).toHaveLength(2);
   expect(
@@ -248,6 +248,9 @@ test('an enrolled user can append manual rates and list history', async () => {
       .map((rate) => rate.numerator)
       .sort((left, right) => left - right),
   ).toEqual([310, 1221]);
+  expect(payload.rates.every((rate) => rate.effectiveOn === '2026-12-20')).toBe(
+    true,
+  );
 });
 
 test('conversion uses a stored rate, inverse lookup, and user override', async () => {

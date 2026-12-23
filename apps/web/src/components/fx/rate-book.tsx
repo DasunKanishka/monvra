@@ -81,7 +81,8 @@ export function RateBook() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     setPending(true);
     try {
       const response = await fetch('/api/fx/rates', {
@@ -99,7 +100,7 @@ export function RateBook() {
         setError('Could not save the rate. Check the values and try again.');
         return;
       }
-      event.currentTarget.reset();
+      formElement.reset();
       await load();
     } catch {
       setError('Could not save the rate. Check the values and try again.');

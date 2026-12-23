@@ -17,10 +17,28 @@ function jsonResponse(body: unknown, ok = true) {
 
 const currencies = {
   currencies: [
+    { code: 'AED', name: 'UAE Dirham', minorUnit: 2 },
     { code: 'LKR', name: 'Sri Lanka Rupee', minorUnit: 2 },
     { code: 'USD', name: 'US Dollar', minorUnit: 2 },
   ],
 };
+
+test('defaults conversion currencies to USD and LKR after the catalogue loads', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo) => {
+      if (String(input) === '/api/currencies') {
+        return jsonResponse(currencies);
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<ConvertForm />);
+
+  expect(await screen.findByLabelText('From currency')).toHaveValue('USD');
+  expect(screen.getByLabelText('To currency')).toHaveValue('LKR');
+});
 
 test('converts an amount and shows original, converted, source, and date', async () => {
   const user = userEvent.setup();

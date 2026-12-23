@@ -211,6 +211,17 @@ test('the signed-in shell shows no fake finance figures', async () => {
           primaryCurrency: 'LKR',
         });
       }
+      if (url === '/api/currencies') {
+        return jsonResponse({
+          currencies: [
+            { code: 'LKR', name: 'Sri Lanka Rupee', minorUnit: 2 },
+            { code: 'USD', name: 'US Dollar', minorUnit: 2 },
+          ],
+        });
+      }
+      if (url === '/api/fx/rates') {
+        return jsonResponse({ rates: [] });
+      }
       return jsonResponse({}, false);
     }),
   );
@@ -221,6 +232,11 @@ test('the signed-in shell shows no fake finance figures', async () => {
     await screen.findByRole('heading', { name: 'Foundation' }),
   ).toBeInTheDocument();
   expect(screen.getByText(/ledger is not available yet/i)).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'Rate book' }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Convert' })).toBeInTheDocument();
+  expect(screen.getByText(/no rates recorded yet/i)).toBeInTheDocument();
   expect(screen.queryByText(/LKR\s*\d/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/balance/i)).not.toBeInTheDocument();
   expect(await screen.findByText(/API healthy/)).toBeInTheDocument();

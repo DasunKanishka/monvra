@@ -15,6 +15,7 @@ import {
   overrideRatio,
   parseConvert,
   parseRateCreate,
+  asDateOnly,
   serializeRate,
   toDatedRate,
   type RateRow,
@@ -382,10 +383,7 @@ export function createApp({
             currency: row.convertedCurrency,
           },
           source: row.source,
-          effectiveOn:
-            typeof row.effectiveOn === 'string'
-              ? row.effectiveOn.slice(0, 10)
-              : row.effectiveOn.toISOString().slice(0, 10),
+          effectiveOn: asDateOnly(row.effectiveOn),
         })),
       });
     });
@@ -487,10 +485,7 @@ export function createApp({
             denominator: Number(snapshot.denominator),
           },
           source: snapshot.source,
-          effectiveOn:
-            typeof snapshot.effectiveOn === 'string'
-              ? snapshot.effectiveOn.slice(0, 10)
-              : snapshot.effectiveOn.toISOString().slice(0, 10),
+          effectiveOn: asDateOnly(snapshot.effectiveOn),
           rateId: snapshot.rateId,
         })),
       });

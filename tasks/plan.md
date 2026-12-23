@@ -92,7 +92,7 @@ See `tasks/todo.md`.
 
 ### Phase 4: Verification, docs, review
 
-- [ ] Task 11: Add FX e2e coverage and keep later modules unavailable
+- [x] Task 11: Add FX e2e coverage and keep later modules unavailable
 - [ ] Task 12: Update FX docs, security model, privacy draft, and checklist
 - [ ] Task 13: Review FX against the spec
 
