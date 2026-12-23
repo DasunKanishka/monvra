@@ -1,338 +1,409 @@
-# Tasks: fx — V1
+# Tasks: ledger — V1
 
-Source spec: `spec/SPEC-fx.md`  
+Source spec: `spec/SPEC-ledger.md`  
 Plan: `tasks/plan.md`
 
-## Task 1: Add the currency catalogue and cited minor-unit exponents
+## Task 1: Add same-currency journal balancing and integer postings
 
-**Description:** Put ISO 4217 currency metadata in the host-independent domain package, including 0-decimal and 3-decimal exponents, and record the dated source of those exponents.
+**Description:** Put host-independent journal rules in the domain package: positive integer postings, debit and credit directions, and a same-currency balance check that rejects unbalanced or empty journals.
 
 **Acceptance criteria:**
 
-- [x] Catalogue lookup returns code, English name, and minor-unit exponent for LKR, USD, JPY, and a 3-decimal currency
-- [x] Unknown or malformed codes are rejected
-- [x] The exponent source and retrieval date are recorded in code or a nearby domain note
+- [ ] A same-currency journal with equal debit and credit minor units is accepted
+- [ ] An unbalanced journal, a one-line journal, and a zero or negative posting are rejected
+- [ ] Posting amounts stay integers; a non-integer amount is rejected
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: exponents match the cited ISO 4217 or CLDR source
-- [x] Manual check: `packages/domain` still has no host imports
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: `packages/domain` still has no host imports
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `packages/domain/src/currency.ts`
-- `packages/domain/src/currency.test.ts`
+- `packages/domain/src/journal.ts`
+- `packages/domain/src/journal.test.ts`
 - `packages/domain/src/index.ts`
 - `packages/domain/src/boundary.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 2: Add integer rate ratios, inverse lookup, and dated rate selection
+## Task 2: Add transfer, split, card-payment, opening-balance, and reversal builders
 
-**Description:** Parse a decimal rate string into a reduced positive integer ratio, invert a pair, and select the latest usable rate on or before a date without using floats.
+**Description:** Build the domain journals for everyday books: income and expense, splits that sum to the original amount, transfers, credit-card payments, opening balances, and reversals that restore the previous effect.
 
 **Acceptance criteria:**
 
-- [x] `1 USD = 305.25 LKR` becomes a positive integer ratio and round-trips without a stored float
-- [x] Inverse lookup swaps an existing opposite pair; a missing pair fails closed
-- [x] Lookup uses the latest recorded rate on or before the requested date and does not invent today’s rate
+- [ ] A transfer or credit-card payment moves value between asset or liability accounts and does not post income or expense
+- [ ] Split lines that do not sum to the original amount are rejected
+- [ ] An opening balance posts against opening-balance equity; a reversal negates the original posted effect
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: zero, negative, and non-decimal rates are rejected
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: transfer builder never creates an income or expense line
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/domain/src/rate.ts`
-- `packages/domain/src/rate.test.ts`
+- `packages/domain/src/posting.ts`
+- `packages/domain/src/posting.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 3: Add integer conversion and immutable snapshot values
+## Task 3: Add cross-currency posting through FX clearing
 
-**Description:** Convert integer minor-unit money with a stored ratio, round half away from zero, preserve the original amount, and return snapshot fields the API can persist.
+**Description:** Post a journal whose sides use different currencies by citing an FX snapshot, routing through FX clearing, and recording an exchange difference when the two sides do not match in the balancing currency.
 
 **Acceptance criteria:**
 
-- [x] Conversion uses integer arithmetic and target-currency exponents, including JPY and a 3-decimal currency
-- [x] Same-currency conversion is identity and needs no stored rate
-- [x] The original money value is unchanged; a missing rate fails closed
-- [x] Snapshot values include converted money, ratio, source, and effective date
+- [ ] A cross-currency transfer stores the integer rate ratio, source, and effective date
+- [ ] The journal balances through FX clearing and exchange-difference accounts
+- [ ] A missing rate fails closed and does not invent 1:1
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: conversion does not compute the stored rate through IEEE-754 division
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: original amounts and currencies stay on the posting result
 
 **Dependencies:** Task 2
 
 **Files likely touched:**
 
-- `packages/domain/src/convert.ts`
-- `packages/domain/src/convert.test.ts`
+- `packages/domain/src/cross-currency.ts`
+- `packages/domain/src/cross-currency.test.ts`
 - `packages/domain/src/index.ts`
-- `packages/domain/src/money.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 4: Add FX migrations for PostgreSQL and D1
+## Task 4: Add ledger migrations for PostgreSQL and D1
 
-**Description:** Create catalogue, rate-history, and conversion-snapshot tables with owner foreign keys, seed the catalogue, and keep ledger tables out of this module.
+**Description:** Add explicit `0005_ledger` migrations for accounts, categories, journals, postings, transactions, reconciliation sessions, and audit events. Create no sample books.
 
 **Acceptance criteria:**
 
-- [x] PostgreSQL and D1 migrations create `currency`, `fx_rate`, and `fx_conversion_snapshot` (or equivalent names with the same meaning)
-- [x] Catalogue seed includes the domain currencies and no sample user rates
-- [x] FX rows reference `"user"` with `ON DELETE CASCADE`
-- [x] Migration SQL contains no journal, posting, or ledger-account tables
+- [ ] PostgreSQL and D1 SQL create the ledger tables with owner foreign keys and `ON DELETE CASCADE` from `"user"`
+- [ ] Check constraints keep minor units integral and require currency codes
+- [ ] Existing migrate tests stop forbidding ledger tables only after `0005_ledger` exists, and still forbid sample inserts
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/infra-db test`
-- [x] Manual check: migration SQL contains no ledger posting tables
+- [ ] `pnpm --filter @monvra/infra-db test`
+- [ ] Manual check: Docker PostgreSQL applies `0005_ledger`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/infra-db/migrations/0004_fx.postgres.sql`
-- `packages/infra-db/migrations/0004_fx.d1.sql`
+- `packages/infra-db/migrations/0005_ledger.postgres.sql`
+- `packages/infra-db/migrations/0005_ledger.d1.sql`
 - `packages/infra-db/src/migrate.ts`
 - `packages/infra-db/src/migrate.test.ts`
-- `packages/infra-db/src/index.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
 ## Checkpoint: Domain and schema
 
-- [x] Catalogue includes 0-decimal and 3-decimal currencies
-- [x] Conversion tests use integer ratios and fail on missing rates
-- [x] FX migrations apply on PostgreSQL and create no ledger tables
-- [x] Review with human before HTTP and UI work
+- [ ] Unbalanced journals fail; transfers are not income or expense
+- [ ] Cross-currency posting fails closed without a rate
+- [ ] Ledger migrations apply on PostgreSQL and insert no sample books
+- [ ] Review with human before HTTP and UI work
 
-## Task 5: Add gated rate-history API
+## Task 5: Add gated accounts and categories API
 
-**Description:** Let an enrolled user append and list their own manual rates. Reject anonymous, unverified, and cross-user access.
+**Description:** Let an enrolled user create and list financial accounts and posting categories. Create system ledger accounts on first use. Derive balances from posted postings.
 
 **Acceptance criteria:**
 
-- [x] `POST` and `GET` rate routes require an enrolled TOTP session
-- [x] A correction inserts a new history row and does not rewrite earlier rows
-- [x] One user cannot read another user’s rates
-- [x] Unauthenticated requests return 401; signed-in without TOTP returns 403
+- [ ] Unauthenticated requests return 401; a session without verified TOTP returns 403
+- [ ] An enrolled user can create bank, cash, and credit-card accounts and income or expense categories, including a subcategory
+- [ ] One user cannot read another user’s accounts or categories; new accounts start at a zero derived balance
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: FX logs do not contain amounts as routine payloads if that would violate the security model
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: unauthenticated `GET /api/ledger/accounts` returns 401
 
-**Dependencies:** Task 2, Task 4
+**Dependencies:** Task 4
 
 **Files likely touched:**
 
-- `apps/api/src/fx.ts`
 - `apps/api/src/app.ts`
-- `apps/api/src/app.fx.test.ts`
-- `apps/api/src/errors.ts`
+- `apps/api/src/ledger.ts`
+- `apps/api/src/app.ledger.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 6: Add rate-book UI in the signed-in shell
+## Task 6: Add accounts and categories UI in the signed-in shell
 
-**Description:** Show an empty rate book, let the enrolled user add a manual rate, and list history. Keep later modules unavailable.
+**Description:** Replace the unavailable accounts state with real account and category surfaces. Empty books stay empty. Imports, budgets, and reports remain unavailable.
 
 **Acceptance criteria:**
 
-- [x] The signed-in shell can open the rate book
-- [x] Empty state does not invent rates
-- [x] A saved manual rate appears with pair, ratio or entered decimal, source, and effective date
-- [x] Ledger, imports, budgets, and reports remain unavailable
+- [ ] An enrolled user can create and list accounts and categories from the signed-in shell
+- [ ] Empty books show an honest empty state and no fake balances
+- [ ] Imports, budgets, and reports remain unavailable
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: keyboard can reach the rate form
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: signed-in empty books show no invented figures
 
 **Dependencies:** Task 5
 
 **Files likely touched:**
 
-- `apps/web/src/components/fx/rate-book.tsx`
-- `apps/web/src/components/fx/rate-book.test.tsx`
 - `apps/web/src/app/app.tsx`
+- `apps/web/src/components/ledger/account-list.tsx`
+- `apps/web/src/components/ledger/account-list.test.tsx`
 - `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: Rate book
+## Checkpoint: Accounts
 
-- [x] Unauthenticated and password-only sessions cannot read or write rates
-- [x] An enrolled user can add a manual rate and see append-only history
-- [x] Signed-in shell still has no fake figures; ledger stays unavailable
+- [ ] Unauthenticated and password-only sessions cannot read or write accounts
+- [ ] An enrolled user can create a bank, cash, or card account and a category
+- [ ] Empty books show no fake balances; imports, budgets, and reports stay unavailable
 
-## Task 7: Add conversion and snapshot API
+## Task 7: Add same-currency income and expense posting API
 
-**Description:** Convert an amount with a stored manual rate or a one-off user override, persist an immutable snapshot, and fail closed when no usable rate exists.
+**Description:** Post a same-currency income or expense transaction as one atomic balanced journal, keep the original amount, and return the derived account balance.
 
 **Acceptance criteria:**
 
-- [x] Conversion returns original money, converted money, integer ratio, source, and effective date
-- [x] Inverse lookup works when only the opposite pair exists
-- [x] A user override is stored as `user_override` and does not rewrite history unless the user also saves a manual rate
-- [x] Missing rates fail closed; another user cannot read the snapshot
+- [ ] An enrolled user can post income and expense against an account in that account’s currency
+- [ ] The posted journal is balanced, the original amount is stored, and the derived balance changes by that amount
+- [ ] A failed post leaves no partial journal; uncategorised posts use the system uncategorised accounts
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: same-currency conversion succeeds without a stored rate
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: PostgreSQL rollback leaves no orphan postings after a forced failure
 
-**Dependencies:** Task 3, Task 5
+**Dependencies:** Task 2, Task 5
 
 **Files likely touched:**
 
-- `apps/api/src/fx.ts`
 - `apps/api/src/app.ts`
-- `apps/api/src/app.fx.test.ts`
+- `apps/api/src/ledger.ts`
+- `apps/api/src/app.ledger.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 8: Add conversion UI
+## Task 8: Add transfers, splits, card payments, opening balances, and reversals API
 
-**Description:** Let the enrolled user convert an amount, see original and converted values with source and date, and see an honest error when no rate exists.
+**Description:** Extend posting so an enrolled user can transfer, split, pay a credit card, set an opening balance, and reverse a posted transaction without rewriting history.
 
 **Acceptance criteria:**
 
-- [x] Conversion form shows original and converted amounts plus source and effective date
-- [x] Missing-rate error does not invent a result
-- [x] User can convert with a stored rate or a one-off override
-- [x] No fake balances or charts appear
+- [ ] Transfers and card payments do not change income or expense totals
+- [ ] Split lines must sum to the original amount; opening balances post against equity
+- [ ] Reversing a posted transaction writes a new journal and restores the derived balance; the original posted journal stays immutable
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: keyboard can complete a conversion
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: an in-place edit of a posted journal is rejected
 
-**Dependencies:** Task 6, Task 7
+**Dependencies:** Task 7
 
 **Files likely touched:**
 
-- `apps/web/src/components/fx/convert-form.tsx`
-- `apps/web/src/components/fx/convert-form.test.tsx`
+- `apps/api/src/app.ts`
+- `apps/api/src/ledger.ts`
+- `apps/api/src/app.ledger.test.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 9: Add transaction UI that shows derived balances
+
+**Description:** Add signed-in transaction entry and history for income, expense, transfer, split, card payment, opening balance, and reversal. Balances come from the API.
+
+**Acceptance criteria:**
+
+- [ ] An enrolled user can post those transaction kinds and see the derived account balance
+- [ ] The form keeps the original amount and currency visible
+- [ ] Keyboard can complete a same-currency expense entry
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: empty history stays empty until the user posts
+
+**Dependencies:** Task 6, Task 8
+
+**Files likely touched:**
+
+- `apps/web/src/components/ledger/transaction-form.tsx`
+- `apps/web/src/components/ledger/transaction-form.test.tsx`
+- `apps/web/src/components/ledger/transaction-list.tsx`
 - `apps/web/src/app/app.tsx`
-- `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 9: Restrict primary-currency preference to catalogue codes
+## Task 10: Add cross-currency posting with stored FX snapshots
 
-**Description:** Keep primary currency as an identity preference, but accept only catalogue codes now that the catalogue exists. Changing it still does not convert stored snapshots.
+**Description:** Allow a transaction or transfer whose account currency differs from the other side, using a stored FX rate or a one-off override, and persist the snapshot on the journal.
 
 **Acceptance criteria:**
 
-- [x] Preference updates reject a currency that is not in the catalogue
-- [x] `LKR` remains the default for new users
-- [x] Changing primary currency does not rewrite FX snapshots
+- [ ] Cross-currency posting stores original amounts plus the integer rate, source, and effective date
+- [ ] A missing rate fails closed
+- [ ] Changing primary currency does not rewrite posted amounts or snapshots
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] `pnpm --filter @monvra/web test`
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] `pnpm --filter @monvra/web test`
 
-**Dependencies:** Task 1, Task 4
+**Dependencies:** Task 3, Task 9
 
 **Files likely touched:**
 
-- `apps/api/src/preferences.ts`
-- `apps/api/src/preferences.test.ts`
-- `apps/api/src/app.ts`
-- `apps/web/src/components/auth/preference-settings.tsx`
-- `apps/web/src/components/auth/preference-settings.test.tsx`
+- `apps/api/src/ledger.ts`
+- `apps/api/src/app.ledger.test.ts`
+- `apps/web/src/components/ledger/transaction-form.tsx`
+- `apps/web/src/components/ledger/transaction-form.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 10: Include FX records in export and deletion
+## Checkpoint: Posting
 
-**Description:** Export the owner’s rates and snapshots with the identity payload, and ensure password-confirmed deletion removes those FX records.
+- [ ] Posted journals stay balanced and immutable
+- [ ] Reversal restores the previous derived balance plus the documented correction
+- [ ] A missing FX rate fails closed; original amounts stay on the transaction
+
+## Task 11: Add reconciliation sessions
+
+**Description:** Let an enrolled user reconcile an account against a statement date and statement balance by marking posted transactions cleared. A mismatch cannot be closed by inventing a transaction.
 
 **Acceptance criteria:**
 
-- [x] Account export includes that user’s FX rates and conversion snapshots
-- [x] Export still omits secrets
-- [x] Password-confirmed deletion removes the user’s FX rows
-- [x] Ledger deletion stays out of scope
+- [ ] An enrolled user can start a reconciliation session and mark transactions cleared
+- [ ] The session finishes only when the cleared total matches the statement balance
+- [ ] A mismatch stays visible and creates no balancing transaction
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: deletion still requires the current password
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] `pnpm --filter @monvra/web test`
 
-**Dependencies:** Task 5, Task 7
+**Dependencies:** Task 8, Task 9
 
 **Files likely touched:**
 
 - `apps/api/src/app.ts`
-- `apps/api/src/app.fx.test.ts`
-- `apps/api/src/app.auth.test.ts`
+- `apps/api/src/ledger.ts`
+- `apps/api/src/app.ledger.test.ts`
+- `apps/web/src/components/ledger/reconciliation.tsx`
+- `apps/web/src/components/ledger/reconciliation.test.tsx`
+
+**Estimated scope:** Medium: 5 files
+
+## Task 12: Record audit events and include ledger records in export and deletion
+
+**Description:** Write audit events for meaningful ledger changes, include the owner’s books in account export, and remove those rows on password-confirmed deletion.
+
+**Acceptance criteria:**
+
+- [ ] Posting, reversal, account create, and reconciliation finish write audit events without putting payees or balances into routine logs
+- [ ] Account export includes accounts, categories, journals, postings, transactions, reconciliation sessions, and audit events
+- [ ] Password-confirmed deletion removes those ledger records
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] `pnpm --filter @monvra/web test`
+
+**Dependencies:** Task 11
+
+**Files likely touched:**
+
+- `apps/api/src/app.ts`
+- `apps/api/src/app.ledger.test.ts`
 - `apps/web/src/components/auth/account-data.tsx`
+- `apps/web/src/components/auth/account-data.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: Conversion
+## Task 13: Save local unposted transaction drafts
 
-- [x] Conversion keeps original amount, converted amount, ratio, source, and date
-- [x] Inverse lookup and user override both work
-- [x] Preference, export, and deletion honour the catalogue and owner’s FX records
-
-## Task 11: Add FX e2e coverage and keep later modules unavailable
-
-**Description:** Prove the enrolled dogfood path: record a USD/LKR rate, convert an amount, and keep ledger unavailable. Cover desktop and a mobile viewport.
+**Description:** Let the signed-in UI save an unposted transaction draft on the device and post it later. Drafts never change posted balances.
 
 **Acceptance criteria:**
 
-- [x] E2E records a rate and converts an amount after TOTP
-- [x] Keyboard can complete rate entry
-- [x] Ledger remains unavailable and no fake figures appear
-- [x] axe or equivalent runs on the FX screens
+- [ ] An unposted draft can be saved and restored locally
+- [ ] Posting a draft creates a real journal and removes or marks the draft posted
+- [ ] A draft does not change derived account balances
 
 **Verification:**
 
-- [x] `pnpm test:e2e`
-- [x] Manual check: mobile viewport still reaches the rate book
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: refresh keeps an unposted draft and does not change the posted balance
 
-**Dependencies:** Task 8, Task 9, Task 10
+**Dependencies:** Task 9
 
 **Files likely touched:**
 
+- `apps/web/src/components/ledger/transaction-form.tsx`
+- `apps/web/src/components/ledger/transaction-form.test.tsx`
+- `apps/web/src/lib/ledger-drafts.ts`
+- `apps/web/src/lib/ledger-drafts.test.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Checkpoint: Records
+
+- [ ] Reconciliation mismatch stays visible and invents no transaction
+- [ ] Export and deletion cover the owner’s books
+- [ ] Drafts do not change posted balances
+
+## Task 14: Add ledger e2e coverage and keep later modules unavailable
+
+**Description:** Cover the enrolled ledger path in Playwright: create an account, post an expense, see the derived balance, and confirm imports, budgets, and reports stay unavailable.
+
+**Acceptance criteria:**
+
+- [ ] Enrolled user creates an LKR cash account, posts an expense, and sees the derived balance
+- [ ] Keyboard can complete expense entry
+- [ ] Imports, budgets, and reports remain unavailable and no fake figures appear
+- [ ] axe or equivalent runs on the ledger screens
+
+**Verification:**
+
+- [ ] `pnpm test:e2e`
+- [ ] Manual check: mobile viewport still reaches accounts and transactions
+
+**Dependencies:** Task 10, Task 11, Task 12, Task 13
+
+**Files likely touched:**
+
+- `apps/web/e2e/ledger.spec.ts`
 - `apps/web/e2e/shell.spec.ts`
-- `apps/web/e2e/fx.spec.ts`
-- `apps/web/playwright.config.ts`
 - `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 12: Update FX docs, security model, privacy draft, and checklist
+## Task 15: Update ledger docs, security model, privacy draft, and checklist
 
-**Description:** Document manual FX, owner-scoped rates, the missing automatic-rate feed, and the remaining unavailable modules. Do not mark A5 complete.
+**Description:** Document owner-scoped books, derived balances, reconciliation, and remaining unavailable modules. Mark B4 and B5 present only as ledger behaviour, without claiming imports or budgets.
 
 **Acceptance criteria:**
 
-- [x] README, CHANGELOG, security model, and privacy draft describe manual FX behaviour
-- [x] Feature checklist records manual catalogue, rates, and conversion without claiming automatic feeds
-- [x] Docs do not claim CBSL ingestion, ledger posting, or production deploy
+- [ ] README, CHANGELOG, security model, and privacy draft describe ledger behaviour
+- [ ] Feature checklist records B4 and B5 as ledger without claiming import, budget, or automatic FX feeds
+- [ ] Docs do not claim production deploy or sample books
 
 **Verification:**
 
-- [x] Manual check: docs do not claim automatic FX or production deploy
-- [x] Manual check: checklist still excludes bank aggregation and asset tracking
+- [ ] Manual check: docs do not claim imports, budgets, or production deploy
+- [ ] Manual check: checklist still excludes bank aggregation and asset tracking
 
-**Dependencies:** Task 10, Task 11
+**Dependencies:** Task 12, Task 14
 
 **Files likely touched:**
 
@@ -344,33 +415,33 @@ Plan: `tasks/plan.md`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 13: Review FX against the spec
+## Task 16: Review ledger against the spec
 
-**Description:** Run the FX success criteria and fix gaps without expanding into the ledger or a live rate provider.
+**Description:** Run the ledger success criteria and fix gaps without expanding into imports, budgets, tags, or a live rate provider.
 
 **Acceptance criteria:**
 
-- [x] Spec success criteria 1–15 pass
-- [x] No ledger, CBSL scrape, paid FX feed, household, or sample rates were added
-- [x] No Cloudflare account, deploy, or paid service was created
+- [ ] Spec success criteria 1–15 pass
+- [ ] No import, budget, tag, household, sample books, or paid FX feed were added
+- [ ] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
-- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [x] `pnpm test:e2e`
-- [x] Docker Compose rate and conversion path
-- [x] Manual check: `resources/` remains gitignored
+- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [ ] `pnpm test:e2e`
+- [ ] Docker Compose account and posting path
+- [ ] Manual check: `resources/` remains gitignored
 
-**Dependencies:** Task 12
+**Dependencies:** Task 15
 
 **Files likely touched:**
 
-- FX files only if a success criterion fails
+- Ledger files only if a success criterion fails
 
 **Estimated scope:** Medium: review plus small fixes
 
 ## Checkpoint: Complete
 
-- [x] All acceptance criteria met
-- [x] Spec success criteria met
-- [x] Ready for review
+- [ ] All acceptance criteria met
+- [ ] Spec success criteria met
+- [ ] Ready for review

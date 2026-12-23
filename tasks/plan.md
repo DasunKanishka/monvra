@@ -1,48 +1,59 @@
-# Implementation Plan: fx — V1
+# Implementation Plan: ledger — V1
 
-Source spec: `spec/SPEC-fx.md`
+Source spec: `spec/SPEC-ledger.md`
 
 ## Overview
 
-Add a manual multi-currency foundation before the ledger exists: ISO currency catalogue and minor-unit exponents, per-user dated rate history, integer-ratio conversion, immutable snapshots, and signed-in rate-book and conversion surfaces. Dogfood on local/Docker PostgreSQL. Do not scrape CBSL, add a paid FX feed, post journals, or invent balances.
+Add real double-entry books on top of identity and manual FX: user financial accounts, posting categories, balanced journals, transactions, transfers, splits, card payments, opening balances, reversals, derived balances, reconciliation, audit events, export and deletion, and local unposted drafts. Dogfood on local/Docker PostgreSQL. Do not import statements, allocate budgets, invent balances, or add a live FX feed.
 
 ## Architecture Decisions
 
-These follow the approved FX spec, ADR-006, and the existing identity gate.
+These follow the approved ledger spec, the data model, ADR-003, ADR-004, and ADR-006.
 
-- Domain owns catalogue lookup, decimal-string to integer-ratio parsing, inverse rates, dated lookup, and conversion. `packages/domain` stays host-independent.
-- Rates and snapshots belong to the signed-in user. Every FX query filters by that user id.
-- Quote convention: `numerator / denominator` quote-major units per 1 base-major unit. Persist reduced positive integers, never IEEE-754 floats.
-- Conversion uses integer arithmetic and rounds half away from zero to the target minor unit. Original amount and currency stay on the snapshot.
-- Lookup uses the latest rate on or before the requested date, then the inverse of the opposite pair. Same-currency conversion needs no stored rate. A missing rate fails closed.
-- History is append-only. Snapshots are immutable. A preference-currency change does not rewrite them.
-- V1 sources are `manual` and `user_override`. A provider port exists; only the manual book is implemented.
-- FX schema lands through Monvra migrations for PostgreSQL and D1. Catalogue rows are seeded from the cited exponent source. No sample user rates are inserted.
-- FX endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403.
-- After the catalogue exists, identity preference writes accept only catalogue codes.
-- Account export includes FX records. Deletion removes them through `ON DELETE CASCADE` from `"user"`.
-- Work stays on `develop`. `master` stays protected. Ledger, imports, budgets, and reports stay unavailable.
+- Domain owns journal balancing, posting builders, split totals, transfer and card-payment rules, reversal, derived balances, and reconciliation matching. `packages/domain` stays host-independent.
+- Ledger rows belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
+- Money stays integer minor units. Amount input is parsed from a decimal string using the currency exponent. Posted amounts keep the original currency.
+- Same-currency journals balance when debit minor units equal credit minor units. Cross-currency journals balance through FX clearing and exchange-difference accounts. A remainder is never dropped.
+- Assets and expenses increase with debit. Liabilities, equity, and income increase with credit. Each posting stores direction plus a positive integer amount.
+- Account balances are derived from posted postings. No independent stored balance is treated as authoritative.
+- Posted journals are immutable. Corrections write reversing or compensating journals. A failed PostgreSQL post rolls back the whole journal.
+- A new user starts with system ledger accounts only: opening-balance equity, FX clearing, exchange-difference income, exchange-difference expense, uncategorised income, and uncategorised expense. No sample banks, transactions, or balances are inserted.
+- User financial accounts are bank, cash, or credit card, each backed by an asset or liability ledger account and a catalogue currency.
+- Categories are posting targets mapped to income or expense ledger accounts. Budget amounts and tags stay in `budgeting`.
+- Cross-currency posting uses the FX lookup already built: latest manual or user-override rate on or before the transaction date, or a one-off override. The journal stores that snapshot. A missing rate fails closed.
+- Ledger schema lands through Monvra migrations `0005_ledger` for PostgreSQL and D1. Existing tests that forbid ledger tables are updated when those tables land.
+- Ledger endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403.
+- Reconciliation records a statement date and balance, marks cleared transactions, and finishes only when the cleared total matches. It never invents a balancing transaction.
+- Unposted drafts stay on the device and do not change posted balances.
+- Account export includes ledger records. Deletion removes them through `ON DELETE CASCADE` from `"user"`.
+- Work stays on `develop`. `master` stays protected. Imports, budgets, and reports stay unavailable.
 
 ## Dependency Graph
 
 ```
-currency catalogue + integer rate/conversion domain
+journal balancing + posting builders + FX clearing domain
         │
         ▼
-FX migrations (Postgres + D1) + catalogue seed
+ledger migrations (Postgres + D1)
         │
         ▼
-rate history API (enrolled session, owner filter)
+accounts and categories API
         │
-        ├── rate-book UI
+        ├── accounts and categories UI
         │
         ▼
-conversion + snapshot API
+same-currency transaction posting API
         │
-        ├── conversion UI
+        ├── transfers, splits, cards, opening balances, reversals
         │
-        ├── catalogue-backed primary-currency preference
-        └── export / delete FX records
+        ├── transaction UI
+        │
+        ▼
+cross-currency posting
+        │
+        ├── reconciliation
+        ├── audit, export, deletion
+        └── local drafts
                   │
                   ▼
             e2e, docs, spec review
@@ -54,75 +65,89 @@ See `tasks/todo.md`.
 
 ### Phase 1: Domain and schema
 
-- [x] Task 1: Add the currency catalogue and cited minor-unit exponents
-- [x] Task 2: Add integer rate ratios, inverse lookup, and dated rate selection
-- [x] Task 3: Add integer conversion and immutable snapshot values
-- [x] Task 4: Add FX migrations for PostgreSQL and D1
+- [ ] Task 1: Add same-currency journal balancing and integer postings
+- [ ] Task 2: Add transfer, split, card-payment, opening-balance, and reversal builders
+- [ ] Task 3: Add cross-currency posting through FX clearing
+- [ ] Task 4: Add ledger migrations for PostgreSQL and D1
 
 ### Checkpoint: Domain and schema
 
-- [x] Catalogue includes 0-decimal and 3-decimal currencies
-- [x] Conversion tests use integer ratios and fail on missing rates
-- [x] FX migrations apply on PostgreSQL and create no ledger tables
-- [x] Review with human before HTTP and UI work
+- [ ] Unbalanced journals fail; transfers are not income or expense
+- [ ] Cross-currency posting fails closed without a rate
+- [ ] Ledger migrations apply on PostgreSQL and insert no sample books
+- [ ] Review with human before HTTP and UI work
 
-### Phase 2: Rate book
+### Phase 2: Accounts and categories
 
-- [x] Task 5: Add gated rate-history API
-- [x] Task 6: Add rate-book UI in the signed-in shell
+- [ ] Task 5: Add gated accounts and categories API
+- [ ] Task 6: Add accounts and categories UI in the signed-in shell
 
-### Checkpoint: Rate book
+### Checkpoint: Accounts
 
-- [x] Unauthenticated and password-only sessions cannot read or write rates
-- [x] An enrolled user can add a manual rate and see append-only history
-- [x] Signed-in shell still has no fake figures; ledger stays unavailable
+- [ ] Unauthenticated and password-only sessions cannot read or write accounts
+- [ ] An enrolled user can create a bank, cash, or card account and a category
+- [ ] Empty books show no fake balances; imports, budgets, and reports stay unavailable
 
-### Phase 3: Conversion and identity integration
+### Phase 3: Posting
 
-- [x] Task 7: Add conversion and snapshot API
-- [x] Task 8: Add conversion UI
-- [x] Task 9: Restrict primary-currency preference to catalogue codes
-- [x] Task 10: Include FX records in export and deletion
+- [ ] Task 7: Add same-currency income and expense posting API
+- [ ] Task 8: Add transfers, splits, card payments, opening balances, and reversals API
+- [ ] Task 9: Add transaction UI that shows derived balances
+- [ ] Task 10: Add cross-currency posting with stored FX snapshots
 
-### Checkpoint: Conversion
+### Checkpoint: Posting
 
-- [x] Conversion keeps original amount, converted amount, ratio, source, and date
-- [x] Inverse lookup and user override both work
-- [x] Preference, export, and deletion honour the catalogue and owner’s FX records
+- [ ] Posted journals stay balanced and immutable
+- [ ] Reversal restores the previous derived balance plus the documented correction
+- [ ] A missing FX rate fails closed; original amounts stay on the transaction
 
-### Phase 4: Verification, docs, review
+### Phase 4: Reconciliation, records, drafts
 
-- [x] Task 11: Add FX e2e coverage and keep later modules unavailable
-- [x] Task 12: Update FX docs, security model, privacy draft, and checklist
-- [x] Task 13: Review FX against the spec
+- [ ] Task 11: Add reconciliation sessions
+- [ ] Task 12: Record audit events and include ledger records in export and deletion
+- [ ] Task 13: Save local unposted transaction drafts
+
+### Checkpoint: Records
+
+- [ ] Reconciliation mismatch stays visible and invents no transaction
+- [ ] Export and deletion cover the owner’s books
+- [ ] Drafts do not change posted balances
+
+### Phase 5: Verification, docs, review
+
+- [ ] Task 14: Add ledger e2e coverage and keep later modules unavailable
+- [ ] Task 15: Update ledger docs, security model, privacy draft, and checklist
+- [ ] Task 16: Review ledger against the spec
 
 ### Checkpoint: Complete
 
-- [x] Spec success criteria 1–15 are met
-- [x] No ledger, CBSL scrape, paid FX feed, household, or sample rates were added
-- [x] Ready for review
+- [ ] Spec success criteria 1–15 are met
+- [ ] No import, budget, tag, household, sample books, or paid FX feed were added
+- [ ] Ready for review
 
 ## Parallelization Opportunities
 
 - Tasks 2 and 3 are sequential after Task 1.
-- Task 4 can start after Task 1 if catalogue codes are already named.
-- Task 6 depends on Task 5. Task 8 depends on Task 7.
-- Task 9 can proceed after Task 1 and Task 4.
-- Task 12 can start after runtime behaviour exists.
+- Task 4 can start after Task 1 if table names are already chosen.
+- Task 6 depends on Task 5. Task 9 depends on Tasks 7 and 8.
+- Task 10 depends on Task 3 and Task 7.
+- Task 13 can proceed after Task 9.
+- Task 15 can start after runtime behaviour exists.
 - Do not parallelize migration work with API mount changes in the same files.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| ISO or CLDR minor-unit data is copied without a dated source | High | Recheck the official list at implementation; record retrieval date; do not invent exponents |
-| Rate parsing or conversion uses IEEE-754 floats | High | Parse decimal strings to integers; add a test that fails if conversion goes through `Number` division of the stored rate |
-| Inverse lookup or date fallback invents a rate | High | Fail closed; only invert an existing opposite pair; never substitute today’s rate for a missing date |
-| FX rows leak across users or skip TOTP | High | Reuse `requireEnrolledSession`; filter every query by owner user id |
-| Account deletion leaves FX rows behind | High | `ON DELETE CASCADE` from `"user"`; deletion test covers rates and snapshots |
-| Preference currency stays a free-text ISO regex | Medium | After catalogue seed, reject codes that are not in the catalogue |
-| Playwright e2e lacks a real identity and FX database | Medium | Reuse the identity e2e Postgres path before claiming rate entry and conversion |
-| Scope creep into ledger posting or CBSL ingestion | High | FX only; later modules stay unavailable; A5 remains CONDITIONAL |
+| Posting uses IEEE-754 floats | High | Parse decimal strings to integer minor units; add a test that fails if posting goes through floating-point amounts |
+| Unbalanced or partial journals reach the books | High | Domain rejects unbalanced journals; PostgreSQL posting uses one transaction; add a rollback test |
+| Transfers or card payments post as income or expense | High | Domain builders and API tests assert income and expense totals stay unchanged |
+| Cross-currency posting invents a rate or drops a remainder | High | Reuse FX lookup; fail closed; post clearing and exchange-difference lines |
+| Ledger rows leak across users or skip TOTP | High | Reuse `requireEnrolledSession`; filter every query by owner user id |
+| Account deletion leaves ledger rows behind | High | `ON DELETE CASCADE` from `"user"`; deletion test covers accounts, journals, and transactions |
+| Reconciliation invents a balancing entry | High | Finish only when cleared totals match; mismatch stays an error state |
+| Existing migrate tests forbid ledger tables | Medium | Update those assertions in the migration task, after `0005_ledger` exists |
+| Scope creep into imports, budgets, or tags | High | Ledger only; later modules stay unavailable; B2 and A1–A4 remain not started |
 
 ## Open Questions
 
