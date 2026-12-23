@@ -10,25 +10,35 @@ Include:
 - What you observed
 - How to reproduce it without attacking systems you do not own
 
-## Current foundation
+## Current build
 
-This repository is a foundation build. It does not yet store user accounts or ledger records.
+This repository stores identity records on the local and Docker path. It does not yet store ledger records.
 
 Present controls:
 
 - `.env`, `.env.local`, and other env files with values are gitignored. `.env.example` holds keys only.
-- The API validates `MONVRA_ENV`, `PORT`, and optional `DATABASE_URL` with Zod and fails closed on invalid env.
+- The API validates `MONVRA_ENV`, `PORT`, optional `DATABASE_URL`, `BETTER_AUTH_SECRET`, and optional Turnstile keys with Zod and fails closed on invalid env.
+- `BETTER_AUTH_SECRET` must be at least 32 characters.
+- Passwords are hashed with Better Auth `scrypt`. Hashing cost is not reduced to fit Workers Free CPU.
+- Session credentials stay in HTTP-only cookies. Production cookies are `Secure`. Session tokens are not stored in `localStorage`.
+- TOTP enrollment is required before the workspace opens. Passkeys can start sign-in and still require the second factor.
+- Registration, login, and TOTP endpoints are rate-limited. Repeated failed second-factor attempts lock the account.
+- Turnstile is required on registration and login only when both Turnstile keys are configured. When the keys are absent, the missing bot check is documented and rate limiting stays on.
+- The PWA service worker does not cache `/api/*` or `/health`.
+- Account deletion requires the current password. Identity export omits password hashes, session tokens, TOTP secrets, and passkey public keys.
+- Email reset is unavailable. There is no public HTTP operator-reset endpoint. Local operator recovery is documented in `docs/deployment/DOCKER-DEPLOYMENT.md`.
 - API logs redact keys that look like tokens, cookies, passwords, secrets, or credentials.
 - API responses send CSP `default-src 'none'`, `X-Frame-Options: DENY`, and `X-Content-Type-Options: nosniff`.
-- The Vite app and preview server send a same-origin CSP, `Referrer-Policy: no-referrer`, framing protection, and a restrictive Permissions-Policy.
+- The Vite app and preview server send a same-origin CSP, `Referrer-Policy: no-referrer`, framing protection, and a restrictive Permissions-Policy. Turnstile origins are added only when a site key is configured.
 - `resources/` stays gitignored.
 
 Not yet implemented, and required before real financial use:
 
-- Registration, login, sessions, 2FA, and recovery
 - Authorization on financial endpoints
 - Ledger integrity controls
 - Independent tested backups
 - Production deploy hardening
+
+Legal review is required before inviting anyone beyond the product owner. Cloud deploy remains ask-first.
 
 See `docs/security/SECURITY-MODEL.md`.

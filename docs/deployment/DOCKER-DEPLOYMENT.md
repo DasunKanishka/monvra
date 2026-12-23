@@ -27,7 +27,7 @@ Turnstile keys are optional. When `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY
 
 Those database credentials are local development defaults from `docker-compose.yml`. Change them before using Compose on a shared host. Compose does not read `.env.local`.
 
-Foundation migrations create only `schema_migrations`. Ledger tables belong to the `ledger` module.
+Foundation migrations create `schema_migrations`. Identity migrations add Better Auth tables. Ledger tables belong to the `ledger` module.
 
 This is not a production hardening guide. Backup and restore notes are in `docs/deployment/BACKUP-AND-RECOVERY.md`. Tested recovery belongs to `hardening`.
 

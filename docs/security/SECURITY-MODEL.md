@@ -1,33 +1,44 @@
 # Security model
 
-Status: foundation draft. This is not a completed production security review.
+Status: identity draft. This is not a completed production security review.
 
 ## Assets
 
-Future assets include credentials, sessions, ledger records, imported statements, and household data. The foundation currently holds no user financial records.
+Current assets include account credentials, session cookies, TOTP secrets, backup codes, passkey records, and preference fields. Future assets include ledger records, imported statements, and household data. The current build holds no user financial records.
 
 ## Trust boundaries
 
 - Browser to web app
-- Web app to `GET /health`
+- Web app to same-origin `/api` and `GET /health`
 - Node API to PostgreSQL
 - Worker to D1, after a future authorised deploy
 - Local env files and process environment
+- Optional Cloudflare Turnstile, only when keys are configured
 
 ## Current controls
 
-- Fail closed on invalid API env.
-- Validate the only live HTTP surface, `GET /health`, as a read of persistence health.
-- Parameterised SQL in the Postgres migration recorder.
+- Fail closed on invalid API env, including a missing or short Better Auth secret.
+- Better Auth handles registration, password sign-in, sessions, TOTP, backup codes, and passkeys. Telemetry is off.
+- Workspace, preference, session, export, and deletion routes require an enrolled session whose second factor has been verified.
+- Password sign-in for an enrolled user starts a TOTP challenge. A passkey sign-in still requires TOTP before workspace access.
+- Auth cookies are HTTP-only. `Secure` follows `MONVRA_ENV === 'production'`.
+- Better Auth database rate limiting covers registration, login, and TOTP. Account lockout after repeated failed second-factor attempts stays enabled.
+- Turnstile is enforced when both keys exist. Absent keys leave a documented bot-protection gap. Rate limiting is not skipped in that case.
+- Identity export returns identity, preference, session, and passkey metadata without secrets. Deletion requires password confirmation.
+- Parameterised SQL is used for Monvra-owned preference, export, session, and operator queries.
 - React output encoding for shell copy.
-- Security headers on the API and on the Vite preview server, including `script-src 'self'`.
+- Security headers on the API and on the Vite preview server, including `script-src 'self'`. Turnstile script and frame origins are added only when a site key is configured.
 - The local Vite development server allows the React Refresh inline preamble and the HMR websocket. That exception is not used by preview or production.
+- The service worker uses network-only handling for `/api/*` and `/health`.
 - Secret redaction in structured API logs.
 - Gitignore for env files with values and for `resources/`.
+- Passwords stay on Better Auth `scrypt`. Workers Free allows 10 ms CPU per request. This module does not weaken hashing to fit that cap. Docker and local Node remain the dogfood runtime if a Worker cannot verify `scrypt` honestly.
 
 ## Deferred controls
 
-Identity, session cookies, CSRF, Turnstile, rate limits, authorization, file-upload scanning, and ledger audit belong to later modules. Do not treat the foundation as ready for real books.
+Financial authorization, file-upload scanning, ledger audit, independent tested backups, and production deploy hardening belong to later modules. Do not treat this build as ready for real books.
+
+Email verification, password-reset mail, and invite mail stay unavailable until a sending domain is authorised. The UI does not claim delivery.
 
 ## Logging
 
@@ -35,7 +46,7 @@ API logs are JSON. Keys matching authorization, cookie, password, secret, token,
 
 ## Dependencies
 
-Application packages are pinned and must remain compatible with `AGPL-3.0-or-later`. Foundation UI runtime licences checked at implementation: React MIT, Tailwind MIT, Vite MIT, `vite-plugin-pwa` MIT, Inter and Playfair Display OFL-1.1. Playwright is Apache-2.0. axe-core is MPL-2.0 and is a development dependency.
+Application packages are pinned and must remain compatible with `AGPL-3.0-or-later`. Runtime licences checked at implementation include React MIT, Tailwind MIT, Vite MIT, `vite-plugin-pwa` MIT, Better Auth MIT, `@better-auth/passkey` MIT, `qrcode` MIT, Inter and Playfair Display OFL-1.1. Playwright is Apache-2.0. axe-core is MPL-2.0 and is a development dependency.
 
 ## Reporting
 

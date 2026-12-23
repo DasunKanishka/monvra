@@ -394,14 +394,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] README, CHANGELOG, SECURITY, security model, and privacy draft match identity behaviour
-- [ ] Feature checklist marks identity items implemented only where they work
-- [ ] Docs still say legal review is required and cloud deploy is ask-first
+- [x] README, CHANGELOG, SECURITY, security model, and privacy draft match identity behaviour
+- [x] Feature checklist marks identity items implemented only where they work
+- [x] Docs still say legal review is required and cloud deploy is ask-first
 
 **Verification:**
 
-- [ ] Manual check: docs do not claim email delivery or production deploy
-- [ ] Manual check: checklist still excludes bank aggregation and asset tracking
+- [x] Manual check: docs do not claim email delivery or production deploy
+- [x] Manual check: checklist still excludes bank aggregation and asset tracking
 
 **Dependencies:** Task 13, Task 14
 

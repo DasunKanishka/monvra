@@ -4,7 +4,8 @@ Status tracks the product brief against implementation. A listed feature is not 
 
 Legend:
 
-- `foundation` — present in this module
+- `foundation` — present in the foundation module
+- `identity` — present in the identity module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -25,8 +26,11 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | PWA manifest and service worker for the shell | foundation |
 | Security headers and CSP | foundation |
 | AGPLv3 licence and Corresponding Source offer | foundation |
-| Registration, login, sessions, 2FA, recovery, profile | not started |
-| Locale and currency preference UI | not started |
+| Registration, login, sessions, 2FA, recovery, profile | identity |
+| Locale and currency preference UI | identity |
+| Passkeys that still require TOTP | identity |
+| Identity export and password-confirmed deletion | identity |
+| Auth rate limits and optional Turnstile | identity |
 
 ## Product brief
 
@@ -55,7 +59,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | E2 | Conversational assistant | CONDITIONAL | not started |
 | E3 | Financial health score | FEASIBLE | not started |
 | E4 | Reporting and visual analytics | FEASIBLE | not started |
-| E5 | Self-hosting, security, and APIs | FEASIBLE | foundation covers self-host plumbing and security foundations only |
+| E5 | Self-hosting, security, and APIs | FEASIBLE | foundation covers self-host plumbing; identity covers accounts, sessions, and auth rate limits |
 
 ## Platform
 
@@ -65,7 +69,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Cloudflare Free config, undeployed | foundation |
 | Custom domain | not required |
 | Independent tested backups | not started |
-| English UI with later i18n | foundation copy is English; translation files are not started |
+| English UI with later i18n | identity stores International English; translation files are not started |
 | Sample data only in a demo environment | foundation has no sample financial data |
 
 Automated bank aggregation and general asset and liability tracking remain excluded from V1.
