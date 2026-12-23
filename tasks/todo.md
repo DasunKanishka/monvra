@@ -35,14 +35,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] A transfer or credit-card payment moves value between asset or liability accounts and does not post income or expense
-- [ ] Split lines that do not sum to the original amount are rejected
-- [ ] An opening balance posts against opening-balance equity; a reversal negates the original posted effect
+- [x] A transfer or credit-card payment moves value between asset or liability accounts and does not post income or expense
+- [x] Split lines that do not sum to the original amount are rejected
+- [x] An opening balance posts against opening-balance equity; a reversal negates the original posted effect
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: transfer builder never creates an income or expense line
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: transfer builder never creates an income or expense line
 
 **Dependencies:** Task 1
 

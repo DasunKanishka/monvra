@@ -30,4 +30,12 @@ export {
   type PostingDirection,
   type PostingLine,
 } from './journal.js';
+export {
+  assertSplitTotal,
+  buildCardPaymentJournal,
+  buildIncomeExpenseJournal,
+  buildOpeningBalanceJournal,
+  buildTransferJournal,
+  reverseJournal,
+} from './posting.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';
