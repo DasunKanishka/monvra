@@ -251,14 +251,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Cross-currency posting stores original amounts plus the integer rate, source, and effective date
-- [ ] A missing rate fails closed
-- [ ] Changing primary currency does not rewrite posted amounts or snapshots
+- [x] Cross-currency posting stores original amounts plus the integer rate, source, and effective date
+- [x] A missing rate fails closed
+- [x] Changing primary currency does not rewrite posted amounts or snapshots
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] `pnpm --filter @monvra/web test`
+- [x] `pnpm --filter @monvra/api test`
+- [x] `pnpm --filter @monvra/web test`
 
 **Dependencies:** Task 3, Task 9
 
@@ -273,9 +273,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Posting
 
-- [ ] Posted journals stay balanced and immutable
-- [ ] Reversal restores the previous derived balance plus the documented correction
-- [ ] A missing FX rate fails closed; original amounts stay on the transaction
+- [x] Posted journals stay balanced and immutable
+- [x] Reversal restores the previous derived balance plus the documented correction
+- [x] A missing FX rate fails closed; original amounts stay on the transaction
 
 ## Task 11: Add reconciliation sessions
 

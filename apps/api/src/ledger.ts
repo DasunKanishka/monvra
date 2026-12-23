@@ -2,15 +2,20 @@ import {
   assertBalancedJournal,
   assertSplitTotal,
   buildCardPaymentJournal,
+  buildCrossCurrencyTransferJournal,
   buildIncomeExpenseJournal,
   buildOpeningBalanceJournal,
   buildTransferJournal,
   createMoney,
   createPostingLine,
+  createRateRatio,
   getCurrency,
   reverseJournal,
+  selectRate,
+  type ConversionSnapshot,
   type JournalDraft,
 } from '@monvra/domain';
+import { overrideRatio, toDatedRate, type RateRow } from './fx.js';
 import type { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -87,7 +92,9 @@ const transactionCreateSchema = z.discriminatedUnion('kind', [
     fromAccountId: z.string().min(1),
     toAccountId: z.string().min(1),
     amountMinor: amountSchema,
+    toAmountMinor: amountSchema.optional(),
     currency: z.string(),
+    overrideRate: z.string().optional(),
     payee: z.string().optional(),
     notes: z.string().optional(),
     memo: z.string().optional(),
@@ -98,7 +105,9 @@ const transactionCreateSchema = z.discriminatedUnion('kind', [
     fromAccountId: z.string().min(1),
     cardAccountId: z.string().min(1),
     amountMinor: amountSchema,
+    toAmountMinor: amountSchema.optional(),
     currency: z.string(),
+    overrideRate: z.string().optional(),
     payee: z.string().optional(),
     notes: z.string().optional(),
     memo: z.string().optional(),
@@ -294,6 +303,50 @@ async function loadSystemAccountId(
   return system.rows[0]?.id;
 }
 
+async function resolvePostingRate(
+  database: Pool,
+  userId: string,
+  fromCurrency: string,
+  toCurrency: string,
+  date: string,
+  overrideRate?: string,
+): Promise<{
+  rate: ReturnType<typeof createRateRatio>;
+  source: 'manual' | 'user_override';
+  effectiveOn: string;
+} | null> {
+  if (overrideRate) {
+    return {
+      rate: overrideRatio(fromCurrency, toCurrency, overrideRate),
+      source: 'user_override',
+      effectiveOn: date,
+    };
+  }
+  const history = await database.query<RateRow>(
+    'SELECT id, "baseCurrency", "quoteCurrency", numerator, denominator, source, "effectiveOn", "recordedAt" FROM "fx_rate" WHERE "userId" = $1',
+    [userId],
+  );
+  const selected = selectRate(
+    history.rows.map(toDatedRate),
+    fromCurrency,
+    toCurrency,
+    date,
+  );
+  if (!selected) {
+    return null;
+  }
+  return {
+    rate: createRateRatio(
+      selected.baseCurrency,
+      selected.quoteCurrency,
+      selected.numerator,
+      selected.denominator,
+    ),
+    source: selected.source,
+    effectiveOn: selected.effectiveOn,
+  };
+}
+
 async function persistPostedJournal(
   client: Queryable,
   input: {
@@ -301,11 +354,15 @@ async function persistPostedJournal(
     journal: JournalDraft;
     source: string;
     transactions: TransactionInsert[];
+    snapshot?: ConversionSnapshot;
   },
 ): Promise<{ journalId: string; transactionIds: string[] }> {
   const journalId = crypto.randomUUID();
   await client.query(
-    'INSERT INTO "journal_entry" (id, "userId", date, status, source, memo) VALUES ($1, $2, $3, $4, $5, $6)',
+    `INSERT INTO "journal_entry" (
+        id, "userId", date, status, source, memo,
+        "fxBaseCurrency", "fxQuoteCurrency", "fxNumerator", "fxDenominator", "fxSource", "fxEffectiveOn"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
     [
       journalId,
       input.userId,
@@ -313,6 +370,12 @@ async function persistPostedJournal(
       'posted',
       input.source,
       input.journal.memo,
+      input.snapshot?.rate.baseCurrency ?? null,
+      input.snapshot?.rate.quoteCurrency ?? null,
+      input.snapshot?.rate.numerator ?? null,
+      input.snapshot?.rate.denominator ?? null,
+      input.snapshot?.source ?? null,
+      input.snapshot?.effectiveOn ?? null,
     ],
   );
   for (const line of input.journal.lines) {
@@ -631,6 +694,9 @@ export function registerLedgerRoutes(
       jsonError('invalid_transaction', 'Transaction is invalid', 400);
 
     let journal: JournalDraft;
+    let snapshot: ConversionSnapshot | undefined;
+    let destinationAmountMinor: number | undefined;
+    let destinationCurrency: string | undefined;
     let transactions: TransactionInsert[];
     let balanceAccountId: string;
     const responseKind = parsed.data.kind;
@@ -767,40 +833,124 @@ export function registerLedgerRoutes(
           !fromAccount ||
           !toAccount ||
           fromAccount.id === toAccount.id ||
-          fromAccount.currency !== parsed.data.currency ||
-          toAccount.currency !== parsed.data.currency
+          fromAccount.currency !== parsed.data.currency
         ) {
           return invalid();
         }
-        journal = buildTransferJournal({
-          date: parsed.data.date,
-          memo: parsed.data.memo ?? parsed.data.payee ?? '',
-          fromAccountId: fromAccount.ledgerAccountId,
-          toAccountId: toAccount.ledgerAccountId,
-          amountMinor: parsed.data.amountMinor,
-          currency: parsed.data.currency,
-        });
         const transferId = crypto.randomUUID();
-        transactions = [
-          {
-            financialAccountId: fromAccount.id,
-            payee,
-            notes,
-            originalAmountMinor: parsed.data.amountMinor,
-            originalCurrency: parsed.data.currency,
-            categoryId: null,
-            transferId,
-          },
-          {
-            financialAccountId: toAccount.id,
-            payee,
-            notes,
-            originalAmountMinor: parsed.data.amountMinor,
-            originalCurrency: parsed.data.currency,
-            categoryId: null,
-            transferId,
-          },
-        ];
+        if (fromAccount.currency === toAccount.currency) {
+          journal = buildTransferJournal({
+            date: parsed.data.date,
+            memo: parsed.data.memo ?? parsed.data.payee ?? '',
+            fromAccountId: fromAccount.ledgerAccountId,
+            toAccountId: toAccount.ledgerAccountId,
+            amountMinor: parsed.data.amountMinor,
+            currency: parsed.data.currency,
+          });
+          transactions = [
+            {
+              financialAccountId: fromAccount.id,
+              payee,
+              notes,
+              originalAmountMinor: parsed.data.amountMinor,
+              originalCurrency: parsed.data.currency,
+              categoryId: null,
+              transferId,
+            },
+            {
+              financialAccountId: toAccount.id,
+              payee,
+              notes,
+              originalAmountMinor: parsed.data.amountMinor,
+              originalCurrency: parsed.data.currency,
+              categoryId: null,
+              transferId,
+            },
+          ];
+        } else {
+          if (!parsed.data.toAmountMinor) {
+            return invalid();
+          }
+          const resolved = await resolvePostingRate(
+            database,
+            userId,
+            fromAccount.currency,
+            toAccount.currency,
+            parsed.data.date,
+            parsed.data.overrideRate,
+          );
+          if (!resolved) {
+            return jsonError('missing_rate', 'No usable exchange rate', 400);
+          }
+          const preference = await database.query<{ primaryCurrency: string }>(
+            'SELECT "primaryCurrency" FROM "user" WHERE id = $1',
+            [userId],
+          );
+          const clearingAccountId = await loadSystemAccountId(
+            database,
+            userId,
+            'fx_clearing',
+          );
+          const exchangeIncomeId = await loadSystemAccountId(
+            database,
+            userId,
+            'exchange_difference_income',
+          );
+          const exchangeExpenseId = await loadSystemAccountId(
+            database,
+            userId,
+            'exchange_difference_expense',
+          );
+          if (!clearingAccountId || !exchangeIncomeId || !exchangeExpenseId) {
+            return invalid();
+          }
+          const postedFx = buildCrossCurrencyTransferJournal({
+            date: parsed.data.date,
+            memo: parsed.data.memo ?? parsed.data.payee ?? '',
+            fromAccountId: fromAccount.ledgerAccountId,
+            toAccountId: toAccount.ledgerAccountId,
+            fromAmount: createMoney(
+              parsed.data.amountMinor,
+              fromAccount.currency,
+            ),
+            toAmount: createMoney(
+              parsed.data.toAmountMinor,
+              toAccount.currency,
+            ),
+            balancingCurrency:
+              preference.rows[0]?.primaryCurrency ?? fromAccount.currency,
+            clearingAccountId,
+            exchangeDifferenceIncomeAccountId: exchangeIncomeId,
+            exchangeDifferenceExpenseAccountId: exchangeExpenseId,
+            rate: resolved.rate,
+            source: resolved.source,
+            effectiveOn: resolved.effectiveOn,
+          });
+          journal = postedFx.journal;
+          snapshot = postedFx.snapshot;
+          destinationAmountMinor = parsed.data.toAmountMinor;
+          destinationCurrency = toAccount.currency;
+          transactions = [
+            {
+              financialAccountId: fromAccount.id,
+              payee,
+              notes,
+              originalAmountMinor: parsed.data.amountMinor,
+              originalCurrency: fromAccount.currency,
+              categoryId: null,
+              transferId,
+            },
+            {
+              financialAccountId: toAccount.id,
+              payee,
+              notes,
+              originalAmountMinor: parsed.data.toAmountMinor,
+              originalCurrency: toAccount.currency,
+              categoryId: null,
+              transferId,
+            },
+          ];
+        }
         balanceAccountId = fromAccount.id;
         responseAccountId = fromAccount.id;
       } else if (parsed.data.kind === 'card_payment') {
@@ -910,6 +1060,7 @@ export function registerLedgerRoutes(
         journal,
         source: parsed.data.kind,
         transactions,
+        ...(snapshot ? { snapshot } : {}),
       });
       await client.query('COMMIT');
     } catch {
@@ -932,6 +1083,16 @@ export function registerLedgerRoutes(
       payee,
       notes,
       balanceMinor: updated?.balanceMinor ?? 0,
+      ...(snapshot
+        ? {
+            destinationAmountMinor,
+            destinationCurrency,
+            fxNumerator: snapshot.rate.numerator,
+            fxDenominator: snapshot.rate.denominator,
+            fxSource: snapshot.source,
+            fxEffectiveOn: snapshot.effectiveOn,
+          }
+        : {}),
     });
   });
 

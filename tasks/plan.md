@@ -93,13 +93,13 @@ See `tasks/todo.md`.
 - [x] Task 7: Add same-currency income and expense posting API
 - [x] Task 8: Add transfers, splits, card payments, opening balances, and reversals API
 - [x] Task 9: Add transaction UI that shows derived balances
-- [ ] Task 10: Add cross-currency posting with stored FX snapshots
+- [x] Task 10: Add cross-currency posting with stored FX snapshots
 
 ### Checkpoint: Posting
 
-- [ ] Posted journals stay balanced and immutable
-- [ ] Reversal restores the previous derived balance plus the documented correction
-- [ ] A missing FX rate fails closed; original amounts stay on the transaction
+- [x] Posted journals stay balanced and immutable
+- [x] Reversal restores the previous derived balance plus the documented correction
+- [x] A missing FX rate fails closed; original amounts stay on the transaction
 
 ### Phase 4: Reconciliation, records, drafts
 

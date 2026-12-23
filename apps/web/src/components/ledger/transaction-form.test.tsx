@@ -136,3 +136,74 @@ test('keyboard can complete a same-currency expense and show the derived balance
   expect(screen.getByText(/Cash tin · LKR · -2500\.00/)).toBeInTheDocument();
   expect(screen.queryByText(/no transactions yet/i)).not.toBeInTheDocument();
 });
+
+test('a missing cross-currency rate stays visible and does not invent a posting', async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/currencies') {
+        return jsonResponse({
+          currencies: [
+            { code: 'LKR', name: 'Sri Lanka Rupee', minorUnit: 2 },
+            { code: 'USD', name: 'US Dollar', minorUnit: 2 },
+          ],
+        });
+      }
+      if (url === '/api/ledger/accounts') {
+        return jsonResponse({
+          accounts: [
+            {
+              id: 'acct-usd',
+              name: 'USD cash',
+              kind: 'cash',
+              currency: 'USD',
+              balanceMinor: 0,
+            },
+            {
+              id: 'acct-lkr',
+              name: 'LKR cash',
+              kind: 'cash',
+              currency: 'LKR',
+              balanceMinor: 0,
+            },
+          ],
+        });
+      }
+      if (url === '/api/ledger/categories') {
+        return jsonResponse({ categories: [] });
+      }
+      if (url === '/api/ledger/transactions' && init?.method === 'POST') {
+        return jsonResponse(
+          {
+            error: { code: 'missing_rate', message: 'No usable exchange rate' },
+          },
+          false,
+        );
+      }
+      if (url === '/api/ledger/transactions') {
+        return jsonResponse({ transactions: [] });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<TransactionForm />);
+  expect(await screen.findByText(/no transactions yet/i)).toBeInTheDocument();
+
+  await user.selectOptions(
+    screen.getByLabelText('Transaction kind'),
+    'transfer',
+  );
+  await user.selectOptions(screen.getByLabelText('From account'), 'acct-usd');
+  await user.selectOptions(screen.getByLabelText('To account'), 'acct-lkr');
+  await user.type(screen.getByLabelText('Transaction amount'), '10.00');
+  await user.type(screen.getByLabelText('Destination amount'), '3052.50');
+  await user.click(screen.getByRole('button', { name: 'Post transaction' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /no usable exchange rate/i,
+  );
+  expect(screen.getByText(/no transactions yet/i)).toBeInTheDocument();
+});

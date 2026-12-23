@@ -682,7 +682,11 @@ test('a failed post leaves no partial journal or orphan postings', async () => {
 async function createAccount(
   app: ReturnType<typeof createTestApp>,
   cookies: string,
-  account: { name: string; kind: 'bank' | 'cash' | 'credit_card' },
+  account: {
+    name: string;
+    kind: 'bank' | 'cash' | 'credit_card';
+    currency?: string;
+  },
 ): Promise<{ id: string }> {
   const created = await app.request('/api/ledger/accounts', {
     method: 'POST',
@@ -691,7 +695,10 @@ async function createAccount(
       origin,
       cookie: cookies,
     },
-    body: JSON.stringify({ ...account, currency: 'LKR' }),
+    body: JSON.stringify({
+      ...account,
+      currency: account.currency ?? 'LKR',
+    }),
   });
   expect(created.status).toBe(200);
   return (await created.json()) as { id: string };
@@ -1019,4 +1026,191 @@ test('reversing a posted transaction restores the derived balance and leaves the
     [original.journalId],
   );
   expect(memo.rows[0]?.memo).not.toBe('rewritten');
+});
+
+test('cross-currency posting stores original amounts and an integer FX snapshot', async () => {
+  const app = createTestApp();
+  const email = `ledger-fx-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const usd = await createAccount(app, cookies, {
+    name: 'USD cash',
+    kind: 'cash',
+    currency: 'USD',
+  });
+  const lkr = await createAccount(app, cookies, {
+    name: 'LKR cash',
+    kind: 'cash',
+    currency: 'LKR',
+  });
+  const rate = await app.request('/api/fx/rates', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      baseCurrency: 'USD',
+      quoteCurrency: 'LKR',
+      rate: '305.25',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(rate.status).toBe(200);
+
+  const posted = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'transfer',
+    fromAccountId: usd.id,
+    toAccountId: lkr.id,
+    amountMinor: 1000,
+    toAmountMinor: 305250,
+    currency: 'USD',
+  });
+  expect(posted.status).toBe(200);
+  expect(await posted.json()).toMatchObject({
+    originalAmountMinor: 1000,
+    originalCurrency: 'USD',
+    destinationAmountMinor: 305250,
+    destinationCurrency: 'LKR',
+    fxNumerator: 1221,
+    fxDenominator: 4,
+    fxSource: 'manual',
+    fxEffectiveOn: '2026-12-20',
+  });
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const journal = await pool.query<{
+    fxNumerator: string;
+    fxDenominator: string;
+    fxSource: string;
+    fxEffectiveOn: string;
+  }>(
+    `SELECT "fxNumerator"::text AS "fxNumerator", "fxDenominator"::text AS "fxDenominator", "fxSource", "fxEffectiveOn"::text AS "fxEffectiveOn"
+     FROM journal_entry WHERE "userId" = $1 AND source = 'transfer'`,
+    [user.rows[0]?.id],
+  );
+  expect(journal.rows[0]).toMatchObject({
+    fxNumerator: '1221',
+    fxDenominator: '4',
+    fxSource: 'manual',
+  });
+  expect(journal.rows[0]?.fxEffectiveOn.slice(0, 10)).toBe('2026-12-20');
+});
+
+test('a missing cross-currency rate fails closed', async () => {
+  const app = createTestApp();
+  const email = `ledger-fx-miss-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const usd = await createAccount(app, cookies, {
+    name: 'USD cash',
+    kind: 'cash',
+    currency: 'USD',
+  });
+  const lkr = await createAccount(app, cookies, {
+    name: 'LKR cash',
+    kind: 'cash',
+    currency: 'LKR',
+  });
+
+  const posted = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'transfer',
+    fromAccountId: usd.id,
+    toAccountId: lkr.id,
+    amountMinor: 1000,
+    toAmountMinor: 305250,
+    currency: 'USD',
+  });
+  expect(posted.status).toBe(400);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const journals = await pool.query<{ count: string }>(
+    'SELECT count(*)::text AS count FROM journal_entry WHERE "userId" = $1',
+    [user.rows[0]?.id],
+  );
+  expect(journals.rows[0]?.count).toBe('0');
+});
+
+test('changing primary currency does not rewrite posted FX snapshots', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `ledger-fx-pref-${Date.now()}@example.com`,
+  );
+  const usd = await createAccount(app, cookies, {
+    name: 'USD cash',
+    kind: 'cash',
+    currency: 'USD',
+  });
+  const lkr = await createAccount(app, cookies, {
+    name: 'LKR cash',
+    kind: 'cash',
+    currency: 'LKR',
+  });
+  await app.request('/api/fx/rates', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      baseCurrency: 'USD',
+      quoteCurrency: 'LKR',
+      rate: '305.25',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  const posted = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'transfer',
+    fromAccountId: usd.id,
+    toAccountId: lkr.id,
+    amountMinor: 1000,
+    toAmountMinor: 305250,
+    currency: 'USD',
+  });
+  expect(posted.status).toBe(200);
+  const original = (await posted.json()) as { journalId: string };
+
+  const updated = await app.request('/api/preferences', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      locale: 'en',
+      timeZone: 'Asia/Colombo',
+      primaryCurrency: 'USD',
+    }),
+  });
+  expect(updated.status).toBe(200);
+
+  const snapshot = await pool.query<{
+    fxNumerator: string;
+    originalAmountMinor: string;
+    originalCurrency: string;
+  }>(
+    `SELECT j."fxNumerator"::text AS "fxNumerator", t."originalAmountMinor"::text AS "originalAmountMinor", t."originalCurrency"
+     FROM journal_entry j
+     JOIN ledger_transaction t ON t."journalId" = j.id
+     WHERE j.id = $1
+     LIMIT 1`,
+    [original.journalId],
+  );
+  expect(snapshot.rows[0]).toMatchObject({
+    fxNumerator: '1221',
+    originalAmountMinor: '1000',
+    originalCurrency: 'USD',
+  });
 });

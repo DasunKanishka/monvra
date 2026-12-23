@@ -127,6 +127,12 @@ export function TransactionForm() {
 
   const selectedAccount = accounts?.find((account) => account.id === accountId);
   const fromAccount = accounts?.find((account) => account.id === fromAccountId);
+  const toAccount = accounts?.find((account) => account.id === toAccountId);
+  const crossCurrencyTransfer =
+    kind === 'transfer' &&
+    Boolean(
+      fromAccount && toAccount && fromAccount.currency !== toAccount.currency,
+    );
   const visibleCategories =
     categories?.filter((category) =>
       kind === 'income'
@@ -170,6 +176,21 @@ export function TransactionForm() {
         payee,
         notes,
       };
+      if (crossCurrencyTransfer && toAccount) {
+        const destinationMinor = parseMajorToMinor(
+          String(form.get('destinationAmount') ?? ''),
+          minorUnits.get(toAccount.currency) ?? 2,
+        );
+        if (destinationMinor === null) {
+          setError('Enter the destination amount in the destination currency.');
+          return;
+        }
+        body.toAmountMinor = destinationMinor;
+        const overrideRate = String(form.get('overrideRate') ?? '').trim();
+        if (overrideRate) {
+          body.overrideRate = overrideRate;
+        }
+      }
     } else if (kind === 'card_payment') {
       body = {
         date,
@@ -234,8 +255,12 @@ export function TransactionForm() {
         body: JSON.stringify(body),
       });
       if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
         setError(
-          'Could not post the transaction. Check the values and try again.',
+          payload?.error?.message ??
+            'Could not post the transaction. Check the values and try again.',
         );
         return;
       }
@@ -447,6 +472,23 @@ export function TransactionForm() {
                 inputMode="decimal"
                 required
               />
+              {crossCurrencyTransfer ? (
+                <>
+                  <Input
+                    id="txn-destination-amount"
+                    name="destinationAmount"
+                    label="Destination amount"
+                    inputMode="decimal"
+                    required
+                  />
+                  <Input
+                    id="txn-override-rate"
+                    name="overrideRate"
+                    label="Override rate"
+                    inputMode="decimal"
+                  />
+                </>
+              ) : null}
               {kind === 'income' ||
               kind === 'expense' ||
               kind === 'transfer' ||
