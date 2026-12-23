@@ -9,6 +9,11 @@ export {
   type Currency,
 } from './currency.js';
 export {
+  convertMoney,
+  createConversionSnapshot,
+  type ConversionSnapshot,
+} from './convert.js';
+export {
   createRateRatio,
   invertRateRatio,
   parseRateDecimal,

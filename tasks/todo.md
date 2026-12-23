@@ -61,15 +61,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Conversion uses integer arithmetic and target-currency exponents, including JPY and a 3-decimal currency
-- [ ] Same-currency conversion is identity and needs no stored rate
-- [ ] The original money value is unchanged; a missing rate fails closed
-- [ ] Snapshot values include converted money, ratio, source, and effective date
+- [x] Conversion uses integer arithmetic and target-currency exponents, including JPY and a 3-decimal currency
+- [x] Same-currency conversion is identity and needs no stored rate
+- [x] The original money value is unchanged; a missing rate fails closed
+- [x] Snapshot values include converted money, ratio, source, and effective date
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: conversion does not compute the stored rate through IEEE-754 division
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: conversion does not compute the stored rate through IEEE-754 division
 
 **Dependencies:** Task 2
 
