@@ -1,0 +1,46 @@
+# Backup and recovery
+
+Status: foundation notes. Tested production recovery belongs to `hardening`.
+
+The foundation database contains only `schema_migrations`. These commands are the documented local dump and restore path for PostgreSQL. They are not a claim that recovery has been independently tested.
+
+## PostgreSQL dump
+
+Official reference: https://www.postgresql.org/docs/current/backup-dump.html, retrieved 2026-12-23.
+
+With Compose running:
+
+```bash
+docker compose exec -T db pg_dump -U monvra monvra > monvra-foundation.sql
+```
+
+`pg_dump` writes a consistent SQL dump to standard output.
+
+## PostgreSQL restore
+
+Create an empty database, then restore with `psql`. Stop the API first if you are replacing the live Compose database.
+
+```bash
+docker compose exec -T db psql -X -U monvra -d postgres -c 'DROP DATABASE IF EXISTS monvra;'
+docker compose exec -T db psql -X -U monvra -d postgres -c 'CREATE DATABASE monvra TEMPLATE template0;'
+docker compose exec -T db psql -X -U monvra -d monvra --set ON_ERROR_STOP=on < monvra-foundation.sql
+```
+
+A restore of a later ledger database must keep debit and credit totals intact. Do not treat a partial restore as success.
+
+## Cloudflare D1
+
+D1 Time Travel on Free is 7 days and restores in place. That is not an independent backup. After cloud deploy is authorised, export D1 data in addition to Time Travel.
+
+Source: `docs/research/FREE-INFRASTRUCTURE.md`.
+
+## Files
+
+Local files use the filesystem adapter. Cloud files use R2 after authorisation. Foundation does not store statements or reports yet.
+
+## What is not claimed
+
+- Bank-grade durability
+- Automated off-site backups
+- Tested disaster recovery
+- Multi-device conflict-free sync

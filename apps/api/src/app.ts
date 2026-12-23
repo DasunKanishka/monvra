@@ -1,5 +1,6 @@
 import type { PersistencePort } from '@monvra/domain';
 import { Hono } from 'hono';
+import { secureHeaders } from 'hono/secure-headers';
 import type { AppEnv } from './env.js';
 import { jsonError } from './errors.js';
 
@@ -10,6 +11,17 @@ type CreateAppOptions = {
 
 export function createApp({ persistence }: CreateAppOptions) {
   const app = new Hono();
+
+  app.use(
+    '*',
+    secureHeaders({
+      xFrameOptions: 'DENY',
+      contentSecurityPolicy: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+      },
+    }),
+  );
 
   app.get('/health', async (c) => {
     const persistenceHealth = await persistence.health();

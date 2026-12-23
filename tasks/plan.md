@@ -77,27 +77,27 @@ See `tasks/todo.md`.
 
 ### Phase 3: Design system and shell
 
-- [ ] Task 6: Build design tokens, themes, and base components
-- [ ] Task 7: Build the app shell and honest empty states
-- [ ] Task 8: Add PWA shell, security headers, and AGPL source offer
+- [x] Task 6: Build design tokens, themes, and base components
+- [x] Task 7: Build the app shell and honest empty states
+- [x] Task 8: Add PWA shell, security headers, and AGPL source offer
 
 ### Checkpoint: Shell
 
-- [ ] Shell is responsive, keyboard-operable, and free of fake figures
-- [ ] Light and dark themes work
-- [ ] Source offer is visible
+- [x] Shell is responsive, keyboard-operable, and free of fake figures
+- [x] Light and dark themes work
+- [x] Source offer is visible
 
 ### Phase 4: Docs and review
 
-- [ ] Task 9: Add LICENSE and repository docs
-- [ ] Task 10: Add deployment, security, privacy drafts, and feature checklist
-- [ ] Task 11: Review foundation against the spec
+- [x] Task 9: Add LICENSE and repository docs
+- [x] Task 10: Add deployment, security, privacy drafts, and feature checklist
+- [x] Task 11: Review foundation against the spec
 
 ### Checkpoint: Complete
 
-- [ ] Spec success criteria 1–17 are met
-- [ ] No identity, ledger, or paid service was added
-- [ ] Ready for review
+- [x] Spec success criteria 1–17 are met
+- [x] No identity, ledger, or paid service was added
+- [x] Ready for review
 
 ## Parallelization Opportunities
 

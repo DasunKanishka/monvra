@@ -9,10 +9,23 @@ type WorkerEnv = {
       first(): Promise<unknown>;
     };
   };
+  ASSETS?: {
+    fetch(request: Request): Promise<Response>;
+  };
 };
+
+function isApiPath(pathname: string): boolean {
+  return pathname === '/health' || pathname.startsWith('/api/');
+}
 
 export default {
   fetch(request: Request, env: WorkerEnv) {
+    const url = new URL(request.url);
+
+    if (!isApiPath(url.pathname) && env.ASSETS) {
+      return env.ASSETS.fetch(request);
+    }
+
     const parsed = parseEnv({ MONVRA_ENV: env.MONVRA_ENV ?? 'production' });
     const persistence = env.DB
       ? createD1Persistence(env.DB)

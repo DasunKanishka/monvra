@@ -1,0 +1,71 @@
+# Feature checklist
+
+Status tracks the product brief against implementation. A listed feature is not complete because a screen could exist.
+
+Legend:
+
+- `foundation` — present in this module
+- `not started` — belongs to a later module
+- `excluded` — out of V1
+
+Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
+
+## Foundation
+
+| Item | Status |
+| --- | --- |
+| pnpm workspace, lint, typecheck, test, build | foundation |
+| Host-independent domain package and integer money | foundation |
+| Health API, env validation, redacted logs | foundation |
+| Docker Compose with PostgreSQL | foundation |
+| D1 and file-adapter plumbing | foundation |
+| Wrangler config for a free hostname, not deployed | foundation |
+| Design tokens, light and dark themes | foundation |
+| App shell with unavailable later modules | foundation |
+| PWA manifest and service worker for the shell | foundation |
+| Security headers and CSP | foundation |
+| AGPLv3 licence and Corresponding Source offer | foundation |
+| Registration, login, sessions, 2FA, recovery, profile | not started |
+| Locale and currency preference UI | not started |
+
+## Product brief
+
+| Id | Feature | Research | Implementation |
+| --- | --- | --- | --- |
+| A1 | Zero-based / envelope budgeting | FEASIBLE | not started |
+| A2 | Category and rollover budgeting | FEASIBLE | not started |
+| A3 | Flex and safe-to-spend planning | FEASIBLE | not started |
+| A4 | Watchlists and tags | FEASIBLE | not started |
+| A5 | Multi-currency support | CONDITIONAL | not started |
+| B1 | Automated bank aggregation | FUTURE | excluded |
+| B2 | File imports and exports | FEASIBLE | not started |
+| B3 | Migration tools | FEASIBLE | not started |
+| B4 | Double-entry bookkeeping | FEASIBLE | not started |
+| B5 | Transaction management | FEASIBLE | not started |
+| B6 | Rules engine and categorisation | FEASIBLE | not started |
+| C1 | Recurring bills and subscriptions | FEASIBLE | not started |
+| C2 | Short-term cash-flow projections | FEASIBLE | not started |
+| C3 | Long-term planning and simulations | FEASIBLE | not started |
+| C4 | Savings goals and loan tracking | FEASIBLE | not started |
+| D1 | General asset and liability tracking | FUTURE | excluded |
+| D2 | Portfolio and investment analytics | CONDITIONAL | not started |
+| D3 | Integrated financial services | FUTURE | excluded |
+| D4 | Side-hustle and business finance | CONDITIONAL | not started |
+| E1 | Household collaboration | FEASIBLE | not started |
+| E2 | Conversational assistant | CONDITIONAL | not started |
+| E3 | Financial health score | FEASIBLE | not started |
+| E4 | Reporting and visual analytics | FEASIBLE | not started |
+| E5 | Self-hosting, security, and APIs | FEASIBLE | foundation covers self-host plumbing and security foundations only |
+
+## Platform
+
+| Requirement | Implementation |
+| --- | --- |
+| Zero-cost local and Docker path | foundation |
+| Cloudflare Free config, undeployed | foundation |
+| Custom domain | not required |
+| Independent tested backups | not started |
+| English UI with later i18n | foundation copy is English; translation files are not started |
+| Sample data only in a demo environment | foundation has no sample financial data |
+
+Automated bank aggregation and general asset and liability tracking remain excluded from V1.

@@ -156,15 +156,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Tokens cover colour, type, spacing, radius, and elevation
-- [ ] Light and dark themes both render
-- [ ] Buttons, inputs, loading, empty, and error states exist
+- [x] Tokens cover colour, type, spacing, radius, and elevation
+- [x] Light and dark themes both render
+- [x] Buttons, inputs, loading, empty, and error states exist
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: theme toggle switches tokens
-- [ ] Manual check: `resources/` remains gitignored
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: theme toggle switches tokens
+- [x] Manual check: `resources/` remains gitignored
 
 **Dependencies:** Task 1
 
@@ -182,15 +182,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Shell loads on desktop and a mobile viewport
-- [ ] Keyboard can reach primary navigation and theme control
-- [ ] No fake balances, transactions, or charts appear
+- [x] Shell loads on desktop and a mobile viewport
+- [x] Keyboard can reach primary navigation and theme control
+- [x] No fake balances, transactions, or charts appear
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] `pnpm test:e2e`
-- [ ] Manual check: unfinished modules are hidden or unavailable
+- [x] `pnpm --filter @monvra/web test`
+- [x] `pnpm test:e2e`
+- [x] Manual check: unfinished modules are hidden or unavailable
 
 **Dependencies:** Task 3, Task 6
 
@@ -208,15 +208,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Manifest and service worker provide an installable shell without claiming offline ledger sync
-- [ ] Security headers and CSP are present
-- [ ] A visible source offer satisfies the AGPLv3 section 13 requirement for this app
+- [x] Manifest and service worker provide an installable shell without claiming offline ledger sync
+- [x] Security headers and CSP are present
+- [x] A visible source offer satisfies the AGPLv3 section 13 requirement for this app
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: source offer is reachable from the shell
-- [ ] Manual check: response headers include CSP
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: source offer is reachable from the shell
+- [x] Manual check: response headers include CSP
 
 **Dependencies:** Task 7
 
@@ -231,9 +231,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: After Tasks 6-8
 
-- [ ] Shell is responsive, keyboard-operable, and free of fake figures
-- [ ] Light and dark themes work
-- [ ] Source offer is visible
+- [x] Shell is responsive, keyboard-operable, and free of fake figures
+- [x] Light and dark themes work
+- [x] Source offer is visible
 
 ## Task 9: Add LICENSE and repository docs
 
@@ -241,15 +241,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] `LICENSE` is the GNU AGPLv3 text
-- [ ] Package metadata uses `AGPL-3.0-or-later`
-- [ ] README, CONTRIBUTING, CHANGELOG, and SECURITY exist and match the current foundation
+- [x] `LICENSE` is the GNU AGPLv3 text
+- [x] Package metadata uses `AGPL-3.0-or-later`
+- [x] README, CONTRIBUTING, CHANGELOG, and SECURITY exist and match the current foundation
 
 **Verification:**
 
-- [ ] Manual check: `LICENSE` matches AGPLv3
-- [ ] Manual check: README documents local and Docker commands
-- [ ] Manual check: no paid service is described as required
+- [x] Manual check: `LICENSE` matches AGPLv3
+- [x] Manual check: README documents local and Docker commands
+- [x] Manual check: no paid service is described as required
 
 **Dependencies:** Task 8
 
@@ -269,15 +269,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Cloud, Docker, and backup docs describe the actual foundation behaviour
-- [ ] Security model and privacy/compliance drafts exist and are not launch clearance
-- [ ] Feature checklist tracks every product-brief feature without marking later modules complete
+- [x] Cloud, Docker, and backup docs describe the actual foundation behaviour
+- [x] Security model and privacy/compliance drafts exist and are not launch clearance
+- [x] Feature checklist tracks every product-brief feature without marking later modules complete
 
 **Verification:**
 
-- [ ] Manual check: docs mention free-tier limits and ask-first deploy
-- [ ] Manual check: privacy draft says legal review is required
-- [ ] Manual check: aggregation and asset tracking remain excluded
+- [x] Manual check: docs mention free-tier limits and ask-first deploy
+- [x] Manual check: privacy draft says legal review is required
+- [x] Manual check: aggregation and asset tracking remain excluded
 
 **Dependencies:** Task 4, Task 5, Task 8
 
@@ -297,16 +297,16 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Spec success criteria 1–17 pass
-- [ ] No identity, FX, ledger, or fake dashboard was added
-- [ ] No Cloudflare account, deploy, or paid service was created
+- [x] Spec success criteria 1–17 pass
+- [x] No identity, FX, ledger, or fake dashboard was added
+- [x] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
-- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [ ] `pnpm test:e2e`
-- [ ] `docker compose up --build` and health check
-- [ ] Manual check: `git check-ignore -v resources`
+- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [x] `pnpm test:e2e`
+- [x] `docker compose up --build` and health check
+- [x] Manual check: `git check-ignore -v resources`
 
 **Dependencies:** Task 9, Task 10
 
@@ -318,6 +318,6 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Complete
 
-- [ ] All acceptance criteria met
-- [ ] Spec success criteria met
-- [ ] Ready for review
+- [x] All acceptance criteria met
+- [x] Spec success criteria met
+- [x] Ready for review
