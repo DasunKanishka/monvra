@@ -1,4 +1,4 @@
-import { getCurrency } from '@monvra/domain';
+import { buildIncomeExpenseJournal, getCurrency } from '@monvra/domain';
 import type { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -43,6 +43,18 @@ const categoryCreateSchema = z.object({
   name: z.string().trim().min(1),
   kind: z.enum(['income', 'expense']),
   parentId: z.string().min(1).optional(),
+});
+
+const transactionCreateSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  kind: z.enum(['income', 'expense']),
+  accountId: z.string().min(1),
+  categoryId: z.string().min(1).optional(),
+  amountMinor: z.number().int().positive(),
+  currency: z.string(),
+  payee: z.string().optional(),
+  notes: z.string().optional(),
+  memo: z.string().optional(),
 });
 
 type SessionGate = (
@@ -335,6 +347,154 @@ export function registerLedgerRoutes(
       parentId: parsed.data.parentId ?? null,
       ledgerAccountId,
       archived: false,
+    });
+  });
+
+  app.post('/api/ledger/transactions', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    }
+    const parsed = transactionCreateSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    }
+    if (!database) {
+      return jsonError('not_found', 'Ledger posting is unavailable', 404);
+    }
+
+    const userId = result.session.user.id;
+    await ensureSystemAccounts(database, userId);
+
+    const account = await database.query<{
+      id: string;
+      currency: string;
+      ledgerAccountId: string;
+    }>(
+      'SELECT id, currency, "ledgerAccountId" FROM "financial_account" WHERE id = $1 AND "userId" = $2',
+      [parsed.data.accountId, userId],
+    );
+    const financialAccount = account.rows[0];
+    if (!financialAccount) {
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    }
+    if (financialAccount.currency !== parsed.data.currency) {
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    }
+
+    let categoryAccountId: string | undefined;
+    if (parsed.data.categoryId) {
+      const category = await database.query<{
+        kind: string;
+        ledgerAccountId: string;
+      }>(
+        'SELECT kind, "ledgerAccountId" FROM "category" WHERE id = $1 AND "userId" = $2',
+        [parsed.data.categoryId, userId],
+      );
+      if (!category.rows[0] || category.rows[0].kind !== parsed.data.kind) {
+        return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+      }
+      categoryAccountId = category.rows[0].ledgerAccountId;
+    } else {
+      const systemKey =
+        parsed.data.kind === 'expense'
+          ? 'uncategorised_expense'
+          : 'uncategorised_income';
+      const system = await database.query<{ id: string }>(
+        'SELECT id FROM "ledger_account" WHERE "userId" = $1 AND "systemKey" = $2',
+        [userId, systemKey],
+      );
+      categoryAccountId = system.rows[0]?.id;
+    }
+    if (!categoryAccountId) {
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    }
+
+    let journal;
+    try {
+      journal = buildIncomeExpenseJournal({
+        date: parsed.data.date,
+        memo: parsed.data.memo ?? parsed.data.payee ?? '',
+        kind: parsed.data.kind,
+        accountId: financialAccount.ledgerAccountId,
+        categoryAccountId,
+        amountMinor: parsed.data.amountMinor,
+        currency: parsed.data.currency,
+      });
+    } catch {
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    }
+
+    const journalId = crypto.randomUUID();
+    const transactionId = crypto.randomUUID();
+    const client = await database.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'INSERT INTO "journal_entry" (id, "userId", date, status, source, memo) VALUES ($1, $2, $3, $4, $5, $6)',
+        [
+          journalId,
+          userId,
+          journal.date,
+          'posted',
+          parsed.data.kind,
+          journal.memo,
+        ],
+      );
+      for (const line of journal.lines) {
+        await client.query(
+          'INSERT INTO "posting" (id, "journalId", "ledgerAccountId", direction, "amountMinor", currency) VALUES ($1, $2, $3, $4, $5, $6)',
+          [
+            crypto.randomUUID(),
+            journalId,
+            line.accountId,
+            line.direction,
+            line.amount.amountMinor,
+            line.amount.currency,
+          ],
+        );
+      }
+      await client.query(
+        'INSERT INTO "ledger_transaction" (id, "userId", "journalId", "financialAccountId", payee, notes, "originalAmountMinor", "originalCurrency", "categoryId") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+        [
+          transactionId,
+          userId,
+          journalId,
+          financialAccount.id,
+          parsed.data.payee ?? '',
+          parsed.data.notes ?? '',
+          parsed.data.amountMinor,
+          parsed.data.currency,
+          parsed.data.categoryId ?? null,
+        ],
+      );
+      await client.query('COMMIT');
+    } catch {
+      await client.query('ROLLBACK');
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    } finally {
+      client.release();
+    }
+
+    const accounts = await listAccounts(database, userId);
+    const updated = accounts.find((item) => item.id === financialAccount.id);
+    return c.json({
+      id: transactionId,
+      journalId,
+      kind: parsed.data.kind,
+      accountId: financialAccount.id,
+      categoryId: parsed.data.categoryId ?? null,
+      originalAmountMinor: parsed.data.amountMinor,
+      originalCurrency: parsed.data.currency,
+      payee: parsed.data.payee ?? '',
+      notes: parsed.data.notes ?? '',
+      balanceMinor: updated?.balanceMinor ?? 0,
     });
   });
 }

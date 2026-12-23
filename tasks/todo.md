@@ -175,14 +175,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] An enrolled user can post income and expense against an account in that account’s currency
-- [ ] The posted journal is balanced, the original amount is stored, and the derived balance changes by that amount
-- [ ] A failed post leaves no partial journal; uncategorised posts use the system uncategorised accounts
+- [x] An enrolled user can post income and expense against an account in that account’s currency
+- [x] The posted journal is balanced, the original amount is stored, and the derived balance changes by that amount
+- [x] A failed post leaves no partial journal; uncategorised posts use the system uncategorised accounts
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: PostgreSQL rollback leaves no orphan postings after a forced failure
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: PostgreSQL rollback leaves no orphan postings after a forced failure
 
 **Dependencies:** Task 2, Task 5
 

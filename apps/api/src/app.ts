@@ -583,6 +583,9 @@ export function createApp({
     app.post('/api/ledger/categories', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
+    app.post('/api/ledger/transactions', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
   }
 
   app.notFound(() => jsonError('not_found', 'Route not found', 404));

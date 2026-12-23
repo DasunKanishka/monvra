@@ -149,9 +149,22 @@ test('unauthenticated ledger requests fail closed', async () => {
     }),
   });
 
+  const posted = await app.request('/api/ledger/transactions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify({
+      date: '2026-12-23',
+      kind: 'expense',
+      accountId: 'missing',
+      amountMinor: 250000,
+      currency: 'LKR',
+    }),
+  });
+
   expect(accounts.status).toBe(401);
   expect(categories.status).toBe(401);
   expect(created.status).toBe(401);
+  expect(posted.status).toBe(401);
 });
 
 test('password-only sessions cannot read or write ledger accounts', async () => {
@@ -376,4 +389,242 @@ test('first ledger use creates system accounts and no sample books', async () =>
     [userId],
   );
   expect(books.rows[0]?.count).toBe('0');
+});
+
+async function createCashAccount(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+): Promise<{ id: string }> {
+  const created = await app.request('/api/ledger/accounts', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      name: 'Cash tin',
+      kind: 'cash',
+      currency: 'LKR',
+    }),
+  });
+  expect(created.status).toBe(200);
+  return (await created.json()) as { id: string };
+}
+
+test('an enrolled user can post same-currency income and expense', async () => {
+  const app = createTestApp();
+  const email = `ledger-post-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const food = await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name: 'Food', kind: 'expense' }),
+  });
+  const salary = await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name: 'Salary', kind: 'income' }),
+  });
+  const foodId = ((await food.json()) as { id: string }).id;
+  const salaryId = ((await salary.json()) as { id: string }).id;
+
+  const income = await app.request('/api/ledger/transactions', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      date: '2026-12-23',
+      kind: 'income',
+      accountId: account.id,
+      categoryId: salaryId,
+      amountMinor: 500000,
+      currency: 'LKR',
+      payee: 'Employer',
+    }),
+  });
+  const expense = await app.request('/api/ledger/transactions', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      date: '2026-12-23',
+      kind: 'expense',
+      accountId: account.id,
+      categoryId: foodId,
+      amountMinor: 250000,
+      currency: 'LKR',
+      payee: 'Market',
+    }),
+  });
+
+  expect(income.status).toBe(200);
+  expect(expense.status).toBe(200);
+  expect(await income.json()).toMatchObject({
+    kind: 'income',
+    originalAmountMinor: 500000,
+    originalCurrency: 'LKR',
+    balanceMinor: 500000,
+  });
+  expect(await expense.json()).toMatchObject({
+    kind: 'expense',
+    originalAmountMinor: 250000,
+    originalCurrency: 'LKR',
+    balanceMinor: 250000,
+  });
+
+  const listed = await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: cookies },
+  });
+  const payload = (await listed.json()) as {
+    accounts: Array<{ balanceMinor: number }>;
+  };
+  expect(payload.accounts[0]?.balanceMinor).toBe(250000);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const unbalanced = await pool.query(
+    `SELECT j.id
+     FROM journal_entry j
+     JOIN posting p ON p."journalId" = j.id
+     WHERE j."userId" = $1
+     GROUP BY j.id, p.currency
+     HAVING SUM(CASE WHEN p.direction = 'debit' THEN p."amountMinor" ELSE 0 END)
+          <> SUM(CASE WHEN p.direction = 'credit' THEN p."amountMinor" ELSE 0 END)`,
+    [user.rows[0]?.id],
+  );
+  expect(unbalanced.rows).toHaveLength(0);
+});
+
+test('uncategorised posts use the system uncategorised accounts', async () => {
+  const app = createTestApp();
+  const email = `ledger-uncat-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+
+  const posted = await app.request('/api/ledger/transactions', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      date: '2026-12-23',
+      kind: 'expense',
+      accountId: account.id,
+      amountMinor: 10000,
+      currency: 'LKR',
+    }),
+  });
+  expect(posted.status).toBe(200);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const postings = await pool.query<{ systemKey: string | null }>(
+    `SELECT la."systemKey"
+     FROM posting p
+     JOIN ledger_account la ON la.id = p."ledgerAccountId"
+     JOIN journal_entry j ON j.id = p."journalId"
+     WHERE j."userId" = $1
+     ORDER BY la."systemKey" NULLS LAST`,
+    [user.rows[0]?.id],
+  );
+  expect(postings.rows.map((row) => row.systemKey)).toContain(
+    'uncategorised_expense',
+  );
+});
+
+test('a failed post leaves no partial journal or orphan postings', async () => {
+  const app = createTestApp();
+  const email = `ledger-rollback-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const food = await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name: 'Food', kind: 'expense' }),
+  });
+  const category = (await food.json()) as { id: string };
+
+  await pool.query(`
+    CREATE OR REPLACE FUNCTION fail_posting_insert() RETURNS trigger AS $$
+    BEGIN
+      RAISE EXCEPTION 'forced posting failure';
+    END;
+    $$ LANGUAGE plpgsql;
+  `);
+  await pool.query('DROP TRIGGER IF EXISTS fail_posting_insert ON posting');
+  await pool.query(`
+    CREATE TRIGGER fail_posting_insert
+    BEFORE INSERT ON posting
+    FOR EACH ROW
+    EXECUTE FUNCTION fail_posting_insert();
+  `);
+
+  let failedStatus: number | undefined;
+  try {
+    const failed = await app.request('/api/ledger/transactions', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({
+        date: '2026-12-23',
+        kind: 'expense',
+        accountId: account.id,
+        categoryId: category.id,
+        amountMinor: 250000,
+        currency: 'LKR',
+      }),
+    });
+    failedStatus = failed.status;
+  } finally {
+    await pool.query('DROP TRIGGER IF EXISTS fail_posting_insert ON posting');
+    await pool.query('DROP FUNCTION IF EXISTS fail_posting_insert()');
+  }
+  expect(failedStatus).toBeGreaterThanOrEqual(400);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const journals = await pool.query<{ count: string }>(
+    'SELECT count(*)::text AS count FROM journal_entry WHERE "userId" = $1',
+    [user.rows[0]?.id],
+  );
+  const postings = await pool.query<{ count: string }>(
+    `SELECT count(*)::text AS count
+     FROM posting p
+     JOIN journal_entry j ON j.id = p."journalId"
+     WHERE j."userId" = $1`,
+    [user.rows[0]?.id],
+  );
+  expect(journals.rows[0]?.count).toBe('0');
+  expect(postings.rows[0]?.count).toBe('0');
 });
