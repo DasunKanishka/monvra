@@ -1,4 +1,16 @@
-import { buildIncomeExpenseJournal, getCurrency } from '@monvra/domain';
+import {
+  assertBalancedJournal,
+  assertSplitTotal,
+  buildCardPaymentJournal,
+  buildIncomeExpenseJournal,
+  buildOpeningBalanceJournal,
+  buildTransferJournal,
+  createMoney,
+  createPostingLine,
+  getCurrency,
+  reverseJournal,
+  type JournalDraft,
+} from '@monvra/domain';
 import type { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -45,15 +57,64 @@ const categoryCreateSchema = z.object({
   parentId: z.string().min(1).optional(),
 });
 
-const transactionCreateSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  kind: z.enum(['income', 'expense']),
-  accountId: z.string().min(1),
-  categoryId: z.string().min(1).optional(),
-  amountMinor: z.number().int().positive(),
-  currency: z.string(),
-  payee: z.string().optional(),
-  notes: z.string().optional(),
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const amountSchema = z.number().int().positive();
+
+const transactionCreateSchema = z.discriminatedUnion('kind', [
+  z.object({
+    date: dateSchema,
+    kind: z.enum(['income', 'expense']),
+    accountId: z.string().min(1),
+    categoryId: z.string().min(1).optional(),
+    amountMinor: amountSchema,
+    currency: z.string(),
+    payee: z.string().optional(),
+    notes: z.string().optional(),
+    memo: z.string().optional(),
+    splits: z
+      .array(
+        z.object({
+          categoryId: z.string().min(1),
+          amountMinor: amountSchema,
+        }),
+      )
+      .min(1)
+      .optional(),
+  }),
+  z.object({
+    date: dateSchema,
+    kind: z.literal('transfer'),
+    fromAccountId: z.string().min(1),
+    toAccountId: z.string().min(1),
+    amountMinor: amountSchema,
+    currency: z.string(),
+    payee: z.string().optional(),
+    notes: z.string().optional(),
+    memo: z.string().optional(),
+  }),
+  z.object({
+    date: dateSchema,
+    kind: z.literal('card_payment'),
+    fromAccountId: z.string().min(1),
+    cardAccountId: z.string().min(1),
+    amountMinor: amountSchema,
+    currency: z.string(),
+    payee: z.string().optional(),
+    notes: z.string().optional(),
+    memo: z.string().optional(),
+  }),
+  z.object({
+    date: dateSchema,
+    kind: z.literal('opening_balance'),
+    accountId: z.string().min(1),
+    amountMinor: amountSchema,
+    currency: z.string(),
+    memo: z.string().optional(),
+  }),
+]);
+
+const reverseSchema = z.object({
+  date: dateSchema,
   memo: z.string().optional(),
 });
 
@@ -78,6 +139,28 @@ type CategoryRow = {
   parentId: string | null;
   ledgerAccountId: string;
   archived: boolean;
+};
+
+type FinancialAccountRecord = {
+  id: string;
+  kind: 'bank' | 'cash' | 'credit_card';
+  currency: string;
+  ledgerAccountId: string;
+};
+
+type Queryable = {
+  query: Pool['query'];
+};
+
+type TransactionInsert = {
+  financialAccountId: string;
+  payee: string;
+  notes: string;
+  originalAmountMinor: number;
+  originalCurrency: string;
+  categoryId: string | null;
+  transferId: string | null;
+  splits?: Array<{ categoryId: string; amountMinor: number; currency: string }>;
 };
 
 function asSafeInteger(value: string | number): number {
@@ -166,6 +249,119 @@ async function listAccounts(database: Pool, userId: string) {
     [userId],
   );
   return result.rows.map(serializeAccount);
+}
+
+async function loadFinancialAccount(
+  database: Pool,
+  userId: string,
+  accountId: string,
+): Promise<FinancialAccountRecord | undefined> {
+  const account = await database.query<FinancialAccountRecord>(
+    'SELECT id, kind, currency, "ledgerAccountId" FROM "financial_account" WHERE id = $1 AND "userId" = $2',
+    [accountId, userId],
+  );
+  return account.rows[0];
+}
+
+async function loadCategoryAccount(
+  database: Pool,
+  userId: string,
+  categoryId: string,
+  kind: 'income' | 'expense',
+): Promise<string | undefined> {
+  const category = await database.query<{
+    kind: string;
+    ledgerAccountId: string;
+  }>(
+    'SELECT kind, "ledgerAccountId" FROM "category" WHERE id = $1 AND "userId" = $2',
+    [categoryId, userId],
+  );
+  if (!category.rows[0] || category.rows[0].kind !== kind) {
+    return undefined;
+  }
+  return category.rows[0].ledgerAccountId;
+}
+
+async function loadSystemAccountId(
+  database: Pool,
+  userId: string,
+  systemKey: string,
+): Promise<string | undefined> {
+  const system = await database.query<{ id: string }>(
+    'SELECT id FROM "ledger_account" WHERE "userId" = $1 AND "systemKey" = $2',
+    [userId, systemKey],
+  );
+  return system.rows[0]?.id;
+}
+
+async function persistPostedJournal(
+  client: Queryable,
+  input: {
+    userId: string;
+    journal: JournalDraft;
+    source: string;
+    transactions: TransactionInsert[];
+  },
+): Promise<{ journalId: string; transactionIds: string[] }> {
+  const journalId = crypto.randomUUID();
+  await client.query(
+    'INSERT INTO "journal_entry" (id, "userId", date, status, source, memo) VALUES ($1, $2, $3, $4, $5, $6)',
+    [
+      journalId,
+      input.userId,
+      input.journal.date,
+      'posted',
+      input.source,
+      input.journal.memo,
+    ],
+  );
+  for (const line of input.journal.lines) {
+    await client.query(
+      'INSERT INTO "posting" (id, "journalId", "ledgerAccountId", direction, "amountMinor", currency) VALUES ($1, $2, $3, $4, $5, $6)',
+      [
+        crypto.randomUUID(),
+        journalId,
+        line.accountId,
+        line.direction,
+        line.amount.amountMinor,
+        line.amount.currency,
+      ],
+    );
+  }
+
+  const transactionIds: string[] = [];
+  for (const transaction of input.transactions) {
+    const transactionId = crypto.randomUUID();
+    transactionIds.push(transactionId);
+    await client.query(
+      'INSERT INTO "ledger_transaction" (id, "userId", "journalId", "financialAccountId", payee, notes, "originalAmountMinor", "originalCurrency", "categoryId", "transferId") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
+      [
+        transactionId,
+        input.userId,
+        journalId,
+        transaction.financialAccountId,
+        transaction.payee,
+        transaction.notes,
+        transaction.originalAmountMinor,
+        transaction.originalCurrency,
+        transaction.categoryId,
+        transaction.transferId,
+      ],
+    );
+    for (const split of transaction.splits ?? []) {
+      await client.query(
+        'INSERT INTO "ledger_transaction_split" (id, "transactionId", "categoryId", "amountMinor", currency) VALUES ($1, $2, $3, $4, $5)',
+        [
+          crypto.randomUUID(),
+          transactionId,
+          split.categoryId,
+          split.amountMinor,
+          split.currency,
+        ],
+      );
+    }
+  }
+  return { journalId, transactionIds };
 }
 
 export function registerLedgerRoutes(
@@ -371,108 +567,448 @@ export function registerLedgerRoutes(
 
     const userId = result.session.user.id;
     await ensureSystemAccounts(database, userId);
+    const invalid = () =>
+      jsonError('invalid_transaction', 'Transaction is invalid', 400);
 
-    const account = await database.query<{
-      id: string;
-      currency: string;
-      ledgerAccountId: string;
-    }>(
-      'SELECT id, currency, "ledgerAccountId" FROM "financial_account" WHERE id = $1 AND "userId" = $2',
-      [parsed.data.accountId, userId],
-    );
-    const financialAccount = account.rows[0];
-    if (!financialAccount) {
-      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
-    }
-    if (financialAccount.currency !== parsed.data.currency) {
-      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
-    }
+    let journal: JournalDraft;
+    let transactions: TransactionInsert[];
+    let balanceAccountId: string;
+    const responseKind = parsed.data.kind;
+    let responseAccountId: string | null;
+    let responseCategoryId: string | null = null;
+    const payee = 'payee' in parsed.data ? (parsed.data.payee ?? '') : '';
+    const notes = 'notes' in parsed.data ? (parsed.data.notes ?? '') : '';
 
-    let categoryAccountId: string | undefined;
-    if (parsed.data.categoryId) {
-      const category = await database.query<{
-        kind: string;
-        ledgerAccountId: string;
-      }>(
-        'SELECT kind, "ledgerAccountId" FROM "category" WHERE id = $1 AND "userId" = $2',
-        [parsed.data.categoryId, userId],
-      );
-      if (!category.rows[0] || category.rows[0].kind !== parsed.data.kind) {
-        return jsonError('invalid_transaction', 'Transaction is invalid', 400);
-      }
-      categoryAccountId = category.rows[0].ledgerAccountId;
-    } else {
-      const systemKey =
-        parsed.data.kind === 'expense'
-          ? 'uncategorised_expense'
-          : 'uncategorised_income';
-      const system = await database.query<{ id: string }>(
-        'SELECT id FROM "ledger_account" WHERE "userId" = $1 AND "systemKey" = $2',
-        [userId, systemKey],
-      );
-      categoryAccountId = system.rows[0]?.id;
-    }
-    if (!categoryAccountId) {
-      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
-    }
-
-    let journal;
     try {
-      journal = buildIncomeExpenseJournal({
-        date: parsed.data.date,
-        memo: parsed.data.memo ?? parsed.data.payee ?? '',
-        kind: parsed.data.kind,
-        accountId: financialAccount.ledgerAccountId,
-        categoryAccountId,
-        amountMinor: parsed.data.amountMinor,
-        currency: parsed.data.currency,
+      if (parsed.data.kind === 'income' || parsed.data.kind === 'expense') {
+        const financialAccount = await loadFinancialAccount(
+          database,
+          userId,
+          parsed.data.accountId,
+        );
+        if (
+          !financialAccount ||
+          financialAccount.currency !== parsed.data.currency
+        ) {
+          return invalid();
+        }
+        if (parsed.data.splits && parsed.data.categoryId) {
+          return invalid();
+        }
+
+        const lines = [];
+        if (parsed.data.splits) {
+          assertSplitTotal(
+            parsed.data.amountMinor,
+            parsed.data.splits.map((split) =>
+              createMoney(split.amountMinor, parsed.data.currency),
+            ),
+          );
+          for (const split of parsed.data.splits) {
+            const categoryAccountId = await loadCategoryAccount(
+              database,
+              userId,
+              split.categoryId,
+              parsed.data.kind,
+            );
+            if (!categoryAccountId) {
+              return invalid();
+            }
+            lines.push(
+              createPostingLine(
+                categoryAccountId,
+                parsed.data.kind === 'expense' ? 'debit' : 'credit',
+                split.amountMinor,
+                parsed.data.currency,
+              ),
+            );
+          }
+          lines.push(
+            createPostingLine(
+              financialAccount.ledgerAccountId,
+              parsed.data.kind === 'expense' ? 'credit' : 'debit',
+              parsed.data.amountMinor,
+              parsed.data.currency,
+            ),
+          );
+          journal = {
+            date: parsed.data.date,
+            memo: parsed.data.memo ?? parsed.data.payee ?? '',
+            lines,
+          };
+          assertBalancedJournal(journal);
+        } else {
+          let categoryAccountId: string | undefined;
+          if (parsed.data.categoryId) {
+            categoryAccountId = await loadCategoryAccount(
+              database,
+              userId,
+              parsed.data.categoryId,
+              parsed.data.kind,
+            );
+          } else {
+            categoryAccountId = await loadSystemAccountId(
+              database,
+              userId,
+              parsed.data.kind === 'expense'
+                ? 'uncategorised_expense'
+                : 'uncategorised_income',
+            );
+          }
+          if (!categoryAccountId) {
+            return invalid();
+          }
+          journal = buildIncomeExpenseJournal({
+            date: parsed.data.date,
+            memo: parsed.data.memo ?? parsed.data.payee ?? '',
+            kind: parsed.data.kind,
+            accountId: financialAccount.ledgerAccountId,
+            categoryAccountId,
+            amountMinor: parsed.data.amountMinor,
+            currency: parsed.data.currency,
+          });
+        }
+
+        transactions = [
+          {
+            financialAccountId: financialAccount.id,
+            payee,
+            notes,
+            originalAmountMinor: parsed.data.amountMinor,
+            originalCurrency: parsed.data.currency,
+            categoryId: parsed.data.categoryId ?? null,
+            transferId: null,
+            ...(parsed.data.splits
+              ? {
+                  splits: parsed.data.splits.map((split) => ({
+                    categoryId: split.categoryId,
+                    amountMinor: split.amountMinor,
+                    currency: parsed.data.currency,
+                  })),
+                }
+              : {}),
+          },
+        ];
+        balanceAccountId = financialAccount.id;
+        responseAccountId = financialAccount.id;
+        responseCategoryId = parsed.data.categoryId ?? null;
+      } else if (parsed.data.kind === 'transfer') {
+        const fromAccount = await loadFinancialAccount(
+          database,
+          userId,
+          parsed.data.fromAccountId,
+        );
+        const toAccount = await loadFinancialAccount(
+          database,
+          userId,
+          parsed.data.toAccountId,
+        );
+        if (
+          !fromAccount ||
+          !toAccount ||
+          fromAccount.id === toAccount.id ||
+          fromAccount.currency !== parsed.data.currency ||
+          toAccount.currency !== parsed.data.currency
+        ) {
+          return invalid();
+        }
+        journal = buildTransferJournal({
+          date: parsed.data.date,
+          memo: parsed.data.memo ?? parsed.data.payee ?? '',
+          fromAccountId: fromAccount.ledgerAccountId,
+          toAccountId: toAccount.ledgerAccountId,
+          amountMinor: parsed.data.amountMinor,
+          currency: parsed.data.currency,
+        });
+        const transferId = crypto.randomUUID();
+        transactions = [
+          {
+            financialAccountId: fromAccount.id,
+            payee,
+            notes,
+            originalAmountMinor: parsed.data.amountMinor,
+            originalCurrency: parsed.data.currency,
+            categoryId: null,
+            transferId,
+          },
+          {
+            financialAccountId: toAccount.id,
+            payee,
+            notes,
+            originalAmountMinor: parsed.data.amountMinor,
+            originalCurrency: parsed.data.currency,
+            categoryId: null,
+            transferId,
+          },
+        ];
+        balanceAccountId = fromAccount.id;
+        responseAccountId = fromAccount.id;
+      } else if (parsed.data.kind === 'card_payment') {
+        const fromAccount = await loadFinancialAccount(
+          database,
+          userId,
+          parsed.data.fromAccountId,
+        );
+        const cardAccount = await loadFinancialAccount(
+          database,
+          userId,
+          parsed.data.cardAccountId,
+        );
+        if (
+          !fromAccount ||
+          !cardAccount ||
+          fromAccount.kind === 'credit_card' ||
+          cardAccount.kind !== 'credit_card' ||
+          fromAccount.currency !== parsed.data.currency ||
+          cardAccount.currency !== parsed.data.currency
+        ) {
+          return invalid();
+        }
+        journal = buildCardPaymentJournal({
+          date: parsed.data.date,
+          memo: parsed.data.memo ?? parsed.data.payee ?? '',
+          fromAccountId: fromAccount.ledgerAccountId,
+          cardAccountId: cardAccount.ledgerAccountId,
+          amountMinor: parsed.data.amountMinor,
+          currency: parsed.data.currency,
+        });
+        const transferId = crypto.randomUUID();
+        transactions = [
+          {
+            financialAccountId: fromAccount.id,
+            payee,
+            notes,
+            originalAmountMinor: parsed.data.amountMinor,
+            originalCurrency: parsed.data.currency,
+            categoryId: null,
+            transferId,
+          },
+          {
+            financialAccountId: cardAccount.id,
+            payee,
+            notes,
+            originalAmountMinor: parsed.data.amountMinor,
+            originalCurrency: parsed.data.currency,
+            categoryId: null,
+            transferId,
+          },
+        ];
+        balanceAccountId = cardAccount.id;
+        responseAccountId = cardAccount.id;
+      } else {
+        const financialAccount = await loadFinancialAccount(
+          database,
+          userId,
+          parsed.data.accountId,
+        );
+        const equityAccountId = await loadSystemAccountId(
+          database,
+          userId,
+          'opening_balance_equity',
+        );
+        if (
+          !financialAccount ||
+          !equityAccountId ||
+          financialAccount.currency !== parsed.data.currency
+        ) {
+          return invalid();
+        }
+        journal = buildOpeningBalanceJournal({
+          date: parsed.data.date,
+          memo: parsed.data.memo ?? '',
+          accountId: financialAccount.ledgerAccountId,
+          equityAccountId,
+          amountMinor: parsed.data.amountMinor,
+          currency: parsed.data.currency,
+          accountKind:
+            financialAccount.kind === 'credit_card' ? 'liability' : 'asset',
+        });
+        transactions = [
+          {
+            financialAccountId: financialAccount.id,
+            payee: '',
+            notes: '',
+            originalAmountMinor: parsed.data.amountMinor,
+            originalCurrency: parsed.data.currency,
+            categoryId: null,
+            transferId: null,
+          },
+        ];
+        balanceAccountId = financialAccount.id;
+        responseAccountId = financialAccount.id;
+      }
+    } catch {
+      return invalid();
+    }
+
+    const client = await database.connect();
+    let posted: { journalId: string; transactionIds: string[] };
+    try {
+      await client.query('BEGIN');
+      posted = await persistPostedJournal(client, {
+        userId,
+        journal,
+        source: parsed.data.kind,
+        transactions,
       });
+      await client.query('COMMIT');
+    } catch {
+      await client.query('ROLLBACK');
+      return invalid();
+    } finally {
+      client.release();
+    }
+
+    const accounts = await listAccounts(database, userId);
+    const updated = accounts.find((item) => item.id === balanceAccountId);
+    return c.json({
+      id: posted.transactionIds[0],
+      journalId: posted.journalId,
+      kind: responseKind,
+      accountId: responseAccountId,
+      categoryId: responseCategoryId,
+      originalAmountMinor: parsed.data.amountMinor,
+      originalCurrency: parsed.data.currency,
+      payee,
+      notes,
+      balanceMinor: updated?.balanceMinor ?? 0,
+    });
+  });
+
+  app.post('/api/ledger/transactions/:id/reverse', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    }
+    const parsed = reverseSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    }
+    if (!database) {
+      return jsonError('not_found', 'Ledger posting is unavailable', 404);
+    }
+
+    const userId = result.session.user.id;
+    const original = await database.query<{
+      id: string;
+      journalId: string;
+      financialAccountId: string;
+      payee: string;
+      notes: string;
+      originalAmountMinor: string | number;
+      originalCurrency: string;
+      categoryId: string | null;
+      reversed: boolean;
+    }>(
+      `SELECT id, "journalId", "financialAccountId", payee, notes, "originalAmountMinor", "originalCurrency", "categoryId", reversed
+       FROM "ledger_transaction"
+       WHERE id = $1 AND "userId" = $2`,
+      [c.req.param('id'), userId],
+    );
+    const transaction = original.rows[0];
+    if (!transaction) {
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    }
+
+    const journalRow = await database.query<{
+      date: string;
+      memo: string;
+      status: string;
+      reversedByJournalId: string | null;
+    }>(
+      'SELECT date, memo, status, "reversedByJournalId" FROM "journal_entry" WHERE id = $1 AND "userId" = $2',
+      [transaction.journalId, userId],
+    );
+    const sourceJournal = journalRow.rows[0];
+    if (
+      !sourceJournal ||
+      sourceJournal.status !== 'posted' ||
+      sourceJournal.reversedByJournalId ||
+      transaction.reversed
+    ) {
+      return jsonError('invalid_transaction', 'Transaction is invalid', 400);
+    }
+
+    const postingRows = await database.query<{
+      ledgerAccountId: string;
+      direction: 'debit' | 'credit';
+      amountMinor: string | number;
+      currency: string;
+    }>(
+      'SELECT "ledgerAccountId", direction, "amountMinor", currency FROM posting WHERE "journalId" = $1',
+      [transaction.journalId],
+    );
+    let reversing: JournalDraft;
+    try {
+      reversing = reverseJournal(
+        {
+          date: sourceJournal.date,
+          memo: sourceJournal.memo,
+          lines: postingRows.rows.map((line) =>
+            createPostingLine(
+              line.ledgerAccountId,
+              line.direction,
+              asSafeInteger(line.amountMinor),
+              line.currency,
+            ),
+          ),
+        },
+        parsed.data.date,
+        parsed.data.memo ?? `Reversal of ${sourceJournal.memo}`.trim(),
+      );
     } catch {
       return jsonError('invalid_transaction', 'Transaction is invalid', 400);
     }
 
-    const journalId = crypto.randomUUID();
-    const transactionId = crypto.randomUUID();
+    const related = await database.query<{
+      financialAccountId: string;
+      payee: string;
+      notes: string;
+      originalAmountMinor: string | number;
+      originalCurrency: string;
+      categoryId: string | null;
+    }>(
+      `SELECT "financialAccountId", payee, notes, "originalAmountMinor", "originalCurrency", "categoryId"
+       FROM "ledger_transaction"
+       WHERE "journalId" = $1 AND "userId" = $2
+       ORDER BY id`,
+      [transaction.journalId, userId],
+    );
+
     const client = await database.connect();
+    let posted: { journalId: string; transactionIds: string[] };
     try {
       await client.query('BEGIN');
-      await client.query(
-        'INSERT INTO "journal_entry" (id, "userId", date, status, source, memo) VALUES ($1, $2, $3, $4, $5, $6)',
-        [
-          journalId,
-          userId,
-          journal.date,
-          'posted',
-          parsed.data.kind,
-          journal.memo,
-        ],
+      posted = await persistPostedJournal(client, {
+        userId,
+        journal: reversing,
+        source: 'reversal',
+        transactions: related.rows.map((row) => ({
+          financialAccountId: row.financialAccountId,
+          payee: row.payee,
+          notes: row.notes,
+          originalAmountMinor: asSafeInteger(row.originalAmountMinor),
+          originalCurrency: row.originalCurrency,
+          categoryId: row.categoryId,
+          transferId: null,
+        })),
+      });
+      const linked = await client.query(
+        'UPDATE "journal_entry" SET "reversedByJournalId" = $1 WHERE id = $2 AND "userId" = $3 AND "reversedByJournalId" IS NULL',
+        [posted.journalId, transaction.journalId, userId],
       );
-      for (const line of journal.lines) {
-        await client.query(
-          'INSERT INTO "posting" (id, "journalId", "ledgerAccountId", direction, "amountMinor", currency) VALUES ($1, $2, $3, $4, $5, $6)',
-          [
-            crypto.randomUUID(),
-            journalId,
-            line.accountId,
-            line.direction,
-            line.amount.amountMinor,
-            line.amount.currency,
-          ],
-        );
+      if (linked.rowCount !== 1) {
+        throw new Error('Journal already reversed');
       }
       await client.query(
-        'INSERT INTO "ledger_transaction" (id, "userId", "journalId", "financialAccountId", payee, notes, "originalAmountMinor", "originalCurrency", "categoryId") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
-        [
-          transactionId,
-          userId,
-          journalId,
-          financialAccount.id,
-          parsed.data.payee ?? '',
-          parsed.data.notes ?? '',
-          parsed.data.amountMinor,
-          parsed.data.currency,
-          parsed.data.categoryId ?? null,
-        ],
+        'UPDATE "ledger_transaction" SET reversed = true WHERE "journalId" = $1 AND "userId" = $2',
+        [transaction.journalId, userId],
       );
       await client.query('COMMIT');
     } catch {
@@ -483,18 +1019,37 @@ export function registerLedgerRoutes(
     }
 
     const accounts = await listAccounts(database, userId);
-    const updated = accounts.find((item) => item.id === financialAccount.id);
+    const updated = accounts.find(
+      (item) => item.id === transaction.financialAccountId,
+    );
     return c.json({
-      id: transactionId,
-      journalId,
-      kind: parsed.data.kind,
-      accountId: financialAccount.id,
-      categoryId: parsed.data.categoryId ?? null,
-      originalAmountMinor: parsed.data.amountMinor,
-      originalCurrency: parsed.data.currency,
-      payee: parsed.data.payee ?? '',
-      notes: parsed.data.notes ?? '',
+      id: posted.transactionIds[0],
+      reversedTransactionId: transaction.id,
+      journalId: posted.journalId,
+      originalJournalId: transaction.journalId,
       balanceMinor: updated?.balanceMinor ?? 0,
     });
+  });
+
+  app.patch('/api/ledger/journals/:id', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    if (!database) {
+      return jsonError('not_found', 'Ledger posting is unavailable', 404);
+    }
+    const journal = await database.query<{ id: string }>(
+      'SELECT id FROM "journal_entry" WHERE id = $1 AND "userId" = $2',
+      [c.req.param('id'), result.session.user.id],
+    );
+    if (!journal.rows[0]) {
+      return jsonError('not_found', 'Journal not found', 404);
+    }
+    return jsonError(
+      'journal_immutable',
+      'Posted journals cannot be edited in place',
+      409,
+    );
   });
 }

@@ -200,14 +200,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Transfers and card payments do not change income or expense totals
-- [ ] Split lines must sum to the original amount; opening balances post against equity
-- [ ] Reversing a posted transaction writes a new journal and restores the derived balance; the original posted journal stays immutable
+- [x] Transfers and card payments do not change income or expense totals
+- [x] Split lines must sum to the original amount; opening balances post against equity
+- [x] Reversing a posted transaction writes a new journal and restores the derived balance; the original posted journal stays immutable
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: an in-place edit of a posted journal is rejected
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: an in-place edit of a posted journal is rejected
 
 **Dependencies:** Task 7
 

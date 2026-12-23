@@ -91,7 +91,7 @@ See `tasks/todo.md`.
 ### Phase 3: Posting
 
 - [x] Task 7: Add same-currency income and expense posting API
-- [ ] Task 8: Add transfers, splits, card payments, opening balances, and reversals API
+- [x] Task 8: Add transfers, splits, card payments, opening balances, and reversals API
 - [ ] Task 9: Add transaction UI that shows derived balances
 - [ ] Task 10: Add cross-currency posting with stored FX snapshots
 

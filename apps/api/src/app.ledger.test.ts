@@ -628,3 +628,345 @@ test('a failed post leaves no partial journal or orphan postings', async () => {
   expect(journals.rows[0]?.count).toBe('0');
   expect(postings.rows[0]?.count).toBe('0');
 });
+
+async function createAccount(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+  account: { name: string; kind: 'bank' | 'cash' | 'credit_card' },
+): Promise<{ id: string }> {
+  const created = await app.request('/api/ledger/accounts', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ ...account, currency: 'LKR' }),
+  });
+  expect(created.status).toBe(200);
+  return (await created.json()) as { id: string };
+}
+
+async function postTransaction(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+  body: Record<string, unknown>,
+) {
+  return app.request('/api/ledger/transactions', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+async function listedBalances(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+): Promise<Record<string, number>> {
+  const listed = await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: cookies },
+  });
+  const payload = (await listed.json()) as {
+    accounts: Array<{ id: string; name: string; balanceMinor: number }>;
+  };
+  return Object.fromEntries(
+    payload.accounts.map((account) => [account.name, account.balanceMinor]),
+  );
+}
+
+async function incomeExpenseNet(userId: string): Promise<number> {
+  const result = await pool.query<{ total: string }>(
+    `SELECT COALESCE(SUM(
+        CASE
+          WHEN la.type = 'expense' AND p.direction = 'debit' THEN p."amountMinor"
+          WHEN la.type = 'expense' AND p.direction = 'credit' THEN -p."amountMinor"
+          WHEN la.type = 'income' AND p.direction = 'credit' THEN p."amountMinor"
+          WHEN la.type = 'income' AND p.direction = 'debit' THEN -p."amountMinor"
+          ELSE 0
+        END
+      ), 0)::text AS total
+     FROM posting p
+     JOIN journal_entry j ON j.id = p."journalId"
+     JOIN ledger_account la ON la.id = p."ledgerAccountId"
+     WHERE j."userId" = $1
+       AND j.status = 'posted'
+       AND la.type IN ('income', 'expense')`,
+    [userId],
+  );
+  return Number(result.rows[0]?.total ?? '0');
+}
+
+test('transfers and card payments do not change income or expense totals', async () => {
+  const app = createTestApp();
+  const email = `ledger-move-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const cash = await createAccount(app, cookies, {
+    name: 'Cash tin',
+    kind: 'cash',
+  });
+  const bank = await createAccount(app, cookies, {
+    name: 'Everyday bank',
+    kind: 'bank',
+  });
+  const card = await createAccount(app, cookies, {
+    name: 'Visa',
+    kind: 'credit_card',
+  });
+
+  expect(
+    (
+      await postTransaction(app, cookies, {
+        date: '2026-12-23',
+        kind: 'opening_balance',
+        accountId: cash.id,
+        amountMinor: 100000,
+        currency: 'LKR',
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await postTransaction(app, cookies, {
+        date: '2026-12-23',
+        kind: 'opening_balance',
+        accountId: bank.id,
+        amountMinor: 80000,
+        currency: 'LKR',
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await postTransaction(app, cookies, {
+        date: '2026-12-23',
+        kind: 'opening_balance',
+        accountId: card.id,
+        amountMinor: 20000,
+        currency: 'LKR',
+      })
+    ).status,
+  ).toBe(200);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const userId = user.rows[0]?.id ?? '';
+  const before = await incomeExpenseNet(userId);
+
+  const transfer = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'transfer',
+    fromAccountId: cash.id,
+    toAccountId: bank.id,
+    amountMinor: 30000,
+    currency: 'LKR',
+  });
+  const payment = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'card_payment',
+    fromAccountId: bank.id,
+    cardAccountId: card.id,
+    amountMinor: 15000,
+    currency: 'LKR',
+  });
+
+  expect(transfer.status).toBe(200);
+  expect(payment.status).toBe(200);
+  expect(await incomeExpenseNet(userId)).toBe(before);
+  expect(await listedBalances(app, cookies)).toEqual({
+    'Cash tin': 70000,
+    'Everyday bank': 95000,
+    Visa: 5000,
+  });
+});
+
+test('split lines must sum to the original amount and opening balances post against equity', async () => {
+  const app = createTestApp();
+  const email = `ledger-split-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const food = await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name: 'Food', kind: 'expense' }),
+  });
+  const transport = await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name: 'Transport', kind: 'expense' }),
+  });
+  const foodId = ((await food.json()) as { id: string }).id;
+  const transportId = ((await transport.json()) as { id: string }).id;
+
+  const mismatched = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'expense',
+    accountId: account.id,
+    amountMinor: 10000,
+    currency: 'LKR',
+    splits: [
+      { categoryId: foodId, amountMinor: 6000 },
+      { categoryId: transportId, amountMinor: 3000 },
+    ],
+  });
+  expect(mismatched.status).toBe(400);
+
+  const split = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'expense',
+    accountId: account.id,
+    amountMinor: 10000,
+    currency: 'LKR',
+    splits: [
+      { categoryId: foodId, amountMinor: 6000 },
+      { categoryId: transportId, amountMinor: 4000 },
+    ],
+  });
+  expect(split.status).toBe(200);
+  expect(await split.json()).toMatchObject({
+    originalAmountMinor: 10000,
+    originalCurrency: 'LKR',
+  });
+
+  const opening = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'opening_balance',
+    accountId: account.id,
+    amountMinor: 50000,
+    currency: 'LKR',
+  });
+  expect(opening.status).toBe(200);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const equity = await pool.query<{ systemKey: string | null }>(
+    `SELECT la."systemKey"
+     FROM posting p
+     JOIN ledger_account la ON la.id = p."ledgerAccountId"
+     JOIN journal_entry j ON j.id = p."journalId"
+     WHERE j."userId" = $1 AND j.source = 'opening_balance'`,
+    [user.rows[0]?.id],
+  );
+  expect(equity.rows.map((row) => row.systemKey)).toContain(
+    'opening_balance_equity',
+  );
+  expect((await listedBalances(app, cookies))['Cash tin']).toBe(40000);
+});
+
+test('reversing a posted transaction restores the derived balance and leaves the original journal immutable', async () => {
+  const app = createTestApp();
+  const email = `ledger-reverse-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const food = await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name: 'Food', kind: 'expense' }),
+  });
+  const foodId = ((await food.json()) as { id: string }).id;
+
+  const posted = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'expense',
+    accountId: account.id,
+    categoryId: foodId,
+    amountMinor: 25000,
+    currency: 'LKR',
+    payee: 'Market',
+  });
+  expect(posted.status).toBe(200);
+  const original = (await posted.json()) as {
+    id: string;
+    journalId: string;
+    balanceMinor: number;
+  };
+  expect(original.balanceMinor).toBe(-25000);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const originalLines = await pool.query<{
+    id: string;
+    direction: string;
+    amountMinor: string;
+  }>(
+    `SELECT id, direction, "amountMinor"::text AS "amountMinor"
+     FROM posting WHERE "journalId" = $1 ORDER BY id`,
+    [original.journalId],
+  );
+
+  const reversed = await app.request(
+    `/api/ledger/transactions/${original.id}/reverse`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({ date: '2026-12-24' }),
+    },
+  );
+  expect(reversed.status).toBe(200);
+  expect(await reversed.json()).toMatchObject({
+    reversedTransactionId: original.id,
+    balanceMinor: 0,
+  });
+
+  const afterLines = await pool.query<{
+    id: string;
+    direction: string;
+    amountMinor: string;
+  }>(
+    `SELECT id, direction, "amountMinor"::text AS "amountMinor"
+     FROM posting WHERE "journalId" = $1 ORDER BY id`,
+    [original.journalId],
+  );
+  expect(afterLines.rows).toEqual(originalLines.rows);
+
+  const journals = await pool.query<{ count: string }>(
+    'SELECT count(*)::text AS count FROM journal_entry WHERE "userId" = $1',
+    [user.rows[0]?.id],
+  );
+  expect(journals.rows[0]?.count).toBe('2');
+  expect((await listedBalances(app, cookies))['Cash tin']).toBe(0);
+
+  const edited = await app.request(
+    `/api/ledger/journals/${original.journalId}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({ memo: 'rewritten' }),
+    },
+  );
+  expect(edited.status).toBeGreaterThanOrEqual(400);
+  const memo = await pool.query<{ memo: string }>(
+    'SELECT memo FROM journal_entry WHERE id = $1',
+    [original.journalId],
+  );
+  expect(memo.rows[0]?.memo).not.toBe('rewritten');
+});
