@@ -335,14 +335,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Export returns identity and preference data without secrets
-- [ ] Account deletion requires the password and removes identity records
-- [ ] Operator recovery is local, documented, and not a public unauthenticated HTTP reset
+- [x] Export returns identity and preference data without secrets
+- [x] Account deletion requires the password and removes identity records
+- [x] Operator recovery is local, documented, and not a public unauthenticated HTTP reset
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: operator path is documented and not exposed as a public reset endpoint
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: operator path is documented and not exposed as a public reset endpoint
 
 **Dependencies:** Task 10, Task 12
 
@@ -357,9 +357,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: After Tasks 9-13
 
-- [ ] Recovery works without outbound email
-- [ ] Preferences persist with the documented defaults
-- [ ] Export and deletion work for identity records only
+- [x] Recovery works without outbound email
+- [x] Preferences persist with the documented defaults
+- [x] Export and deletion work for identity records only
 
 ## Task 14: Enforce rate limits, optional Turnstile, and no `/api` service-worker cache
 

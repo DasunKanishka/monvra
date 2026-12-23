@@ -189,6 +189,108 @@ export function createApp({ persistence, auth, database }: CreateAppOptions) {
       );
       return c.json(parsed);
     });
+
+    app.get('/api/account/export', async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      if (!database) {
+        return jsonError('not_found', 'Account export is unavailable', 404);
+      }
+      const userId = result.session.user.id;
+      const user = await database.query<{
+        id: string;
+        name: string;
+        email: string;
+        emailVerified: boolean;
+        twoFactorEnabled: boolean | null;
+        locale: string;
+        timeZone: string;
+        primaryCurrency: string;
+        createdAt: Date;
+      }>(
+        'SELECT id, name, email, "emailVerified", "twoFactorEnabled", locale, "timeZone", "primaryCurrency", "createdAt" FROM "user" WHERE id = $1',
+        [userId],
+      );
+      const sessions = await database.query<{
+        id: string;
+        createdAt: Date;
+        expiresAt: Date;
+        userAgent: string | null;
+      }>(
+        'SELECT id, "createdAt", "expiresAt", "userAgent" FROM "session" WHERE "userId" = $1 ORDER BY "createdAt"',
+        [userId],
+      );
+      const passkeys = await database.query<{
+        id: string;
+        name: string | null;
+        createdAt: Date | null;
+      }>(
+        'SELECT id, name, "createdAt" FROM "passkey" WHERE "userId" = $1 ORDER BY "createdAt"',
+        [userId],
+      );
+      const row = user.rows[0];
+      if (!row) {
+        return jsonError('not_found', 'Account not found', 404);
+      }
+      return c.json({
+        user: {
+          id: row.id,
+          name: row.name,
+          email: row.email,
+          emailVerified: row.emailVerified,
+          twoFactorEnabled: Boolean(row.twoFactorEnabled),
+          locale: row.locale,
+          timeZone: row.timeZone,
+          primaryCurrency: row.primaryCurrency,
+          createdAt: row.createdAt,
+        },
+        sessions: sessions.rows,
+        passkeys: passkeys.rows,
+      });
+    });
+
+    app.post('/api/account/delete', async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      let body: { password?: unknown };
+      try {
+        body = (await c.req.json()) as { password?: unknown };
+      } catch {
+        return jsonError(
+          'password_required',
+          'Password confirmation is required',
+          400,
+        );
+      }
+      if (typeof body.password !== 'string' || body.password.length === 0) {
+        return jsonError(
+          'password_required',
+          'Password confirmation is required',
+          400,
+        );
+      }
+      const headers = new Headers(c.req.raw.headers);
+      headers.set('content-type', 'application/json');
+      const deleted = await authApi.handler(
+        new Request(new URL('/api/auth/delete-user', c.req.url), {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ password: body.password }),
+        }),
+      );
+      if (!deleted.ok) {
+        return jsonError(
+          'delete_failed',
+          'Could not delete the account. Check the password and try again.',
+          deleted.status === 401 ? 401 : 400,
+        );
+      }
+      return deleted;
+    });
   } else {
     app.get('/api/workspace', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
@@ -200,6 +302,12 @@ export function createApp({ persistence, auth, database }: CreateAppOptions) {
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/preferences', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/account/export', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/account/delete', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

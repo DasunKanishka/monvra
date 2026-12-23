@@ -783,3 +783,108 @@ test('invalid preference updates are rejected', async () => {
   });
   expect(updated.status).toBe(400);
 });
+
+test('identity export returns profile data without secrets', async () => {
+  const app = createTestApp();
+  const email = `export-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const enrolled = await enrollTotp(app, cookieHeader(registered));
+
+  const anonymous = await app.request('/api/account/export', {
+    headers: { origin },
+  });
+  expect(anonymous.status).toBe(401);
+
+  const exported = await app.request('/api/account/export', {
+    headers: { origin, cookie: enrolled.cookies },
+  });
+  expect(exported.status).toBe(200);
+  const payload = (await exported.json()) as {
+    user?: {
+      email?: string;
+      name?: string;
+      locale?: string;
+      timeZone?: string;
+      primaryCurrency?: string;
+    };
+    sessions?: Array<Record<string, unknown>>;
+  };
+  expect(payload.user).toMatchObject({
+    email,
+    name: 'Owner',
+    locale: 'en',
+    timeZone: 'Asia/Colombo',
+    primaryCurrency: 'LKR',
+  });
+  const serialized = JSON.stringify(payload);
+  expect(serialized).not.toMatch(/password|secret|backupCodes|token/i);
+  expect(payload.sessions?.[0]).not.toHaveProperty('token');
+});
+
+test('account deletion requires the password and removes identity records', async () => {
+  const app = createTestApp();
+  const email = `delete-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const enrolled = await enrollTotp(app, cookieHeader(registered));
+
+  const missingPassword = await app.request('/api/account/delete', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: enrolled.cookies,
+    },
+    body: JSON.stringify({}),
+  });
+  expect(missingPassword.status).toBe(400);
+
+  const wrongPassword = await app.request('/api/account/delete', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: enrolled.cookies,
+    },
+    body: JSON.stringify({ password: 'wrong-password-12' }),
+  });
+  expect(wrongPassword.status).toBe(400);
+
+  const deleted = await app.request('/api/account/delete', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: enrolled.cookies,
+    },
+    body: JSON.stringify({ password }),
+  });
+  expect(deleted.status).toBe(200);
+
+  const remaining = await pool.query<{ count: string }>(
+    'SELECT COUNT(*)::text AS count FROM "user" WHERE email = $1',
+    [email],
+  );
+  expect(remaining.rows[0]?.count).toBe('0');
+
+  const session = await app.request('/api/auth/get-session', {
+    headers: { origin, cookie: enrolled.cookies },
+  });
+  expect(await session.json()).toBeNull();
+});
+
+test('operator recovery is not a public HTTP reset', async () => {
+  const app = createTestApp();
+  const reset = await app.request('/api/operator/recover', {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'owner@example.com' }),
+  });
+  expect(reset.status).toBe(404);
+
+  const passwordReset = await app.request('/api/auth/request-password-reset', {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'owner@example.com' }),
+  });
+  expect(passwordReset.status).toBeGreaterThanOrEqual(400);
+});

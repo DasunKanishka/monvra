@@ -88,13 +88,13 @@ See `tasks/todo.md`.
 - [x] Task 10: Add session list, session revoke, and password change
 - [x] Task 11: Add passkeys without skipping TOTP
 - [x] Task 12: Add profile, locale, timezone, and currency preferences
-- [ ] Task 13: Add identity export, account deletion, and local operator recovery
+- [x] Task 13: Add identity export, account deletion, and local operator recovery
 
 ### Checkpoint: Account management
 
-- [ ] Recovery works without outbound email
-- [ ] Preferences persist with the documented defaults
-- [ ] Export and deletion work for identity records only
+- [x] Recovery works without outbound email
+- [x] Preferences persist with the documented defaults
+- [x] Export and deletion work for identity records only
 
 ### Phase 4: Hardening, docs, review
 

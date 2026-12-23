@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AccountData } from '../components/auth/account-data';
 import { AccountSettings } from '../components/auth/account-settings';
 import { LoginForm } from '../components/auth/login-form';
 import { PreferenceSettings } from '../components/auth/preference-settings';
@@ -153,6 +154,7 @@ export function App() {
                 />
                 <PreferenceSettings />
                 <AccountSettings />
+                <AccountData onDeleted={() => void handleSignOut()} />
               </>
             ) : null}
             <SourceOffer />

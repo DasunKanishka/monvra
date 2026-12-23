@@ -88,6 +88,9 @@ export function createAuth({
       maxPasswordLength: 128,
     },
     user: {
+      deleteUser: {
+        enabled: true,
+      },
       additionalFields: {
         locale: {
           type: 'string',
@@ -134,7 +137,8 @@ export function createAuth({
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (!passkeyManagementPaths.has(ctx.path)) {
+        const deletingUser = ctx.path === '/delete-user';
+        if (!deletingUser && !passkeyManagementPaths.has(ctx.path)) {
           return;
         }
         const session = await getSessionFromCtx(ctx);
@@ -150,6 +154,20 @@ export function createAuth({
           throw new APIError('FORBIDDEN', {
             message: 'Authenticator enrollment and verification are required',
           });
+        }
+        if (deletingUser) {
+          const password =
+            ctx.body &&
+            typeof ctx.body === 'object' &&
+            'password' in ctx.body &&
+            typeof ctx.body.password === 'string'
+              ? ctx.body.password
+              : '';
+          if (!password) {
+            throw new APIError('BAD_REQUEST', {
+              message: 'Password confirmation is required',
+            });
+          }
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
