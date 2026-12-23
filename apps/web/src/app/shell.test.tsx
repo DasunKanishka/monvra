@@ -203,6 +203,14 @@ test('the signed-in shell shows no fake finance figures', async () => {
       if (url === '/api/sessions') {
         return jsonResponse({ sessions: [] });
       }
+      if (url === '/api/preferences') {
+        return jsonResponse({
+          name: 'Owner',
+          locale: 'en',
+          timeZone: 'Asia/Colombo',
+          primaryCurrency: 'LKR',
+        });
+      }
       return jsonResponse({}, false);
     }),
   );

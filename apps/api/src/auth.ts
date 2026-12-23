@@ -44,7 +44,14 @@ export type MonvraAuth = {
   handler: (request: Request) => Promise<Response>;
   api: {
     getSession: (input: { headers: Headers }) => Promise<{
-      user: { twoFactorEnabled?: boolean | null };
+      user: {
+        id: string;
+        name?: string | null;
+        twoFactorEnabled?: boolean | null;
+        locale?: string | null;
+        timeZone?: string | null;
+        primaryCurrency?: string | null;
+      };
       session: { id: string; twoFactorVerified?: boolean | null };
     } | null>;
     listSessions: (input: { headers: Headers }) => Promise<

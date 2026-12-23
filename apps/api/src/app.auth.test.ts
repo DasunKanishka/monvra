@@ -33,6 +33,7 @@ function createTestApp(secureCookies = false) {
     env: { MONVRA_ENV: 'test' },
     persistence: { health: async () => 'up' },
     auth,
+    database: pool,
   });
 }
 
@@ -674,4 +675,111 @@ test('a session without a completed second factor cannot open the workspace', as
     },
   });
   expect(restored.status).toBe(200);
+});
+
+test('new users receive default profile preferences', async () => {
+  const app = createTestApp();
+  const email = `prefs-default-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const enrolled = await enrollTotp(app, cookieHeader(registered));
+
+  const response = await app.request('/api/preferences', {
+    headers: { origin, cookie: enrolled.cookies },
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    name: 'Owner',
+    locale: 'en',
+    timeZone: 'Asia/Colombo',
+    primaryCurrency: 'LKR',
+  });
+});
+
+test('unauthenticated preference requests are rejected', async () => {
+  const app = createTestApp();
+  const listed = await app.request('/api/preferences', {
+    headers: { origin },
+  });
+  expect(listed.status).toBe(401);
+
+  const updated = await app.request('/api/preferences', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      locale: 'en',
+      timeZone: 'Asia/Colombo',
+      primaryCurrency: 'USD',
+    }),
+  });
+  expect(updated.status).toBe(401);
+});
+
+test('the signed-in user can update profile preferences', async () => {
+  const app = createTestApp();
+  const email = `prefs-update-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const enrolled = await enrollTotp(app, cookieHeader(registered));
+
+  const updated = await app.request('/api/preferences', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: enrolled.cookies,
+    },
+    body: JSON.stringify({
+      name: 'Ledger Owner',
+      locale: 'en',
+      timeZone: 'Asia/Colombo',
+      primaryCurrency: 'USD',
+    }),
+  });
+  expect(updated.status).toBe(200);
+  expect(await updated.json()).toEqual({
+    name: 'Ledger Owner',
+    locale: 'en',
+    timeZone: 'Asia/Colombo',
+    primaryCurrency: 'USD',
+  });
+
+  const listed = await app.request('/api/preferences', {
+    headers: { origin, cookie: enrolled.cookies },
+  });
+  expect(listed.status).toBe(200);
+  const payload = (await listed.json()) as Record<string, unknown>;
+  expect(payload).toEqual({
+    name: 'Ledger Owner',
+    locale: 'en',
+    timeZone: 'Asia/Colombo',
+    primaryCurrency: 'USD',
+  });
+  expect(payload).not.toHaveProperty('amount');
+  expect(payload).not.toHaveProperty('convertedAmount');
+});
+
+test('invalid preference updates are rejected', async () => {
+  const app = createTestApp();
+  const email = `prefs-invalid-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const enrolled = await enrollTotp(app, cookieHeader(registered));
+
+  const updated = await app.request('/api/preferences', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: enrolled.cookies,
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      locale: 'en',
+      timeZone: 'Not/AZone',
+      primaryCurrency: 'US',
+    }),
+  });
+  expect(updated.status).toBe(400);
 });

@@ -308,15 +308,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] New users default to International English, `Asia/Colombo`, and `LKR`
-- [ ] The signed-in user can update those preferences
-- [ ] Unauthenticated preference requests are rejected
+- [x] New users default to International English, `Asia/Colombo`, and `LKR`
+- [x] The signed-in user can update those preferences
+- [x] Unauthenticated preference requests are rejected
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: changing currency does not convert or invent amounts
+- [x] `pnpm --filter @monvra/api test`
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: changing currency does not convert or invent amounts
 
 **Dependencies:** Task 8
 

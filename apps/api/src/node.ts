@@ -38,6 +38,7 @@ const app = pool
         baseURL: process.env.BETTER_AUTH_URL ?? `http://127.0.0.1:${env.PORT}`,
         secureCookies: env.MONVRA_ENV === 'production',
       }),
+      database: pool,
     })
   : createApp({
       env,
