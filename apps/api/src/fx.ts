@@ -1,4 +1,11 @@
-import { getCurrency, parseRateDecimal, type RateSource } from '@monvra/domain';
+import {
+  createMoney,
+  createRateRatio,
+  getCurrency,
+  parseRateDecimal,
+  type DatedRate,
+  type RateSource,
+} from '@monvra/domain';
 import { z } from 'zod';
 
 export const rateCreateSchema = z.object({
@@ -6,6 +13,14 @@ export const rateCreateSchema = z.object({
   quoteCurrency: z.string(),
   rate: z.string(),
   effectiveOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+export const convertSchema = z.object({
+  amountMinor: z.number().int(),
+  currency: z.string(),
+  targetCurrency: z.string(),
+  effectiveOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  overrideRate: z.string().optional(),
 });
 
 export type StoredRate = {
@@ -80,6 +95,66 @@ export function parseRateCreate(input: unknown): {
   } catch {
     return null;
   }
+}
+
+export function parseConvert(input: unknown): {
+  amountMinor: number;
+  currency: string;
+  targetCurrency: string;
+  effectiveOn: string;
+  overrideRate?: string;
+} | null {
+  const parsed = convertSchema.safeParse(input);
+  if (!parsed.success) {
+    return null;
+  }
+  try {
+    getCurrency(parsed.data.currency);
+    getCurrency(parsed.data.targetCurrency);
+    createMoney(parsed.data.amountMinor, parsed.data.currency);
+    if (parsed.data.overrideRate) {
+      parseRateDecimal(parsed.data.overrideRate);
+    }
+    return {
+      amountMinor: parsed.data.amountMinor,
+      currency: parsed.data.currency,
+      targetCurrency: parsed.data.targetCurrency,
+      effectiveOn: parsed.data.effectiveOn,
+      ...(parsed.data.overrideRate
+        ? { overrideRate: parsed.data.overrideRate }
+        : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function toDatedRate(row: RateRow): DatedRate {
+  const stored = serializeRate(row);
+  return {
+    id: stored.id,
+    baseCurrency: stored.baseCurrency as DatedRate['baseCurrency'],
+    quoteCurrency: stored.quoteCurrency as DatedRate['quoteCurrency'],
+    numerator: stored.numerator,
+    denominator: stored.denominator,
+    source: stored.source,
+    effectiveOn: stored.effectiveOn,
+    recordedAt: stored.recordedAt,
+  };
+}
+
+export function overrideRatio(
+  currency: string,
+  targetCurrency: string,
+  overrideRate: string,
+) {
+  const ratio = parseRateDecimal(overrideRate);
+  return createRateRatio(
+    currency,
+    targetCurrency,
+    ratio.numerator,
+    ratio.denominator,
+  );
 }
 
 export function serializeRate(row: RateRow): StoredRate {

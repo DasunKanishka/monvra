@@ -5,8 +5,20 @@ import type { Pool } from 'pg';
 import type { MonvraAuth } from './auth.js';
 import type { AppEnv } from './env.js';
 import { jsonError } from './errors.js';
-import { listCurrencies } from '@monvra/domain';
-import { parseRateCreate, serializeRate, type RateRow } from './fx.js';
+import {
+  createConversionSnapshot,
+  createMoney,
+  listCurrencies,
+  selectRate,
+} from '@monvra/domain';
+import {
+  overrideRatio,
+  parseConvert,
+  parseRateCreate,
+  serializeRate,
+  toDatedRate,
+  type RateRow,
+} from './fx.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
 type AuthInstance = MonvraAuth;
@@ -263,6 +275,121 @@ export function createApp({
       return c.json(serializeRate(row));
     });
 
+    app.post('/api/fx/convert', async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
+        return jsonError('invalid_conversion', 'Conversion is invalid', 400);
+      }
+      const parsed = parseConvert(body);
+      if (!parsed) {
+        return jsonError('invalid_conversion', 'Conversion is invalid', 400);
+      }
+      if (!database) {
+        return jsonError('not_found', 'FX conversion is unavailable', 404);
+      }
+
+      const history = await database.query<RateRow>(
+        'SELECT id, "baseCurrency", "quoteCurrency", numerator, denominator, source, "effectiveOn", "recordedAt" FROM "fx_rate" WHERE "userId" = $1',
+        [result.session.user.id],
+      );
+      const selected = parsed.overrideRate
+        ? null
+        : selectRate(
+            history.rows.map(toDatedRate),
+            parsed.currency,
+            parsed.targetCurrency,
+            parsed.effectiveOn,
+          );
+      const rate = parsed.overrideRate
+        ? overrideRatio(
+            parsed.currency,
+            parsed.targetCurrency,
+            parsed.overrideRate,
+          )
+        : selected;
+      if (parsed.currency !== parsed.targetCurrency && !rate) {
+        return jsonError('missing_rate', 'No usable exchange rate', 400);
+      }
+
+      try {
+        const snapshot = createConversionSnapshot({
+          original: createMoney(parsed.amountMinor, parsed.currency),
+          targetCurrency: parsed.targetCurrency,
+          rate,
+          source: parsed.overrideRate ? 'user_override' : 'manual',
+          effectiveOn: parsed.effectiveOn,
+        });
+        const id = crypto.randomUUID();
+        await database.query(
+          'INSERT INTO "fx_conversion_snapshot" (id, "userId", "originalAmountMinor", "originalCurrency", "convertedAmountMinor", "convertedCurrency", "baseCurrency", "quoteCurrency", numerator, denominator, source, "effectiveOn", "rateId") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)',
+          [
+            id,
+            result.session.user.id,
+            snapshot.original.amountMinor,
+            snapshot.original.currency,
+            snapshot.converted.amountMinor,
+            snapshot.converted.currency,
+            snapshot.rate.baseCurrency,
+            snapshot.rate.quoteCurrency,
+            snapshot.rate.numerator,
+            snapshot.rate.denominator,
+            snapshot.source,
+            snapshot.effectiveOn,
+            selected?.id ?? null,
+          ],
+        );
+        return c.json({ id, ...snapshot });
+      } catch {
+        return jsonError('invalid_conversion', 'Conversion is invalid', 400);
+      }
+    });
+
+    app.get('/api/fx/snapshots', async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      if (!database) {
+        return jsonError('not_found', 'FX conversion is unavailable', 404);
+      }
+      const rows = await database.query<{
+        id: string;
+        originalAmountMinor: string | number;
+        originalCurrency: string;
+        convertedAmountMinor: string | number;
+        convertedCurrency: string;
+        source: string;
+        effectiveOn: Date | string;
+      }>(
+        'SELECT id, "originalAmountMinor", "originalCurrency", "convertedAmountMinor", "convertedCurrency", source, "effectiveOn" FROM "fx_conversion_snapshot" WHERE "userId" = $1 ORDER BY "createdAt" DESC',
+        [result.session.user.id],
+      );
+      return c.json({
+        snapshots: rows.rows.map((row) => ({
+          id: row.id,
+          original: {
+            amountMinor: Number(row.originalAmountMinor),
+            currency: row.originalCurrency,
+          },
+          converted: {
+            amountMinor: Number(row.convertedAmountMinor),
+            currency: row.convertedCurrency,
+          },
+          source: row.source,
+          effectiveOn:
+            typeof row.effectiveOn === 'string'
+              ? row.effectiveOn.slice(0, 10)
+              : row.effectiveOn.toISOString().slice(0, 10),
+        })),
+      });
+    });
+
     app.get('/api/account/export', async (c) => {
       const result = await requireEnrolledSession(c.req.raw.headers);
       if ('error' in result) {
@@ -390,6 +517,12 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/fx/rates', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/fx/convert', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/fx/snapshots', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

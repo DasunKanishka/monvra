@@ -79,7 +79,7 @@ See `tasks/todo.md`.
 
 ### Phase 3: Conversion and identity integration
 
-- [ ] Task 7: Add conversion and snapshot API
+- [x] Task 7: Add conversion and snapshot API
 - [ ] Task 8: Add conversion UI
 - [ ] Task 9: Restrict primary-currency preference to catalogue codes
 - [ ] Task 10: Include FX records in export and deletion

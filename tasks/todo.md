@@ -183,15 +183,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Conversion returns original money, converted money, integer ratio, source, and effective date
-- [ ] Inverse lookup works when only the opposite pair exists
-- [ ] A user override is stored as `user_override` and does not rewrite history unless the user also saves a manual rate
-- [ ] Missing rates fail closed; another user cannot read the snapshot
+- [x] Conversion returns original money, converted money, integer ratio, source, and effective date
+- [x] Inverse lookup works when only the opposite pair exists
+- [x] A user override is stored as `user_override` and does not rewrite history unless the user also saves a manual rate
+- [x] Missing rates fail closed; another user cannot read the snapshot
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: same-currency conversion succeeds without a stored rate
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: same-currency conversion succeeds without a stored rate
 
 **Dependencies:** Task 3, Task 5
 

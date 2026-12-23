@@ -250,6 +250,180 @@ test('an enrolled user can append manual rates and list history', async () => {
   ).toEqual([310, 1221]);
 });
 
+test('conversion uses a stored rate, inverse lookup, and user override', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `fx-convert-${Date.now()}@example.com`,
+  );
+
+  const created = await app.request('/api/fx/rates', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      baseCurrency: 'USD',
+      quoteCurrency: 'LKR',
+      rate: '305.25',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(created.status).toBe(200);
+
+  const converted = await app.request('/api/fx/convert', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      amountMinor: 1000,
+      currency: 'USD',
+      targetCurrency: 'LKR',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(converted.status).toBe(200);
+  const snapshot = (await converted.json()) as {
+    original: { amountMinor: number; currency: string };
+    converted: { amountMinor: number; currency: string };
+    source: string;
+    effectiveOn: string;
+  };
+  expect(snapshot.original).toEqual({ amountMinor: 1000, currency: 'USD' });
+  expect(snapshot.converted).toEqual({ amountMinor: 305250, currency: 'LKR' });
+  expect(snapshot.source).toBe('manual');
+  expect(snapshot.effectiveOn).toBe('2026-12-20');
+
+  const inverse = await app.request('/api/fx/convert', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      amountMinor: 305250,
+      currency: 'LKR',
+      targetCurrency: 'USD',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(inverse.status).toBe(200);
+
+  const override = await app.request('/api/fx/convert', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      amountMinor: 1000,
+      currency: 'USD',
+      targetCurrency: 'LKR',
+      effectiveOn: '2026-12-20',
+      overrideRate: '300',
+    }),
+  });
+  expect(override.status).toBe(200);
+  const overrideSnapshot = (await override.json()) as {
+    source: string;
+    converted: { amountMinor: number };
+  };
+  expect(overrideSnapshot.source).toBe('user_override');
+  expect(overrideSnapshot.converted.amountMinor).toBe(300000);
+
+  const history = await app.request('/api/fx/rates', {
+    headers: { origin, cookie: cookies },
+  });
+  const historyPayload = (await history.json()) as { rates: unknown[] };
+  expect(historyPayload.rates).toHaveLength(1);
+});
+
+test('missing rates fail closed and same-currency conversion needs no stored rate', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `fx-missing-${Date.now()}@example.com`,
+  );
+
+  const missing = await app.request('/api/fx/convert', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      amountMinor: 1000,
+      currency: 'USD',
+      targetCurrency: 'LKR',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(missing.status).toBe(400);
+
+  const identity = await app.request('/api/fx/convert', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      amountMinor: 2500,
+      currency: 'LKR',
+      targetCurrency: 'LKR',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(identity.status).toBe(200);
+  const payload = (await identity.json()) as {
+    converted: { amountMinor: number; currency: string };
+  };
+  expect(payload.converted).toEqual({ amountMinor: 2500, currency: 'LKR' });
+});
+
+test('one user cannot read another user snapshots', async () => {
+  const app = createTestApp();
+  const owner = await enrolledCookies(
+    app,
+    `fx-snap-a-${Date.now()}@example.com`,
+  );
+  const other = await enrolledCookies(
+    app,
+    `fx-snap-b-${Date.now()}@example.com`,
+  );
+
+  const converted = await app.request('/api/fx/convert', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: owner,
+    },
+    body: JSON.stringify({
+      amountMinor: 100,
+      currency: 'LKR',
+      targetCurrency: 'LKR',
+      effectiveOn: '2026-12-22',
+    }),
+  });
+  expect(converted.status).toBe(200);
+
+  const listed = await app.request('/api/fx/snapshots', {
+    headers: { origin, cookie: other },
+  });
+  expect(listed.status).toBe(200);
+  const payload = (await listed.json()) as { snapshots: unknown[] };
+  expect(payload.snapshots).toEqual([]);
+});
+
 test('one user cannot read another user rates', async () => {
   const app = createTestApp();
   const ownerCookies = await enrolledCookies(
