@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LoginForm } from '../components/auth/login-form';
+import { RecoveryNotice } from '../components/auth/recovery-notice';
 import { RegisterForm } from '../components/auth/register-form';
 import { TotpChallengeForm } from '../components/auth/totp-challenge';
 import { TotpEnrollmentForm } from '../components/auth/totp-enrollment';
@@ -107,6 +108,7 @@ export function App() {
                   }}
                 />
                 <RegisterForm onRegistered={() => void refreshSession()} />
+                <RecoveryNotice />
               </>
             ) : null}
             {!loading && pendingChallenge ? (

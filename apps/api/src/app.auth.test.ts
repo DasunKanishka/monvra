@@ -397,3 +397,135 @@ test('repeated failed second-factor attempts lock the account', async () => {
     'ACCOUNT_TEMPORARILY_LOCKED',
   );
 });
+
+test('an unused backup code completes the second factor and cannot be reused', async () => {
+  const app = createTestApp();
+  const email = `backup-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const enabled = await app.request('/api/auth/two-factor/enable', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookieHeader(registered),
+    },
+    body: JSON.stringify({ password, method: 'totp' }),
+  });
+  expect(enabled.status).toBe(200);
+  const enrollment = (await enabled.json()) as {
+    totpURI?: string;
+    backupCodes?: string[];
+  };
+  const secretMatch = enrollment.totpURI?.match(/secret=([^&]+)/i);
+  const backupCode = enrollment.backupCodes?.[0];
+  expect(secretMatch?.[1]).toBeTruthy();
+  expect(backupCode).toBeTruthy();
+
+  const verified = await app.request('/api/auth/two-factor/verify-totp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookieHeader(enabled) || cookieHeader(registered),
+    },
+    body: JSON.stringify({ code: totpCode(secretMatch![1]!) }),
+  });
+  expect(verified.status).toBe(200);
+
+  await app.request('/api/auth/sign-out', {
+    method: 'POST',
+    headers: { origin, cookie: cookieHeader(verified) },
+  });
+
+  const challenged = await app.request('/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  expect(challenged.status).toBe(200);
+
+  const recovered = await app.request(
+    '/api/auth/two-factor/verify-backup-code',
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookieHeader(challenged),
+      },
+      body: JSON.stringify({ code: backupCode }),
+    },
+  );
+  expect(recovered.status).toBe(200);
+
+  const workspace = await app.request('/api/workspace', {
+    headers: { origin, cookie: cookieHeader(recovered) },
+  });
+  expect(workspace.status).toBe(200);
+
+  await app.request('/api/auth/sign-out', {
+    method: 'POST',
+    headers: { origin, cookie: cookieHeader(recovered) },
+  });
+
+  const challengedAgain = await app.request('/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  const reused = await app.request('/api/auth/two-factor/verify-backup-code', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookieHeader(challengedAgain),
+    },
+    body: JSON.stringify({ code: backupCode }),
+  });
+  expect(reused.status).not.toBe(200);
+
+  const blocked = await app.request('/api/workspace', {
+    headers: { origin, cookie: cookieHeader(reused) },
+  });
+  expect(blocked.status).toBe(401);
+});
+
+test('authenticated password change remains available after TOTP enrollment', async () => {
+  const app = createTestApp();
+  const email = `password-change-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const enrolled = await enrollTotp(app, cookieHeader(registered));
+
+  const anonymous = await app.request('/api/auth/change-password', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({
+      currentPassword: password,
+      newPassword: 'new-correct-horse-battery',
+    }),
+  });
+  expect(anonymous.status).toBe(401);
+
+  const changed = await app.request('/api/auth/change-password', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: enrolled.cookies,
+    },
+    body: JSON.stringify({
+      currentPassword: password,
+      newPassword: 'new-correct-horse-battery',
+    }),
+  });
+  expect(changed.status).toBe(200);
+});

@@ -78,13 +78,13 @@ See `tasks/todo.md`.
 
 ### Checkpoint: TOTP gate
 
-- [ ] Password-only login cannot open the workspace
-- [ ] TOTP or an unused backup code completes sign-in
-- [ ] Signed-in shell still has no fake figures
+- [x] Password-only login cannot open the workspace
+- [x] TOTP or an unused backup code completes sign-in
+- [x] Signed-in shell still has no fake figures
 
 ### Phase 3: Recovery, sessions, passkeys, preferences
 
-- [ ] Task 9: Add backup-code recovery and honest email-limitation copy
+- [x] Task 9: Add backup-code recovery and honest email-limitation copy
 - [ ] Task 10: Add session list, session revoke, and password change
 - [ ] Task 11: Add passkeys without skipping TOTP
 - [ ] Task 12: Add profile, locale, timezone, and currency preferences

@@ -34,6 +34,30 @@ test('completes sign-in with a TOTP code and does not store it', async () => {
   expect(window.localStorage.getItem('token')).toBeNull();
 });
 
+test('completes sign-in with an unused backup code', async () => {
+  const user = userEvent.setup();
+  const onVerified = vi.fn();
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ token: 'should-not-be-stored' }),
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<TotpChallengeForm onVerified={onVerified} />);
+
+  await user.type(screen.getByLabelText('Backup code'), 'aaaa-bbbb');
+  await user.click(screen.getByRole('button', { name: 'Use backup code' }));
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/auth/two-factor/verify-backup-code',
+    expect.objectContaining({
+      method: 'POST',
+      credentials: 'include',
+    }),
+  );
+  expect(onVerified).toHaveBeenCalledOnce();
+});
+
 test('shows a generic error when the authenticator code is rejected', async () => {
   const user = userEvent.setup();
   vi.stubGlobal(

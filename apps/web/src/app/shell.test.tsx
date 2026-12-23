@@ -43,6 +43,14 @@ test('signed-out visitors see auth screens and not the workspace', async () => {
     screen.getByRole('heading', { name: 'Create an account' }),
   ).toBeInTheDocument();
   expect(
+    screen.getByRole('heading', { name: 'Account recovery' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      /email reset is unavailable until a sending domain is authorised/i,
+    ),
+  ).toBeInTheDocument();
+  expect(
     screen.queryByRole('heading', { name: 'Foundation' }),
   ).not.toBeInTheDocument();
   expect(screen.queryByText(/LKR\s*\d/i)).not.toBeInTheDocument();

@@ -221,9 +221,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: After Tasks 5-8
 
-- [ ] Password-only login cannot open the workspace
-- [ ] TOTP or an unused backup code completes sign-in
-- [ ] Signed-in shell still has no fake figures
+- [x] Password-only login cannot open the workspace
+- [x] TOTP or an unused backup code completes sign-in
+- [x] Signed-in shell still has no fake figures
 
 ## Task 9: Add backup-code recovery and honest email-limitation copy
 
@@ -231,15 +231,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] An unused backup code completes the second factor and cannot be reused
-- [ ] Recovery UI does not claim that email was sent
-- [ ] Authenticated password change remains available
+- [x] An unused backup code completes the second factor and cannot be reused
+- [x] Recovery UI does not claim that email was sent
+- [x] Authenticated password change remains available
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: recovery copy names the email limitation
+- [x] `pnpm --filter @monvra/api test`
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: recovery copy names the email limitation
 
 **Dependencies:** Task 8
 
