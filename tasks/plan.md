@@ -55,7 +55,7 @@ See `tasks/todo.md`.
 ### Phase 1: Domain and schema
 
 - [x] Task 1: Add the currency catalogue and cited minor-unit exponents
-- [ ] Task 2: Add integer rate ratios, inverse lookup, and dated rate selection
+- [x] Task 2: Add integer rate ratios, inverse lookup, and dated rate selection
 - [ ] Task 3: Add integer conversion and immutable snapshot values
 - [ ] Task 4: Add FX migrations for PostgreSQL and D1
 

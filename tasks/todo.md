@@ -36,14 +36,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] `1 USD = 305.25 LKR` becomes a positive integer ratio and round-trips without a stored float
-- [ ] Inverse lookup swaps an existing opposite pair; a missing pair fails closed
-- [ ] Lookup uses the latest recorded rate on or before the requested date and does not invent today’s rate
+- [x] `1 USD = 305.25 LKR` becomes a positive integer ratio and round-trips without a stored float
+- [x] Inverse lookup swaps an existing opposite pair; a missing pair fails closed
+- [x] Lookup uses the latest recorded rate on or before the requested date and does not invent today’s rate
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: zero, negative, and non-decimal rates are rejected
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: zero, negative, and non-decimal rates are rejected
 
 **Dependencies:** Task 1
 

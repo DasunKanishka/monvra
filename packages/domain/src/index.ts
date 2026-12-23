@@ -8,4 +8,14 @@ export {
   listCurrencies,
   type Currency,
 } from './currency.js';
+export {
+  createRateRatio,
+  invertRateRatio,
+  parseRateDecimal,
+  reduceRatio,
+  selectRate,
+  type DatedRate,
+  type RateRatio,
+  type RateSource,
+} from './rate.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';
