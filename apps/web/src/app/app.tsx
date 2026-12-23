@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AccountSettings } from '../components/auth/account-settings';
 import { LoginForm } from '../components/auth/login-form';
 import { RecoveryNotice } from '../components/auth/recovery-notice';
 import { RegisterForm } from '../components/auth/register-form';
@@ -142,6 +143,7 @@ export function App() {
                   title="No financial workspace yet"
                   description="The ledger is not available yet. Monvra will not invent figures, transactions, or charts."
                 />
+                <AccountSettings />
               </>
             ) : null}
             <SourceOffer />

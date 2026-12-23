@@ -168,6 +168,9 @@ test('the signed-in shell shows no fake finance figures', async () => {
           session: { id: 'session-1' },
         });
       }
+      if (url === '/api/sessions') {
+        return jsonResponse({ sessions: [] });
+      }
       return jsonResponse({}, false);
     }),
   );

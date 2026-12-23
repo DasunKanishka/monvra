@@ -37,27 +37,87 @@ export function createApp({ persistence, auth }: CreateAppOptions) {
   });
 
   if (auth) {
+    const authApi = auth;
     // Source: https://better-auth.com/docs/integrations/hono
-    app.all('/api/auth/*', (c) => auth.handler(c.req.raw));
-    // Source: https://better-auth.com/docs/concepts/session-management
-    app.get('/api/workspace', async (c) => {
-      const session = await auth.api.getSession({
-        headers: c.req.raw.headers,
-      });
+    app.all('/api/auth/*', (c) => authApi.handler(c.req.raw));
+
+    async function requireEnrolledSession(headers: Headers) {
+      const session = await authApi.api.getSession({ headers });
       if (!session) {
-        return jsonError('unauthenticated', 'Authentication required', 401);
+        return {
+          error: jsonError('unauthenticated', 'Authentication required', 401),
+        };
       }
       if (!session.user.twoFactorEnabled) {
+        return {
+          error: jsonError(
+            'two_factor_required',
+            'Authenticator enrollment and verification are required',
+            403,
+          ),
+        };
+      }
+      return { session };
+    }
+
+    // Source: https://better-auth.com/docs/concepts/session-management
+    app.get('/api/workspace', async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      return c.json({ ok: true as const });
+    });
+
+    app.get('/api/sessions', async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      const sessions = await authApi.api.listSessions({
+        headers: c.req.raw.headers,
+      });
+      return c.json({
+        sessions: sessions.map((item) => ({
+          id: item.id,
+          createdAt: item.createdAt,
+          expiresAt: item.expiresAt,
+          userAgent: item.userAgent ?? null,
+          current: item.id === result.session.session.id,
+        })),
+      });
+    });
+
+    app.post('/api/sessions/:id/revoke', async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      const sessions = await authApi.api.listSessions({
+        headers: c.req.raw.headers,
+      });
+      const target = sessions.find((item) => item.id === c.req.param('id'));
+      if (!target) {
+        return jsonError('not_found', 'Session not found', 404);
+      }
+      if (target.id === result.session.session.id) {
         return jsonError(
-          'two_factor_required',
-          'Authenticator enrollment and verification are required',
-          403,
+          'invalid_session',
+          'Use sign out to end the current session',
+          400,
         );
       }
+      await authApi.api.revokeSession({
+        body: { token: target.token },
+        headers: c.req.raw.headers,
+      });
       return c.json({ ok: true as const });
     });
   } else {
     app.get('/api/workspace', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/sessions', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

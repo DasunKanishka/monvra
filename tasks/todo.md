@@ -257,14 +257,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Session list shows active sessions without exposing tokens
-- [ ] Revoking another session invalidates it
-- [ ] Password change requires the current password and can revoke other sessions
+- [x] Session list shows active sessions without exposing tokens
+- [x] Revoking another session invalidates it
+- [x] Password change requires the current password and can revoke other sessions
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] `pnpm --filter @monvra/web test`
+- [x] `pnpm --filter @monvra/api test`
+- [x] `pnpm --filter @monvra/web test`
 
 **Dependencies:** Task 8
 

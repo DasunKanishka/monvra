@@ -529,3 +529,63 @@ test('authenticated password change remains available after TOTP enrollment', as
   });
   expect(changed.status).toBe(200);
 });
+
+test('session list hides tokens and revoking another session invalidates it', async () => {
+  const app = createTestApp();
+  const email = `sessions-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const first = await enrollTotp(app, cookieHeader(registered));
+
+  const anonymous = await app.request('/api/sessions');
+  expect(anonymous.status).toBe(401);
+
+  const challenged = await app.request('/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  const secondVerified = await app.request('/api/auth/two-factor/verify-totp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookieHeader(challenged),
+    },
+    body: JSON.stringify({ code: totpCode(first.secret) }),
+  });
+  expect(secondVerified.status).toBe(200);
+  const secondCookies = cookieHeader(secondVerified);
+
+  const listed = await app.request('/api/sessions', {
+    headers: { origin, cookie: secondCookies },
+  });
+  expect(listed.status).toBe(200);
+  const payload = (await listed.json()) as {
+    sessions?: Array<{ id?: string; token?: string; current?: boolean }>;
+  };
+  expect(payload.sessions?.length).toBeGreaterThanOrEqual(2);
+  expect(
+    payload.sessions?.every((session) => session.token === undefined),
+  ).toBe(true);
+  const other = payload.sessions?.find((session) => session.current === false);
+  expect(other?.id).toBeTruthy();
+
+  const revoked = await app.request(`/api/sessions/${other!.id}/revoke`, {
+    method: 'POST',
+    headers: { origin, cookie: secondCookies },
+  });
+  expect(revoked.status).toBe(200);
+
+  const stale = await app.request('/api/workspace', {
+    headers: { origin, cookie: first.cookies },
+  });
+  expect(stale.status).toBe(401);
+
+  const current = await app.request('/api/workspace', {
+    headers: { origin, cookie: secondCookies },
+  });
+  expect(current.status).toBe(200);
+});
