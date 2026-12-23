@@ -228,6 +228,9 @@ test('the signed-in shell shows no fake finance figures', async () => {
       if (url === '/api/ledger/categories') {
         return jsonResponse({ categories: [] });
       }
+      if (url === '/api/ledger/transactions') {
+        return jsonResponse({ transactions: [] });
+      }
       return jsonResponse({}, false);
     }),
   );
@@ -240,9 +243,13 @@ test('the signed-in shell shows no fake finance figures', async () => {
   expect(
     await screen.findByRole('heading', { name: 'Accounts' }),
   ).toBeInTheDocument();
-  expect(screen.getByText(/no accounts yet/i)).toBeInTheDocument();
+  expect(screen.getAllByText(/no accounts yet/i).length).toBeGreaterThan(0);
   expect(
-    screen.getByText(/transactions are not available yet/i),
+    await screen.findByRole('heading', { name: 'Transactions' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/no transactions yet/i)).toBeInTheDocument();
+  expect(
+    screen.getByText(/reconciliation is not available yet/i),
   ).toBeInTheDocument();
   expect(
     await screen.findByRole('heading', { name: 'Rate book' }),

@@ -225,14 +225,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] An enrolled user can post those transaction kinds and see the derived account balance
-- [ ] The form keeps the original amount and currency visible
-- [ ] Keyboard can complete a same-currency expense entry
+- [x] An enrolled user can post those transaction kinds and see the derived account balance
+- [x] The form keeps the original amount and currency visible
+- [x] Keyboard can complete a same-currency expense entry
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: empty history stays empty until the user posts
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: empty history stays empty until the user posts
 
 **Dependencies:** Task 6, Task 8
 

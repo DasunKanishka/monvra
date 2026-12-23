@@ -92,7 +92,7 @@ See `tasks/todo.md`.
 
 - [x] Task 7: Add same-currency income and expense posting API
 - [x] Task 8: Add transfers, splits, card payments, opening balances, and reversals API
-- [ ] Task 9: Add transaction UI that shows derived balances
+- [x] Task 9: Add transaction UI that shows derived balances
 - [ ] Task 10: Add cross-currency posting with stored FX snapshots
 
 ### Checkpoint: Posting

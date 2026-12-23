@@ -160,11 +160,13 @@ test('unauthenticated ledger requests fail closed', async () => {
       currency: 'LKR',
     }),
   });
+  const listed = await app.request('/api/ledger/transactions');
 
   expect(accounts.status).toBe(401);
   expect(categories.status).toBe(401);
   expect(created.status).toBe(401);
   expect(posted.status).toBe(401);
+  expect(listed.status).toBe(401);
 });
 
 test('password-only sessions cannot read or write ledger accounts', async () => {
@@ -411,6 +413,54 @@ async function createCashAccount(
   expect(created.status).toBe(200);
   return (await created.json()) as { id: string };
 }
+
+test('an enrolled user can list posted transactions', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `ledger-list-${Date.now()}@example.com`,
+  );
+  const empty = await app.request('/api/ledger/transactions', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(empty.status).toBe(200);
+  expect(await empty.json()).toEqual({ transactions: [] });
+
+  const account = await createCashAccount(app, cookies);
+  const posted = await app.request('/api/ledger/transactions', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      date: '2026-12-23',
+      kind: 'expense',
+      accountId: account.id,
+      amountMinor: 250000,
+      currency: 'LKR',
+      payee: 'Market',
+    }),
+  });
+  expect(posted.status).toBe(200);
+
+  const listed = await app.request('/api/ledger/transactions', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(listed.status).toBe(200);
+  expect(await listed.json()).toMatchObject({
+    transactions: [
+      {
+        kind: 'expense',
+        originalAmountMinor: 250000,
+        originalCurrency: 'LKR',
+        payee: 'Market',
+        reversed: false,
+      },
+    ],
+  });
+});
 
 test('an enrolled user can post same-currency income and expense', async () => {
   const app = createTestApp();

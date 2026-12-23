@@ -74,6 +74,11 @@ export function AccountList() {
 
   useEffect(() => {
     void load();
+    function refresh() {
+      void load();
+    }
+    window.addEventListener('monvra:ledger-changed', refresh);
+    return () => window.removeEventListener('monvra:ledger-changed', refresh);
   }, []);
 
   async function onCreateAccount(event: FormEvent<HTMLFormElement>) {
@@ -100,6 +105,7 @@ export function AccountList() {
         return;
       }
       formElement.reset();
+      window.dispatchEvent(new Event('monvra:ledger-changed'));
       await load();
     } catch {
       setError('Could not create the account. Check the values and try again.');
@@ -133,6 +139,7 @@ export function AccountList() {
         return;
       }
       formElement.reset();
+      window.dispatchEvent(new Event('monvra:ledger-changed'));
       await load();
     } catch {
       setError(

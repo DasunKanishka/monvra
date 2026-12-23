@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ConvertForm } from '../components/fx/convert-form';
 import { RateBook } from '../components/fx/rate-book';
 import { AccountList } from '../components/ledger/account-list';
+import { TransactionForm } from '../components/ledger/transaction-form';
 import { AccountData } from '../components/auth/account-data';
 import { AccountSettings } from '../components/auth/account-settings';
 import { LoginForm } from '../components/auth/login-form';
@@ -86,6 +87,9 @@ export function App() {
             <a href="#accounts" className="pl-3 text-sm text-ink">
               Accounts
             </a>
+            <a href="#transactions" className="pl-3 text-sm text-ink">
+              Transactions
+            </a>
             <a href="#rate-book" className="pl-3 text-sm text-ink">
               FX rates
             </a>
@@ -153,9 +157,10 @@ export function App() {
                 </div>
                 <HealthStatus />
                 <AccountList />
+                <TransactionForm />
                 <EmptyState
-                  title="Transactions are not available yet"
-                  description="Posting, transfers, and reconciliation come next. Empty books stay empty until you add accounts."
+                  title="Reconciliation is not available yet"
+                  description="Statement matching comes next. Posted history stays empty until you record a transaction."
                 />
                 <div id="rate-book">
                   <RateBook />

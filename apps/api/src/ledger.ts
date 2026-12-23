@@ -546,6 +546,66 @@ export function registerLedgerRoutes(
     });
   });
 
+  app.get('/api/ledger/transactions', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    if (!database) {
+      return jsonError('not_found', 'Ledger posting is unavailable', 404);
+    }
+    const rows = await database.query<{
+      id: string;
+      journalId: string;
+      date: string;
+      kind: string;
+      accountId: string;
+      accountName: string;
+      categoryId: string | null;
+      payee: string;
+      notes: string;
+      originalAmountMinor: string | number;
+      originalCurrency: string;
+      reversed: boolean;
+    }>(
+      `SELECT
+          t.id,
+          t."journalId",
+          j.date::text AS date,
+          j.source AS kind,
+          t."financialAccountId" AS "accountId",
+          fa.name AS "accountName",
+          t."categoryId",
+          t.payee,
+          t.notes,
+          t."originalAmountMinor",
+          t."originalCurrency",
+          t.reversed
+        FROM "ledger_transaction" t
+        JOIN "journal_entry" j ON j.id = t."journalId"
+        JOIN "financial_account" fa ON fa.id = t."financialAccountId"
+        WHERE t."userId" = $1
+        ORDER BY j.date DESC, t."createdAt" DESC, t.id`,
+      [result.session.user.id],
+    );
+    return c.json({
+      transactions: rows.rows.map((row) => ({
+        id: row.id,
+        journalId: row.journalId,
+        date: row.date,
+        kind: row.kind,
+        accountId: row.accountId,
+        accountName: row.accountName,
+        categoryId: row.categoryId,
+        payee: row.payee,
+        notes: row.notes,
+        originalAmountMinor: asSafeInteger(row.originalAmountMinor),
+        originalCurrency: row.originalCurrency,
+        reversed: row.reversed,
+      })),
+    });
+  });
+
   app.post('/api/ledger/transactions', async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
