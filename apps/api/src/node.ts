@@ -3,6 +3,7 @@ import { serve } from '@hono/node-server';
 import { createPostgresPersistence, migratePostgres } from '@monvra/infra-db';
 import { Pool } from 'pg';
 import { createApp } from './app.js';
+import { createAuth } from './auth.js';
 import { parseEnv } from './env.js';
 import { loadLocalEnvFiles } from './load-env.js';
 import { logInfo } from './log.js';
@@ -21,14 +22,27 @@ if (pool) {
   await migratePostgres(pool);
 }
 
-const app = createApp({
-  env,
-  persistence: pool
-    ? createPostgresPersistence(pool)
-    : {
-        health: async () => 'down',
-      },
-});
+const persistence = pool
+  ? createPostgresPersistence(pool)
+  : {
+      health: async () => 'down' as const,
+    };
+
+const app = pool
+  ? createApp({
+      env,
+      persistence,
+      auth: createAuth({
+        database: pool,
+        secret: env.BETTER_AUTH_SECRET,
+        baseURL: process.env.BETTER_AUTH_URL ?? `http://127.0.0.1:${env.PORT}`,
+        secureCookies: env.MONVRA_ENV === 'production',
+      }),
+    })
+  : createApp({
+      env,
+      persistence,
+    });
 
 serve({ fetch: app.fetch, port: env.PORT }, () => {
   logInfo('api listening', { port: env.PORT, env: env.MONVRA_ENV });
