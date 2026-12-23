@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ConvertForm } from '../components/fx/convert-form';
 import { RateBook } from '../components/fx/rate-book';
 import { AccountData } from '../components/auth/account-data';
 import { AccountSettings } from '../components/auth/account-settings';
@@ -159,6 +160,7 @@ export function App() {
                 <div id="rate-book">
                   <RateBook />
                 </div>
+                <ConvertForm />
                 <PreferenceSettings />
                 <AccountSettings />
                 <AccountData onDeleted={() => void handleSignOut()} />

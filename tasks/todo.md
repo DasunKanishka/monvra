@@ -209,15 +209,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Conversion form shows original and converted amounts plus source and effective date
-- [ ] Missing-rate error does not invent a result
-- [ ] User can convert with a stored rate or a one-off override
-- [ ] No fake balances or charts appear
+- [x] Conversion form shows original and converted amounts plus source and effective date
+- [x] Missing-rate error does not invent a result
+- [x] User can convert with a stored rate or a one-off override
+- [x] No fake balances or charts appear
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: keyboard can complete a conversion
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: keyboard can complete a conversion
 
 **Dependencies:** Task 6, Task 7
 
