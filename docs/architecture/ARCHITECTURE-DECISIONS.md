@@ -1,0 +1,237 @@
+# Architecture Decisions
+
+Status: accepted for V1 research  
+Module: `research`  
+Spec: `spec/SPEC-research.md`  
+Date: 2026-12-22
+
+These decisions follow `docs/research/FREE-INFRASTRUCTURE.md`, `docs/research/SRI-LANKA-FINANCIAL-ECOSYSTEM.md`, `docs/research/FEATURE-FEASIBILITY.md`, and `docs/architecture/DATA-MODEL.md`. Free-tier terms can change. None of these choices is a claim of permanent free operation or production-grade reliability.
+
+## ADR-001: Modular TypeScript monorepo
+
+### Status
+
+Accepted
+
+### Context
+
+The financial domain must stay independent of hosting, UI, and Cloudflare APIs. The product needs a web app, API, ledger, import engine, and later household/API modules.
+
+### Decision
+
+Use a TypeScript monorepo with explicit packages for frontend, backend, financial domain, accounting, budgeting, import/export, reporting, AI adapters, infrastructure adapters, and shared validation.
+
+### Alternatives considered
+
+- Single Next.js app with domain logic in route handlers. Rejected: couples ledger rules to one host and UI framework.
+- Separate repositories per module. Rejected: too much coordination for a pilot with one product owner.
+
+### Consequences
+
+Domain packages can be tested without Cloudflare. Infrastructure adapters implement persistence, files, email, and jobs.
+
+## ADR-002: React + Vite frontend, Hono API
+
+### Status
+
+Accepted
+
+### Context
+
+The brief prefers React, TypeScript, Vite, Tailwind CSS v4, and shadcn/ui, and a Cloudflare-compatible server framework.
+
+### Decision
+
+- Frontend: React, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, PWA.
+- API: Hono on the chosen host, REST, Zod validation.
+- Next.js is not the V1 application framework.
+
+### Alternatives considered
+
+- Next.js as the full-stack default. Rejected for V1: the preferred host is Cloudflare Workers/static assets, and a Vite SPA plus Hono keeps the financial API portable to Docker/Node.
+- Remix or a native mobile app. Rejected: not required for the pilot; PWA covers mobile web.
+
+### Consequences
+
+UI talks to a versioned REST API. Charting library remains to be licence-checked at implementation time.
+
+## ADR-003: Cloudflare Workers, static assets, D1, and R2 for the zero-cost cloud pilot
+
+### Status
+
+Accepted, with documented limits
+
+### Context
+
+Pilot recurring cost target is USD 0 / LKR 0. Cloudflare Free quotas were verified on 2026-12-22. Vercel Hobby is personal or non-commercial only. Netlify Free can pause at 300 credits. Custom domain is optional for hosting.
+
+### Decision
+
+Cloud pilot hosting:
+
+- Workers for the API
+- Workers static assets or Pages for the frontend
+- D1 for the cloud database
+- R2 for temporary imports and reports
+- Turnstile for bot protection
+- Cron Triggers for light scheduled jobs
+- Free `*.workers.dev` or `*.pages.dev` hostname
+
+Do not enable paid plans or pay-as-you-go.
+
+### Alternatives considered
+
+- Vercel Hobby. Rejected: Terms of Service restrict Hobby to personal or non-commercial use.
+- Netlify Free. Rejected as primary: credit exhaustion pauses the site; 300 credits are a tight fit for an authenticated finance app.
+- Neon Free as primary cloud DB. Rejected as primary: 6-hour restore history, compute suspend, and commercial-use terms not re-verified. Kept as a Postgres alternative.
+- Supabase Free. Rejected: pauses after one week of inactivity; Free has no automatic backups.
+
+### Consequences
+
+- D1 Free: 500 MB per database, 7-day Time Travel, 10 ms Worker CPU, 100,000 requests/day.
+- Atomic ledger posts use D1 `batch()`, not `BEGIN`/`COMMIT`.
+- Heavy work such as Monte Carlo runs in the browser.
+- Independent exports are mandatory because Time Travel is not a backup.
+- This is quota-bound zero-cost operation, not bank-grade durability.
+
+## ADR-004: Database adapters; D1 in cloud, Postgres in Docker
+
+### Status
+
+Accepted
+
+### Context
+
+Self-hosting and local development are required. D1 is SQLite-compatible and Cloudflare-specific. The domain must not import Cloudflare bindings.
+
+### Decision
+
+Define a persistence port in the domain/infrastructure boundary.
+
+- Cloud adapter: D1
+- Docker/local adapter: PostgreSQL
+- Tests may use SQLite where behaviour is equivalent, with ledger atomicity tests on the real adapter semantics
+
+Drizzle ORM is the preferred query layer, subject to implementation-time confirmation of D1 and Postgres support.
+
+### Alternatives considered
+
+- D1 only, including local. Rejected: Docker self-hosting should not require Cloudflare.
+- Postgres everywhere, including cloud via Neon. Rejected as primary because D1 fits the Cloudflare zero-cost pilot more directly. Neon remains the documented escape hatch if D1 limits fail the pilot.
+
+### Consequences
+
+SQL dialect differences stay in adapters. Migrations exist for both D1 and Postgres.
+
+## ADR-005: Better Auth, with recovery limited until email exists
+
+### Status
+
+Accepted, with CONDITIONAL email
+
+### Context
+
+Auth must be open-source, support sessions, TOTP, and recovery, and run on Cloudflare. Clerk is not a zero-cost default. Resend Free cannot mail other users without a verified custom domain.
+
+### Decision
+
+Use Better Auth with HTTP-only secure cookies, TOTP, session revocation, and rate limiting. Passkeys remain implementation-time verification.
+Until a sending domain is authorised:
+
+- do not pretend reset mail was delivered to other users
+- keep TOTP backup codes and authenticated recovery paths
+- treat household invitation email as CONDITIONAL
+
+Ask first before buying a domain or creating a Resend account.
+
+### Alternatives considered
+
+- Clerk. Rejected: hosted dependency, not verified as permanently free for commercial use.
+- Password-only auth with no recovery. Rejected: the brief forbids sacrificing secure recovery.
+
+### Consequences
+
+Identity can ship. Full email recovery and invite mail wait on an authorised domain or an equivalent free sending path.
+
+## ADR-006: Manual-first FX, prices, and AI
+
+### Status
+
+Accepted
+
+### Context
+
+CBSL redistribution rights are uncertain. CSE data is licensed. No free generative AI provider was verified. Paid APIs are forbidden as recurring infrastructure.
+
+### Decision
+
+- FX: manual rates and user overrides; provider interface for later sources; store source and effective date.
+- Investments: manual or CSV prices; no fabricated live CSE prices.
+- AI: deterministic insights and rules by default; optional user-supplied provider key; no financial records sent to an external model without explicit consent.
+
+### Alternatives considered
+
+- Scrape CBSL or CSE. Rejected: licence and terms not verified; scraping is not an acceptable data strategy.
+- Paid OpenAI or similar as a required service. Rejected: violates the zero-cost constraint.
+
+### Consequences
+
+The product remains usable offline from third-party market data. Later providers plug in without changing the ledger.
+
+## ADR-007: File import is the V1 connectivity path
+
+### Status
+
+Accepted
+
+### Context
+
+No verified free third-party Sri Lankan bank aggregation API. Retail banks often document PDF statements; some business channels document CSV, OFX, or MT940.
+
+### Decision
+
+V1 connectivity is file import and manual entry. CSV uses column mapping. OFX, QFX, QIF, CAMT.053, and documented MT940 are supported parsers. PDF import stays CONDITIONAL. Bank aggregation remains FUTURE behind a provider interface.
+
+Never store online-banking passwords. Never scrape internet banking.
+
+### Alternatives considered
+
+- Launch with Plaid or similar. Rejected: Sri Lanka coverage, pricing, and commercial terms unverified; also excluded from V1 scope.
+- Hardcode one CSV schema for all banks. Rejected: ecosystem research found no shared schema.
+
+### Consequences
+
+Import quality depends on user mapping and synthetic statement tests, not live bank credentials.
+
+## ADR-008: No mandatory paid domain, email, AI, or market data
+
+### Status
+
+Accepted
+
+### Context
+
+The brief forbids mandatory paid integrations and says a custom domain must not be a hosting prerequisite.
+
+### Decision
+
+The app must run on a free provider subdomain. Paid domain, paid email, paid AI, and paid market data are not required to use the ledger, budgets, imports, or reports.
+Outbound mail to other users remains an operational limitation until a domain is authorised.
+
+### Alternatives considered
+
+- Require a custom domain at launch. Rejected: contradicts the free-domain requirement.
+- Skip account recovery entirely. Rejected: insecure.
+
+### Consequences
+
+Pilot onboarding of the circle may be limited until email can be sent. That limitation is documented rather than hidden.
+
+## Uncertain items
+
+- Neon and Supabase commercial-use terms were not re-verified.
+- Better Auth passkey and TOTP details need implementation-time confirmation.
+- Charting, PDF, and XLSX libraries need licence and maintenance checks before adoption.
+- GitHub Actions free minutes were not re-verified.
+- IRD rates for year of assessment 2026/2027 were not verified.
+- PDPA Parts II, IV, and VII commencement dates remain uncertain.
