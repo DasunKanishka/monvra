@@ -236,14 +236,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Preference updates reject a currency that is not in the catalogue
-- [ ] `LKR` remains the default for new users
-- [ ] Changing primary currency does not rewrite FX snapshots
+- [x] Preference updates reject a currency that is not in the catalogue
+- [x] `LKR` remains the default for new users
+- [x] Changing primary currency does not rewrite FX snapshots
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] `pnpm --filter @monvra/web test`
+- [x] `pnpm --filter @monvra/api test`
+- [x] `pnpm --filter @monvra/web test`
 
 **Dependencies:** Task 1, Task 4
 

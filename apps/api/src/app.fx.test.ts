@@ -424,6 +424,53 @@ test('one user cannot read another user snapshots', async () => {
   expect(payload.snapshots).toEqual([]);
 });
 
+test('changing primary currency does not rewrite stored snapshots', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `fx-pref-${Date.now()}@example.com`,
+  );
+  const converted = await app.request('/api/fx/convert', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      amountMinor: 2500,
+      currency: 'LKR',
+      targetCurrency: 'LKR',
+      effectiveOn: '2026-12-22',
+    }),
+  });
+  expect(converted.status).toBe(200);
+
+  const updated = await app.request('/api/preferences', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      locale: 'en',
+      timeZone: 'Asia/Colombo',
+      primaryCurrency: 'USD',
+    }),
+  });
+  expect(updated.status).toBe(200);
+
+  const listed = await app.request('/api/fx/snapshots', {
+    headers: { origin, cookie: cookies },
+  });
+  const payload = (await listed.json()) as {
+    snapshots: Array<{ original: { currency: string } }>;
+  };
+  expect(payload.snapshots[0]?.original.currency).toBe('LKR');
+});
+
 test('one user cannot read another user rates', async () => {
   const app = createTestApp();
   const ownerCookies = await enrolledCookies(

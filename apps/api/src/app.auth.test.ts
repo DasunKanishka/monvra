@@ -782,6 +782,22 @@ test('invalid preference updates are rejected', async () => {
     }),
   });
   expect(updated.status).toBe(400);
+
+  const unknownCurrency = await app.request('/api/preferences', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: enrolled.cookies,
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      locale: 'en',
+      timeZone: 'Asia/Colombo',
+      primaryCurrency: 'ZZZ',
+    }),
+  });
+  expect(unknownCurrency.status).toBe(400);
 });
 
 test('identity export returns profile data without secrets', async () => {

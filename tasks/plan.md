@@ -81,7 +81,7 @@ See `tasks/todo.md`.
 
 - [x] Task 7: Add conversion and snapshot API
 - [x] Task 8: Add conversion UI
-- [ ] Task 9: Restrict primary-currency preference to catalogue codes
+- [x] Task 9: Restrict primary-currency preference to catalogue codes
 - [ ] Task 10: Include FX records in export and deletion
 
 ### Checkpoint: Conversion
