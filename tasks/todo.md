@@ -1,447 +1,376 @@
-# Tasks: identity — V1
+# Tasks: fx — V1
 
-Source spec: `spec/SPEC-identity.md`  
+Source spec: `spec/SPEC-fx.md`  
 Plan: `tasks/plan.md`
 
-## Task 1: Add auth env, secret fail-closed, and same-origin `/api` proxy
+## Task 1: Add the currency catalogue and cited minor-unit exponents
 
-**Description:** Require a Better Auth secret, keep example env files valueless, and proxy `/api` from Vite so auth cookies stay first-party on the web origin.
+**Description:** Put ISO 4217 currency metadata in the host-independent domain package, including 0-decimal and 3-decimal exponents, and record the dated source of those exponents.
 
 **Acceptance criteria:**
 
-- [x] API startup fails closed when `BETTER_AUTH_SECRET` is missing or too short
-- [x] `.env.example` lists new keys and still contains no values
-- [x] Vite dev and preview proxy `/api` to the local API
+- [ ] Catalogue lookup returns code, English name, and minor-unit exponent for LKR, USD, JPY, and a 3-decimal currency
+- [ ] Unknown or malformed codes are rejected
+- [ ] The exponent source and retrieval date are recorded in code or a nearby domain note
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: `.env.example` has keys only
-- [x] Manual check: `/api` is same-origin from the Vite server
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: exponents match the cited ISO 4217 or CLDR source
+- [ ] Manual check: `packages/domain` still has no host imports
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `apps/api/src/env.ts`
-- `apps/api/src/env.test.ts`
-- `.env.example`
-- `apps/web/vite.config.ts`
-- `docker-compose.yml`
+- `packages/domain/src/currency.ts`
+- `packages/domain/src/currency.test.ts`
+- `packages/domain/src/index.ts`
+- `packages/domain/src/boundary.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 2: Add identity migrations for PostgreSQL and D1
+## Task 2: Add integer rate ratios, inverse lookup, and dated rate selection
 
-**Description:** Add explicit identity SQL for Better Auth core, two-factor, passkey, rate-limit, and preference storage. Keep the Monvra migration runner as the apply path.
+**Description:** Parse a decimal rate string into a reduced positive integer ratio, invert a pair, and select the latest usable rate on or before a date without using floats.
 
 **Acceptance criteria:**
 
-- [x] PostgreSQL migrations create identity tables and no ledger tables
-- [x] D1 migration SQL exists for the same identity schema
-- [x] The migration runner applies identity migrations after foundation
+- [ ] `1 USD = 305.25 LKR` becomes a positive integer ratio and round-trips without a stored float
+- [ ] Inverse lookup swaps an existing opposite pair; a missing pair fails closed
+- [ ] Lookup uses the latest recorded rate on or before the requested date and does not invent today’s rate
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/infra-db test`
-- [x] Manual check: migration SQL contains no journal or posting tables
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: zero, negative, and non-decimal rates are rejected
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/infra-db/src/migrate.ts`
-- `packages/infra-db/src/migrate.test.ts`
-- `packages/infra-db/migrations/`
-- `packages/infra-db/src/index.ts`
+- `packages/domain/src/rate.ts`
+- `packages/domain/src/rate.test.ts`
+- `packages/domain/src/index.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 3: Mount Better Auth and make registration work against PostgreSQL
+## Task 3: Add integer conversion and immutable snapshot values
 
-**Description:** Add Better Auth with email and password, disabled telemetry, and Hono mounting. Registration creates a user on the local/Docker PostgreSQL path.
+**Description:** Convert integer minor-unit money with a stored ratio, round half away from zero, preserve the original amount, and return snapshot fields the API can persist.
 
 **Acceptance criteria:**
 
-- [x] `/api/auth/*` is handled by Better Auth
-- [x] Registration accepts name, email, and password and stores a hashed credential
-- [x] Auth logs do not contain passwords, cookies, or tokens
+- [ ] Conversion uses integer arithmetic and target-currency exponents, including JPY and a 3-decimal currency
+- [ ] Same-currency conversion is identity and needs no stored rate
+- [ ] The original money value is unchanged; a missing rate fails closed
+- [ ] Snapshot values include converted money, ratio, source, and effective date
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: Better Auth licence is MIT and telemetry is off
-- [x] Manual check: register request against local Postgres succeeds
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: conversion does not compute the stored rate through IEEE-754 division
 
 **Dependencies:** Task 2
 
 **Files likely touched:**
 
-- `apps/api/package.json`
-- `apps/api/src/auth.ts`
+- `packages/domain/src/convert.ts`
+- `packages/domain/src/convert.test.ts`
+- `packages/domain/src/index.ts`
+- `packages/domain/src/money.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 4: Add FX migrations for PostgreSQL and D1
+
+**Description:** Create catalogue, rate-history, and conversion-snapshot tables with owner foreign keys, seed the catalogue, and keep ledger tables out of this module.
+
+**Acceptance criteria:**
+
+- [ ] PostgreSQL and D1 migrations create `currency`, `fx_rate`, and `fx_conversion_snapshot` (or equivalent names with the same meaning)
+- [ ] Catalogue seed includes the domain currencies and no sample user rates
+- [ ] FX rows reference `"user"` with `ON DELETE CASCADE`
+- [ ] Migration SQL contains no journal, posting, or ledger-account tables
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/infra-db test`
+- [ ] Manual check: migration SQL contains no ledger posting tables
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+
+- `packages/infra-db/migrations/0004_fx.postgres.sql`
+- `packages/infra-db/migrations/0004_fx.d1.sql`
+- `packages/infra-db/src/migrate.ts`
+- `packages/infra-db/src/migrate.test.ts`
+- `packages/infra-db/src/index.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Checkpoint: Domain and schema
+
+- [ ] Catalogue includes 0-decimal and 3-decimal currencies
+- [ ] Conversion tests use integer ratios and fail on missing rates
+- [ ] FX migrations apply on PostgreSQL and create no ledger tables
+- [ ] Review with human before HTTP and UI work
+
+## Task 5: Add gated rate-history API
+
+**Description:** Let an enrolled user append and list their own manual rates. Reject anonymous, unverified, and cross-user access.
+
+**Acceptance criteria:**
+
+- [ ] `POST` and `GET` rate routes require an enrolled TOTP session
+- [ ] A correction inserts a new history row and does not rewrite earlier rows
+- [ ] One user cannot read another user’s rates
+- [ ] Unauthenticated requests return 401; signed-in without TOTP returns 403
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: FX logs do not contain amounts as routine payloads if that would violate the security model
+
+**Dependencies:** Task 2, Task 4
+
+**Files likely touched:**
+
+- `apps/api/src/fx.ts`
 - `apps/api/src/app.ts`
-- `apps/api/src/node.ts`
-- `apps/api/src/app.test.ts`
+- `apps/api/src/app.fx.test.ts`
+- `apps/api/src/errors.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 4: Add the registration UI
+## Task 6: Add rate-book UI in the signed-in shell
 
-**Description:** Add a registration screen using existing design-system controls. After registration, send the user into TOTP enrollment rather than the workspace.
-
-**Acceptance criteria:**
-
-- [x] A visitor can submit name, email, and password from the UI
-- [x] Validation and API errors are shown without fake success
-- [x] Successful registration does not open the financial workspace
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: registration form is keyboard-operable
-
-**Dependencies:** Task 3
-
-**Files likely touched:**
-
-- `apps/web/src/components/auth/`
-- `apps/web/src/app/app.tsx`
-- `apps/web/src/app/shell.test.tsx`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Checkpoint: After Tasks 1-4
-
-- [x] Missing `BETTER_AUTH_SECRET` fails closed
-- [x] Identity migrations apply on PostgreSQL
-- [x] A visitor can register on the local path
-- [x] Review with human before login and TOTP work
-
-## Task 5: Add login, logout, and session-cookie behaviour
-
-**Description:** Complete password sign-in and sign-out at the API, with HTTP-only cookies and no workspace session until TOTP is satisfied.
+**Description:** Show an empty rate book, let the enrolled user add a manual rate, and list history. Keep later modules unavailable.
 
 **Acceptance criteria:**
 
-- [x] Valid password sign-in for a TOTP-enrolled user starts a 2FA challenge, not a workspace session
-- [x] Logout clears the session cookie
-- [x] Session cookies are HTTP-only; production cookies are Secure
+- [ ] The signed-in shell can open the rate book
+- [ ] Empty state does not invent rates
+- [ ] A saved manual rate appears with pair, ratio or entered decimal, source, and effective date
+- [ ] Ledger, imports, budgets, and reports remain unavailable
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: `localStorage` has no session token
-
-**Dependencies:** Task 3
-
-**Files likely touched:**
-
-- `apps/api/src/auth.ts`
-- `apps/api/src/app.ts`
-- `apps/api/src/app.test.ts`
-- `apps/api/src/worker.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 6: Add login and logout UI and gate the shell
-
-**Description:** Add login and logout to the web app. Signed-out users see auth screens. Signed-in users without completed TOTP cannot enter the workspace.
-
-**Acceptance criteria:**
-
-- [x] Login and logout work from the UI
-- [x] Signed-out users cannot open the authenticated workspace
-- [x] The shell still shows no fake balances, transactions, or charts
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: later modules remain unavailable after login
-
-**Dependencies:** Task 4, Task 5
-
-**Files likely touched:**
-
-- `apps/web/src/components/auth/`
-- `apps/web/src/app/app.tsx`
-- `apps/web/e2e/shell.spec.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 7: Require TOTP enrollment and challenge before workspace access
-
-**Description:** Enable the Better Auth two-factor plugin for TOTP and backup codes. Workspace access requires completed TOTP enrollment and a successful second factor.
-
-**Acceptance criteria:**
-
-- [x] New users must enroll TOTP before workspace access
-- [x] Password-only sign-in does not create a usable workspace session
-- [x] Repeated failed second-factor attempts trigger the documented lockout
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: TOTP secrets are absent from logs
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: keyboard can reach the rate form
 
 **Dependencies:** Task 5
 
 **Files likely touched:**
 
-- `apps/api/src/auth.ts`
-- `apps/api/src/app.ts`
-- `apps/api/src/app.test.ts`
-- identity migrations if plugin tables were not already included
+- `apps/web/src/components/fx/rate-book.tsx`
+- `apps/web/src/components/fx/rate-book.test.tsx`
+- `apps/web/src/app/app.tsx`
+- `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 8: Add TOTP UI, local QR enrollment, and backup-code display
+## Checkpoint: Rate book
 
-**Description:** Add enrollment and challenge screens. Render the TOTP QR locally. Show backup codes once and require the user to acknowledge storage.
+- [ ] Unauthenticated and password-only sessions cannot read or write rates
+- [ ] An enrolled user can add a manual rate and see append-only history
+- [ ] Signed-in shell still has no fake figures; ledger stays unavailable
+
+## Task 7: Add conversion and snapshot API
+
+**Description:** Convert an amount with a stored manual rate or a one-off user override, persist an immutable snapshot, and fail closed when no usable rate exists.
 
 **Acceptance criteria:**
 
-- [x] Enrollment shows a local QR and verifies a TOTP code
-- [x] Backup codes are shown to the user during enrollment
-- [x] Challenge UI accepts TOTP and does not send the TOTP URI to a third party
+- [ ] Conversion returns original money, converted money, integer ratio, source, and effective date
+- [ ] Inverse lookup works when only the opposite pair exists
+- [ ] A user override is stored as `user_override` and does not rewrite history unless the user also saves a manual rate
+- [ ] Missing rates fail closed; another user cannot read the snapshot
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: QR is rendered in the browser from the local URI
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: same-currency conversion succeeds without a stored rate
+
+**Dependencies:** Task 3, Task 5
+
+**Files likely touched:**
+
+- `apps/api/src/fx.ts`
+- `apps/api/src/app.ts`
+- `apps/api/src/app.fx.test.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 8: Add conversion UI
+
+**Description:** Let the enrolled user convert an amount, see original and converted values with source and date, and see an honest error when no rate exists.
+
+**Acceptance criteria:**
+
+- [ ] Conversion form shows original and converted amounts plus source and effective date
+- [ ] Missing-rate error does not invent a result
+- [ ] User can convert with a stored rate or a one-off override
+- [ ] No fake balances or charts appear
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: keyboard can complete a conversion
 
 **Dependencies:** Task 6, Task 7
 
 **Files likely touched:**
 
-- `apps/web/src/components/auth/`
+- `apps/web/src/components/fx/convert-form.tsx`
+- `apps/web/src/components/fx/convert-form.test.tsx`
 - `apps/web/src/app/app.tsx`
-- `apps/web/package.json`
+- `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: After Tasks 5-8
+## Task 9: Restrict primary-currency preference to catalogue codes
 
-- [x] Password-only login cannot open the workspace
-- [x] TOTP or an unused backup code completes sign-in
-- [x] Signed-in shell still has no fake figures
-
-## Task 9: Add backup-code recovery and honest email-limitation copy
-
-**Description:** Let a user complete sign-in with an unused backup code. Recovery screens state that email reset is unavailable until a sending domain is authorised.
+**Description:** Keep primary currency as an identity preference, but accept only catalogue codes now that the catalogue exists. Changing it still does not convert stored snapshots.
 
 **Acceptance criteria:**
 
-- [x] An unused backup code completes the second factor and cannot be reused
-- [x] Recovery UI does not claim that email was sent
-- [x] Authenticated password change remains available
+- [ ] Preference updates reject a currency that is not in the catalogue
+- [ ] `LKR` remains the default for new users
+- [ ] Changing primary currency does not rewrite FX snapshots
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: recovery copy names the email limitation
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] `pnpm --filter @monvra/web test`
 
-**Dependencies:** Task 8
+**Dependencies:** Task 1, Task 4
 
 **Files likely touched:**
 
-- `apps/web/src/components/auth/`
-- `apps/api/src/app.test.ts`
-- `apps/web/src/app/app.tsx`
+- `apps/api/src/preferences.ts`
+- `apps/api/src/preferences.test.ts`
+- `apps/api/src/app.ts`
+- `apps/web/src/components/auth/preference-settings.tsx`
+- `apps/web/src/components/auth/preference-settings.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 10: Add session list, session revoke, and password change
+## Task 10: Include FX records in export and deletion
 
-**Description:** Let a signed-in user list sessions, revoke another session, and change password with the current password.
-
-**Acceptance criteria:**
-
-- [x] Session list shows active sessions without exposing tokens
-- [x] Revoking another session invalidates it
-- [x] Password change requires the current password and can revoke other sessions
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] `pnpm --filter @monvra/web test`
-
-**Dependencies:** Task 8
-
-**Files likely touched:**
-
-- `apps/web/src/components/auth/`
-- `apps/api/src/app.test.ts`
-- `apps/web/src/app/app.tsx`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 11: Add passkeys without skipping TOTP
-
-**Description:** Add the Better Auth passkey plugin. Users can register a passkey from an authenticated session and start sign-in with it. TOTP is still required before workspace access.
+**Description:** Export the owner’s rates and snapshots with the identity payload, and ensure password-confirmed deletion removes those FX records.
 
 **Acceptance criteria:**
 
-- [x] An authenticated user can add a passkey
-- [x] Passkey sign-in still requires TOTP before the workspace opens
-- [x] Passkey tables exist in Postgres and D1 migrations
+- [ ] Account export includes that user’s FX rates and conversion snapshots
+- [ ] Export still omits secrets
+- [ ] Password-confirmed deletion removes the user’s FX rows
+- [ ] Ledger deletion stays out of scope
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: passkey flow does not skip TOTP
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: deletion still requires the current password
 
-**Dependencies:** Task 8
-
-**Files likely touched:**
-
-- `apps/api/src/auth.ts`
-- `apps/api/package.json`
-- `apps/web/src/components/auth/`
-- identity migrations
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 12: Add profile, locale, timezone, and currency preferences
-
-**Description:** Store and edit display name, locale, timezone, and primary currency. New users receive the documented defaults. Unauthenticated preference requests fail closed.
-
-**Acceptance criteria:**
-
-- [x] New users default to International English, `Asia/Colombo`, and `LKR`
-- [x] The signed-in user can update those preferences
-- [x] Unauthenticated preference requests are rejected
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: changing currency does not convert or invent amounts
-
-**Dependencies:** Task 8
+**Dependencies:** Task 5, Task 7
 
 **Files likely touched:**
 
 - `apps/api/src/app.ts`
-- `apps/api/src/app.test.ts`
-- `apps/web/src/components/auth/`
-- identity migrations
+- `apps/api/src/app.fx.test.ts`
+- `apps/api/src/app.auth.test.ts`
+- `apps/web/src/components/auth/account-data.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 13: Add identity export, account deletion, and local operator recovery
+## Checkpoint: Conversion
 
-**Description:** Export identity and preference data, delete the account after password confirmation, and document a local operator recovery path for the dogfood database.
+- [ ] Conversion keeps original amount, converted amount, ratio, source, and date
+- [ ] Inverse lookup and user override both work
+- [ ] Preference, export, and deletion honour the catalogue and owner’s FX records
+
+## Task 11: Add FX e2e coverage and keep later modules unavailable
+
+**Description:** Prove the enrolled dogfood path: record a USD/LKR rate, convert an amount, and keep ledger unavailable. Cover desktop and a mobile viewport.
 
 **Acceptance criteria:**
 
-- [x] Export returns identity and preference data without secrets
-- [x] Account deletion requires the password and removes identity records
-- [x] Operator recovery is local, documented, and not a public unauthenticated HTTP reset
+- [ ] E2E records a rate and converts an amount after TOTP
+- [ ] Keyboard can complete rate entry
+- [ ] Ledger remains unavailable and no fake figures appear
+- [ ] axe or equivalent runs on the FX screens
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: operator path is documented and not exposed as a public reset endpoint
+- [ ] `pnpm test:e2e`
+- [ ] Manual check: mobile viewport still reaches the rate book
 
-**Dependencies:** Task 10, Task 12
+**Dependencies:** Task 8, Task 9, Task 10
 
 **Files likely touched:**
 
-- `apps/api/src/app.ts`
-- `apps/api/src/app.test.ts`
-- `apps/web/src/components/auth/`
-- `docs/deployment/DOCKER-DEPLOYMENT.md`
+- `apps/web/e2e/shell.spec.ts`
+- `apps/web/e2e/fx.spec.ts`
+- `apps/web/playwright.config.ts`
+- `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: After Tasks 9-13
+## Task 12: Update FX docs, security model, privacy draft, and checklist
 
-- [x] Recovery works without outbound email
-- [x] Preferences persist with the documented defaults
-- [x] Export and deletion work for identity records only
-
-## Task 14: Enforce rate limits, optional Turnstile, and no `/api` service-worker cache
-
-**Description:** Keep Better Auth rate limiting on, enforce Turnstile only when keys exist, and stop the PWA worker from caching API or authenticated responses.
+**Description:** Document manual FX, owner-scoped rates, the missing automatic-rate feed, and the remaining unavailable modules. Do not mark A5 complete.
 
 **Acceptance criteria:**
 
-- [x] Registration, login, and TOTP endpoints are rate-limited
-- [x] Turnstile is required when keys are configured and skipped only as a documented gap when they are absent
-- [x] The service worker does not cache `/api/*`
+- [ ] README, CHANGELOG, security model, and privacy draft describe manual FX behaviour
+- [ ] Feature checklist records manual catalogue, rates, and conversion without claiming automatic feeds
+- [ ] Docs do not claim CBSL ingestion, ledger posting, or production deploy
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: no Cloudflare or Turnstile account was created
+- [ ] Manual check: docs do not claim automatic FX or production deploy
+- [ ] Manual check: checklist still excludes bank aggregation and asset tracking
 
-**Dependencies:** Task 7, Task 8
-
-**Files likely touched:**
-
-- `apps/api/src/auth.ts`
-- `apps/web/vite.config.ts`
-- `apps/web/src/components/auth/`
-- `.env.example`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 15: Update identity docs, security model, privacy draft, and checklist
-
-**Description:** Update repository docs so they describe the identity behaviour and the email, Turnstile, and Workers CPU limitations.
-
-**Acceptance criteria:**
-
-- [x] README, CHANGELOG, SECURITY, security model, and privacy draft match identity behaviour
-- [x] Feature checklist marks identity items implemented only where they work
-- [x] Docs still say legal review is required and cloud deploy is ask-first
-
-**Verification:**
-
-- [x] Manual check: docs do not claim email delivery or production deploy
-- [x] Manual check: checklist still excludes bank aggregation and asset tracking
-
-**Dependencies:** Task 13, Task 14
+**Dependencies:** Task 10, Task 11
 
 **Files likely touched:**
 
 - `README.md`
 - `CHANGELOG.md`
-- `SECURITY.md`
 - `docs/security/SECURITY-MODEL.md`
+- `docs/security/PRIVACY-AND-COMPLIANCE.md`
 - `docs/FEATURE-CHECKLIST.md`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 16: Review identity against the spec
+## Task 13: Review FX against the spec
 
-**Description:** Run the identity success criteria and fix gaps without expanding into later modules.
+**Description:** Run the FX success criteria and fix gaps without expanding into the ledger or a live rate provider.
 
 **Acceptance criteria:**
 
-- [x] Spec success criteria 1–18 pass
-- [x] No FX, ledger, household, or fake dashboard was added
-- [x] No Cloudflare account, deploy, paid service, or claimed email delivery was created
+- [ ] Spec success criteria 1–15 pass
+- [ ] No ledger, CBSL scrape, paid FX feed, household, or sample rates were added
+- [ ] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
-- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [x] `pnpm test:e2e`
-- [x] Docker Compose register and sign-in path
-- [x] Manual check: `resources/` remains gitignored
+- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [ ] `pnpm test:e2e`
+- [ ] Docker Compose rate and conversion path
+- [ ] Manual check: `resources/` remains gitignored
 
-**Dependencies:** Task 15
+**Dependencies:** Task 12
 
 **Files likely touched:**
 
-- Identity files only if a success criterion fails
+- FX files only if a success criterion fails
 
 **Estimated scope:** Medium: review plus small fixes
 
 ## Checkpoint: Complete
 
-- [x] All acceptance criteria met
-- [x] Spec success criteria met
-- [x] Ready for review
+- [ ] All acceptance criteria met
+- [ ] Spec success criteria met
+- [ ] Ready for review

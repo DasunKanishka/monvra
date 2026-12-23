@@ -1,134 +1,128 @@
-# Implementation Plan: identity — V1
+# Implementation Plan: fx — V1
 
-Source spec: `spec/SPEC-identity.md`
+Source spec: `spec/SPEC-fx.md`
 
 ## Overview
 
-Add real accounts to the foundation shell: registration, login, logout, HTTP-only sessions, mandatory TOTP, backup-code recovery, passkeys that still require TOTP, profile and preference settings, identity export and deletion, and honest unavailable states for later modules. Dogfood on local/Docker PostgreSQL. Do not deploy Cloudflare, send email, or invent financial data.
+Add a manual multi-currency foundation before the ledger exists: ISO currency catalogue and minor-unit exponents, per-user dated rate history, integer-ratio conversion, immutable snapshots, and signed-in rate-book and conversion surfaces. Dogfood on local/Docker PostgreSQL. Do not scrape CBSL, add a paid FX feed, post journals, or invent balances.
 
 ## Architecture Decisions
 
-These follow the approved identity spec and ADR-005.
+These follow the approved FX spec, ADR-006, and the existing identity gate.
 
-- Better Auth is the auth library. Mount it on the existing Hono app at `/api/auth/*`.
-- Sessions use HTTP-only cookies. Tokens never go in `localStorage`.
-- PostgreSQL is the working dogfood store. D1 SQL is written; cloud deploy stays unrun.
-- Identity schema lands through Monvra migrations. Better Auth CLI migrate is not the production path.
-- TOTP enrollment is mandatory before the workspace opens. Passkeys do not skip TOTP.
-- Recovery does not claim email delivery. Authenticated password change, backup codes, and a local operator path cover dogfood.
-- Turnstile is enforced only when keys exist. Rate limiting stays on either way.
-- Password hashing stays Better Auth `scrypt`. Do not weaken it for Workers Free CPU.
-- Preference defaults: International English, `Asia/Colombo`, `LKR`. Currency preference is not FX conversion.
-- Work stays on `develop`. `master` stays protected.
+- Domain owns catalogue lookup, decimal-string to integer-ratio parsing, inverse rates, dated lookup, and conversion. `packages/domain` stays host-independent.
+- Rates and snapshots belong to the signed-in user. Every FX query filters by that user id.
+- Quote convention: `numerator / denominator` quote-major units per 1 base-major unit. Persist reduced positive integers, never IEEE-754 floats.
+- Conversion uses integer arithmetic and rounds half away from zero to the target minor unit. Original amount and currency stay on the snapshot.
+- Lookup uses the latest rate on or before the requested date, then the inverse of the opposite pair. Same-currency conversion needs no stored rate. A missing rate fails closed.
+- History is append-only. Snapshots are immutable. A preference-currency change does not rewrite them.
+- V1 sources are `manual` and `user_override`. A provider port exists; only the manual book is implemented.
+- FX schema lands through Monvra migrations for PostgreSQL and D1. Catalogue rows are seeded from the cited exponent source. No sample user rates are inserted.
+- FX endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403.
+- After the catalogue exists, identity preference writes accept only catalogue codes.
+- Account export includes FX records. Deletion removes them through `ON DELETE CASCADE` from `"user"`.
+- Work stays on `develop`. `master` stays protected. Ledger, imports, budgets, and reports stay unavailable.
 
 ## Dependency Graph
 
 ```
-auth env + Vite /api proxy
+currency catalogue + integer rate/conversion domain
         │
         ▼
-identity migrations (Postgres + D1 SQL)
+FX migrations (Postgres + D1) + catalogue seed
         │
         ▼
-Better Auth mount + registration API
+rate history API (enrolled session, owner filter)
         │
-        ├── registration UI
-        │         │
-        │         ▼
-        │   login / logout / session cookie
-        │         │
-        │         ▼
-        │   mandatory TOTP + backup codes
-        │         │
-        │         ├── session list / revoke + password change
-        │         ├── passkeys with TOTP still required
-        │         ├── preferences
-        │         └── export / delete + operator recovery
+        ├── rate-book UI
         │
-        └── rate limit, Turnstile-if-keyed, SW no-cache for /api
+        ▼
+conversion + snapshot API
+        │
+        ├── conversion UI
+        │
+        ├── catalogue-backed primary-currency preference
+        └── export / delete FX records
                   │
                   ▼
-            docs, checklist, spec review
+            e2e, docs, spec review
 ```
 
 ## Task List
 
 See `tasks/todo.md`.
 
-### Phase 1: Auth plumbing and registration
+### Phase 1: Domain and schema
 
-- [x] Task 1: Add auth env, secret fail-closed, and same-origin `/api` proxy
-- [x] Task 2: Add identity migrations for PostgreSQL and D1
-- [x] Task 3: Mount Better Auth and make registration work against PostgreSQL
-- [x] Task 4: Add the registration UI
+- [ ] Task 1: Add the currency catalogue and cited minor-unit exponents
+- [ ] Task 2: Add integer rate ratios, inverse lookup, and dated rate selection
+- [ ] Task 3: Add integer conversion and immutable snapshot values
+- [ ] Task 4: Add FX migrations for PostgreSQL and D1
 
-### Checkpoint: Registration
+### Checkpoint: Domain and schema
 
-- [x] Missing `BETTER_AUTH_SECRET` fails closed
-- [x] Identity migrations apply on PostgreSQL
-- [x] A visitor can register on the local path
-- [x] Review with human before login and TOTP work
+- [ ] Catalogue includes 0-decimal and 3-decimal currencies
+- [ ] Conversion tests use integer ratios and fail on missing rates
+- [ ] FX migrations apply on PostgreSQL and create no ledger tables
+- [ ] Review with human before HTTP and UI work
 
-### Phase 2: Sessions and mandatory TOTP
+### Phase 2: Rate book
 
-- [x] Task 5: Add login, logout, and session-cookie behaviour
-- [x] Task 6: Add login and logout UI and gate the shell
-- [x] Task 7: Require TOTP enrollment and challenge before workspace access
-- [x] Task 8: Add TOTP UI, local QR enrollment, and backup-code display
+- [ ] Task 5: Add gated rate-history API
+- [ ] Task 6: Add rate-book UI in the signed-in shell
 
-### Checkpoint: TOTP gate
+### Checkpoint: Rate book
 
-- [x] Password-only login cannot open the workspace
-- [x] TOTP or an unused backup code completes sign-in
-- [x] Signed-in shell still has no fake figures
+- [ ] Unauthenticated and password-only sessions cannot read or write rates
+- [ ] An enrolled user can add a manual rate and see append-only history
+- [ ] Signed-in shell still has no fake figures; ledger stays unavailable
 
-### Phase 3: Recovery, sessions, passkeys, preferences
+### Phase 3: Conversion and identity integration
 
-- [x] Task 9: Add backup-code recovery and honest email-limitation copy
-- [x] Task 10: Add session list, session revoke, and password change
-- [x] Task 11: Add passkeys without skipping TOTP
-- [x] Task 12: Add profile, locale, timezone, and currency preferences
-- [x] Task 13: Add identity export, account deletion, and local operator recovery
+- [ ] Task 7: Add conversion and snapshot API
+- [ ] Task 8: Add conversion UI
+- [ ] Task 9: Restrict primary-currency preference to catalogue codes
+- [ ] Task 10: Include FX records in export and deletion
 
-### Checkpoint: Account management
+### Checkpoint: Conversion
 
-- [x] Recovery works without outbound email
-- [x] Preferences persist with the documented defaults
-- [x] Export and deletion work for identity records only
+- [ ] Conversion keeps original amount, converted amount, ratio, source, and date
+- [ ] Inverse lookup and user override both work
+- [ ] Preference, export, and deletion honour the catalogue and owner’s FX records
 
-### Phase 4: Hardening, docs, review
+### Phase 4: Verification, docs, review
 
-- [x] Task 14: Enforce rate limits, optional Turnstile, and no `/api` service-worker cache
-- [x] Task 15: Update identity docs, security model, privacy draft, and checklist
-- [x] Task 16: Review identity against the spec
+- [ ] Task 11: Add FX e2e coverage and keep later modules unavailable
+- [ ] Task 12: Update FX docs, security model, privacy draft, and checklist
+- [ ] Task 13: Review FX against the spec
 
 ### Checkpoint: Complete
 
-- [x] Spec success criteria 1–18 are met
-- [x] No ledger, FX, household, paid service, or claimed email delivery was added
-- [x] Ready for review
+- [ ] Spec success criteria 1–15 are met
+- [ ] No ledger, CBSL scrape, paid FX feed, household, or sample rates were added
+- [ ] Ready for review
 
 ## Parallelization Opportunities
 
-- Task 2 can start after Task 1.
-- Task 4 depends on Task 3.
-- After Task 8, Tasks 10, 11, and 12 can proceed independently if needed.
-- Task 15 can start after the runtime behaviour exists.
-- Do not parallelize migration work with Better Auth mount changes in the same files.
+- Tasks 2 and 3 are sequential after Task 1.
+- Task 4 can start after Task 1 if catalogue codes are already named.
+- Task 6 depends on Task 5. Task 8 depends on Task 7.
+- Task 9 can proceed after Task 1 and Task 4.
+- Task 12 can start after runtime behaviour exists.
+- Do not parallelize migration work with API mount changes in the same files.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Better Auth schema or plugin API differs from the 2026-12-23 docs | High | Recheck official docs at implementation; pin versions after licence checks |
-| Password hashing or D1 batching fails on a future Worker | High | Dogfood on Docker; measure; do not weaken `scrypt` |
-| Cookies break because Vite and API are cross-origin | High | Proxy `/api` on the web origin; keep auth first-party |
-| Service worker caches authenticated API responses | High | Exclude `/api/*` from runtime caching |
-| TOTP secrets leak through logs or third-party QR services | High | Redact logs; render QR locally |
-| Email UI claims delivery | High | Show the documented limitation; no fake success |
-| Playwright e2e currently starts the API without requiring a usable identity database | Medium | Give identity e2e a real Postgres path before claiming register/login |
-| Accidental Cloudflare, Turnstile, or Resend account | High | Ask first; local path works without those accounts |
-| Scope creep into ledger or households | High | Identity only; later modules stay unavailable |
+| ISO or CLDR minor-unit data is copied without a dated source | High | Recheck the official list at implementation; record retrieval date; do not invent exponents |
+| Rate parsing or conversion uses IEEE-754 floats | High | Parse decimal strings to integers; add a test that fails if conversion goes through `Number` division of the stored rate |
+| Inverse lookup or date fallback invents a rate | High | Fail closed; only invert an existing opposite pair; never substitute today’s rate for a missing date |
+| FX rows leak across users or skip TOTP | High | Reuse `requireEnrolledSession`; filter every query by owner user id |
+| Account deletion leaves FX rows behind | High | `ON DELETE CASCADE` from `"user"`; deletion test covers rates and snapshots |
+| Preference currency stays a free-text ISO regex | Medium | After catalogue seed, reject codes that are not in the catalogue |
+| Playwright e2e lacks a real identity and FX database | Medium | Reuse the identity e2e Postgres path before claiming rate entry and conversion |
+| Scope creep into ledger posting or CBSL ingestion | High | FX only; later modules stay unavailable; A5 remains CONDITIONAL |
 
 ## Open Questions
 
