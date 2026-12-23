@@ -94,13 +94,13 @@ See `tasks/todo.md`.
 
 - [x] Task 11: Add FX e2e coverage and keep later modules unavailable
 - [x] Task 12: Update FX docs, security model, privacy draft, and checklist
-- [ ] Task 13: Review FX against the spec
+- [x] Task 13: Review FX against the spec
 
 ### Checkpoint: Complete
 
-- [ ] Spec success criteria 1–15 are met
-- [ ] No ledger, CBSL scrape, paid FX feed, household, or sample rates were added
-- [ ] Ready for review
+- [x] Spec success criteria 1–15 are met
+- [x] No ledger, CBSL scrape, paid FX feed, household, or sample rates were added
+- [x] Ready for review
 
 ## Parallelization Opportunities
 

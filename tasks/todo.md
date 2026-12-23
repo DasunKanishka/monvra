@@ -350,16 +350,16 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Spec success criteria 1–15 pass
-- [ ] No ledger, CBSL scrape, paid FX feed, household, or sample rates were added
-- [ ] No Cloudflare account, deploy, or paid service was created
+- [x] Spec success criteria 1–15 pass
+- [x] No ledger, CBSL scrape, paid FX feed, household, or sample rates were added
+- [x] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
-- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [ ] `pnpm test:e2e`
-- [ ] Docker Compose rate and conversion path
-- [ ] Manual check: `resources/` remains gitignored
+- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [x] `pnpm test:e2e`
+- [x] Docker Compose rate and conversion path
+- [x] Manual check: `resources/` remains gitignored
 
 **Dependencies:** Task 12
 
@@ -371,6 +371,6 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Complete
 
-- [ ] All acceptance criteria met
-- [ ] Spec success criteria met
-- [ ] Ready for review
+- [x] All acceptance criteria met
+- [x] Spec success criteria met
+- [x] Ready for review

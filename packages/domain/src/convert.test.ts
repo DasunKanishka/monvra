@@ -33,6 +33,16 @@ test('converts through 0-decimal and 3-decimal currencies', () => {
   ).toEqual({ amountMinor: 100000, currency: 'LKR' });
 });
 
+test('does not compute conversion through IEEE-754 division of the stored rate', () => {
+  expect(
+    convertMoney(
+      createMoney(195, 'USD'),
+      'LKR',
+      createRateRatio('USD', 'LKR', 1, 6),
+    ),
+  ).toEqual({ amountMinor: 33, currency: 'LKR' });
+});
+
 test('rounds half away from zero to the target minor unit', () => {
   expect(
     convertMoney(
