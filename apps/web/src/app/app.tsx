@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { RegisterForm } from '../components/auth/register-form';
 import { BrandLogo } from '../components/shell/brand-logo';
 import { HealthStatus } from '../components/shell/health-status';
 import { SourceOffer } from '../components/shell/source-offer';
@@ -13,6 +15,8 @@ const unavailableModules = [
 ];
 
 export function App() {
+  const [registered, setRegistered] = useState(false);
+
   return (
     <ThemeProvider>
       <a
@@ -57,10 +61,20 @@ export function App() {
               </p>
             </div>
             <HealthStatus />
-            <EmptyState
-              title="No financial workspace yet"
-              description="The ledger is not available yet. Monvra will not invent figures, transactions, or charts."
-            />
+            {registered ? (
+              <EmptyState
+                title="Authenticator enrollment required"
+                description="The account exists. Enroll an authenticator and store backup codes before the workspace opens. Monvra will not invent figures, transactions, or charts."
+              />
+            ) : (
+              <>
+                <RegisterForm onRegistered={() => setRegistered(true)} />
+                <EmptyState
+                  title="No financial workspace yet"
+                  description="The ledger is not available yet. Monvra will not invent figures, transactions, or charts."
+                />
+              </>
+            )}
             <SourceOffer />
           </main>
         </div>
