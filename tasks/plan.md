@@ -82,13 +82,13 @@ See `tasks/todo.md`.
 - [x] Task 7: Add conversion and snapshot API
 - [x] Task 8: Add conversion UI
 - [x] Task 9: Restrict primary-currency preference to catalogue codes
-- [ ] Task 10: Include FX records in export and deletion
+- [x] Task 10: Include FX records in export and deletion
 
 ### Checkpoint: Conversion
 
-- [ ] Conversion keeps original amount, converted amount, ratio, source, and date
-- [ ] Inverse lookup and user override both work
-- [ ] Preference, export, and deletion honour the catalogue and owner’s FX records
+- [x] Conversion keeps original amount, converted amount, ratio, source, and date
+- [x] Inverse lookup and user override both work
+- [x] Preference, export, and deletion honour the catalogue and owner’s FX records
 
 ### Phase 4: Verification, docs, review
 

@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('exports identity data and deletes the account after password confirmation', async () => {
+test('exports account data and deletes the account after password confirmation', async () => {
   const user = userEvent.setup();
   const onDeleted = vi.fn();
   const fetchMock = vi.fn(async (input: RequestInfo, init?: RequestInit) => {
@@ -37,11 +37,12 @@ test('exports identity data and deletes the account after password confirmation'
   expect(
     screen.getByText(/does not include ledger records/i),
   ).toBeInTheDocument();
+  expect(
+    screen.getByText(/FX rate and conversion records/i),
+  ).toBeInTheDocument();
   expect(screen.getByText(/local operator path/i)).toBeInTheDocument();
 
-  await user.click(
-    screen.getByRole('button', { name: 'Export identity data' }),
-  );
+  await user.click(screen.getByRole('button', { name: 'Export account data' }));
   expect(fetchMock).toHaveBeenCalledWith(
     '/api/account/export',
     expect.objectContaining({ credentials: 'include' }),

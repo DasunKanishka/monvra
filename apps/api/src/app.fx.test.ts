@@ -505,3 +505,174 @@ test('one user cannot read another user rates', async () => {
   const payload = (await listed.json()) as { rates: unknown[] };
   expect(payload.rates).toEqual([]);
 });
+
+test('account export includes the owner FX rates and snapshots without secrets', async () => {
+  const app = createTestApp();
+  const email = `fx-export-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const otherCookies = await enrolledCookies(
+    app,
+    `fx-export-other-${Date.now()}@example.com`,
+  );
+
+  const created = await app.request('/api/fx/rates', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      baseCurrency: 'USD',
+      quoteCurrency: 'LKR',
+      rate: '305.25',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(created.status).toBe(200);
+
+  const converted = await app.request('/api/fx/convert', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      amountMinor: 10000,
+      currency: 'USD',
+      targetCurrency: 'LKR',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(converted.status).toBe(200);
+
+  const exported = await app.request('/api/account/export', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(exported.status).toBe(200);
+  const payload = (await exported.json()) as {
+    user?: { email?: string };
+    fxRates?: Array<{
+      baseCurrency: string;
+      quoteCurrency: string;
+      numerator: number;
+      denominator: number;
+    }>;
+    fxSnapshots?: Array<{
+      original: { amountMinor: number; currency: string };
+      converted: { amountMinor: number; currency: string };
+    }>;
+  };
+  expect(payload.user?.email).toBe(email);
+  expect(payload.fxRates).toEqual([
+    expect.objectContaining({
+      baseCurrency: 'USD',
+      quoteCurrency: 'LKR',
+      numerator: 1221,
+      denominator: 4,
+    }),
+  ]);
+  expect(payload.fxSnapshots).toEqual([
+    expect.objectContaining({
+      original: { amountMinor: 10000, currency: 'USD' },
+      converted: { amountMinor: 3052500, currency: 'LKR' },
+    }),
+  ]);
+  expect(JSON.stringify(payload)).not.toMatch(
+    /password|secret|backupCodes|token/i,
+  );
+
+  const otherExport = await app.request('/api/account/export', {
+    headers: { origin, cookie: otherCookies },
+  });
+  const otherPayload = (await otherExport.json()) as {
+    fxRates?: unknown[];
+    fxSnapshots?: unknown[];
+  };
+  expect(otherPayload.fxRates).toEqual([]);
+  expect(otherPayload.fxSnapshots).toEqual([]);
+});
+
+test('password-confirmed deletion removes the owner FX rows', async () => {
+  const app = createTestApp();
+  const email = `fx-delete-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+
+  const created = await app.request('/api/fx/rates', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      baseCurrency: 'USD',
+      quoteCurrency: 'LKR',
+      rate: '300',
+      effectiveOn: '2026-12-21',
+    }),
+  });
+  expect(created.status).toBe(200);
+
+  const converted = await app.request('/api/fx/convert', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      amountMinor: 10000,
+      currency: 'USD',
+      targetCurrency: 'LKR',
+      effectiveOn: '2026-12-21',
+    }),
+  });
+  expect(converted.status).toBe(200);
+
+  const owner = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const userId = owner.rows[0]?.id;
+  expect(userId).toBeTruthy();
+
+  const missingPassword = await app.request('/api/account/delete', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({}),
+  });
+  expect(missingPassword.status).toBe(400);
+  const remainingRates = await pool.query<{ count: string }>(
+    'SELECT COUNT(*)::text AS count FROM "fx_rate" WHERE "userId" = $1',
+    [userId],
+  );
+  expect(remainingRates.rows[0]?.count).toBe('1');
+
+  const deleted = await app.request('/api/account/delete', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ password }),
+  });
+  expect(deleted.status).toBe(200);
+
+  const rates = await pool.query<{ count: string }>(
+    'SELECT COUNT(*)::text AS count FROM "fx_rate" WHERE "userId" = $1',
+    [userId],
+  );
+  const snapshots = await pool.query<{ count: string }>(
+    'SELECT COUNT(*)::text AS count FROM "fx_conversion_snapshot" WHERE "userId" = $1',
+    [userId],
+  );
+  expect(rates.rows[0]?.count).toBe('0');
+  expect(snapshots.rows[0]?.count).toBe('0');
+});

@@ -19,7 +19,7 @@ export function AccountData({ onDeleted }: AccountDataProps) {
         credentials: 'include',
       });
       if (!response.ok) {
-        setError('Could not export identity data.');
+        setError('Could not export account data.');
         return;
       }
       const payload = await response.json();
@@ -29,11 +29,11 @@ export function AccountData({ onDeleted }: AccountDataProps) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'monvra-identity-export.json';
+      link.download = 'monvra-account-export.json';
       link.click();
       URL.revokeObjectURL(url);
     } catch {
-      setError('Could not export identity data.');
+      setError('Could not export account data.');
     } finally {
       setPendingExport(false);
     }
@@ -76,11 +76,11 @@ export function AccountData({ onDeleted }: AccountDataProps) {
 
   return (
     <section className="rounded-[var(--radius-control)] border border-line bg-surface p-6">
-      <h2 className="font-serif text-2xl text-ink">Identity data</h2>
+      <h2 className="font-serif text-2xl text-ink">Account data</h2>
       <p className="mt-2 max-w-xl text-muted">
-        Export includes identity and preference data only. It does not include
-        ledger records, password hashes, authenticator secrets, backup codes, or
-        session tokens.
+        Export includes identity, preference, and FX rate and conversion
+        records. It does not include ledger records, password hashes,
+        authenticator secrets, backup codes, or session tokens.
       </p>
       <div className="mt-4">
         <Button
@@ -88,7 +88,7 @@ export function AccountData({ onDeleted }: AccountDataProps) {
           disabled={pendingExport}
           onClick={() => void exportIdentity()}
         >
-          {pendingExport ? 'Exporting identity data' : 'Export identity data'}
+          {pendingExport ? 'Exporting account data' : 'Export account data'}
         </Button>
       </div>
       <p className="mt-4 max-w-xl text-sm text-muted">

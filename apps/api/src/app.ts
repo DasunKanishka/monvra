@@ -430,6 +430,27 @@ export function createApp({
         'SELECT id, name, "createdAt" FROM "passkey" WHERE "userId" = $1 ORDER BY "createdAt"',
         [userId],
       );
+      const fxRates = await database.query<RateRow>(
+        'SELECT id, "baseCurrency", "quoteCurrency", numerator, denominator, source, "effectiveOn", "recordedAt" FROM "fx_rate" WHERE "userId" = $1 ORDER BY "effectiveOn" DESC, "recordedAt" DESC',
+        [userId],
+      );
+      const fxSnapshots = await database.query<{
+        id: string;
+        originalAmountMinor: string | number;
+        originalCurrency: string;
+        convertedAmountMinor: string | number;
+        convertedCurrency: string;
+        baseCurrency: string;
+        quoteCurrency: string;
+        numerator: string | number;
+        denominator: string | number;
+        source: string;
+        effectiveOn: Date | string;
+        rateId: string | null;
+      }>(
+        'SELECT id, "originalAmountMinor", "originalCurrency", "convertedAmountMinor", "convertedCurrency", "baseCurrency", "quoteCurrency", numerator, denominator, source, "effectiveOn", "rateId" FROM "fx_conversion_snapshot" WHERE "userId" = $1 ORDER BY "createdAt" DESC',
+        [userId],
+      );
       const row = user.rows[0];
       if (!row) {
         return jsonError('not_found', 'Account not found', 404);
@@ -448,6 +469,30 @@ export function createApp({
         },
         sessions: sessions.rows,
         passkeys: passkeys.rows,
+        fxRates: fxRates.rows.map(serializeRate),
+        fxSnapshots: fxSnapshots.rows.map((snapshot) => ({
+          id: snapshot.id,
+          original: {
+            amountMinor: Number(snapshot.originalAmountMinor),
+            currency: snapshot.originalCurrency,
+          },
+          converted: {
+            amountMinor: Number(snapshot.convertedAmountMinor),
+            currency: snapshot.convertedCurrency,
+          },
+          rate: {
+            baseCurrency: snapshot.baseCurrency,
+            quoteCurrency: snapshot.quoteCurrency,
+            numerator: Number(snapshot.numerator),
+            denominator: Number(snapshot.denominator),
+          },
+          source: snapshot.source,
+          effectiveOn:
+            typeof snapshot.effectiveOn === 'string'
+              ? snapshot.effectiveOn.slice(0, 10)
+              : snapshot.effectiveOn.toISOString().slice(0, 10),
+          rateId: snapshot.rateId,
+        })),
       });
     });
 

@@ -263,15 +263,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Account export includes that user’s FX rates and conversion snapshots
-- [ ] Export still omits secrets
-- [ ] Password-confirmed deletion removes the user’s FX rows
-- [ ] Ledger deletion stays out of scope
+- [x] Account export includes that user’s FX rates and conversion snapshots
+- [x] Export still omits secrets
+- [x] Password-confirmed deletion removes the user’s FX rows
+- [x] Ledger deletion stays out of scope
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: deletion still requires the current password
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: deletion still requires the current password
 
 **Dependencies:** Task 5, Task 7
 
@@ -286,9 +286,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Conversion
 
-- [ ] Conversion keeps original amount, converted amount, ratio, source, and date
-- [ ] Inverse lookup and user override both work
-- [ ] Preference, export, and deletion honour the catalogue and owner’s FX records
+- [x] Conversion keeps original amount, converted amount, ratio, source, and date
+- [x] Inverse lookup and user override both work
+- [x] Preference, export, and deletion honour the catalogue and owner’s FX records
 
 ## Task 11: Add FX e2e coverage and keep later modules unavailable
 
