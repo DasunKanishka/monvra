@@ -69,13 +69,13 @@ See `tasks/todo.md`.
 ### Phase 2: Rate book
 
 - [x] Task 5: Add gated rate-history API
-- [ ] Task 6: Add rate-book UI in the signed-in shell
+- [x] Task 6: Add rate-book UI in the signed-in shell
 
 ### Checkpoint: Rate book
 
-- [ ] Unauthenticated and password-only sessions cannot read or write rates
-- [ ] An enrolled user can add a manual rate and see append-only history
-- [ ] Signed-in shell still has no fake figures; ledger stays unavailable
+- [x] Unauthenticated and password-only sessions cannot read or write rates
+- [x] An enrolled user can add a manual rate and see append-only history
+- [x] Signed-in shell still has no fake figures; ledger stays unavailable
 
 ### Phase 3: Conversion and identity integration
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { RateBook } from '../components/fx/rate-book';
 import { AccountData } from '../components/auth/account-data';
 import { AccountSettings } from '../components/auth/account-settings';
 import { LoginForm } from '../components/auth/login-form';
@@ -85,6 +86,9 @@ export function App() {
             >
               Overview
             </a>
+            <a href="#rate-book" className="pl-3 text-sm text-ink">
+              FX rates
+            </a>
             <p className="pl-3 text-sm text-muted">Later modules</p>
             <ul className="flex flex-col gap-1 pl-3 text-sm text-muted">
               {unavailableModules.map((moduleName) => (
@@ -152,6 +156,9 @@ export function App() {
                   title="No financial workspace yet"
                   description="The ledger is not available yet. Monvra will not invent figures, transactions, or charts."
                 />
+                <div id="rate-book">
+                  <RateBook />
+                </div>
                 <PreferenceSettings />
                 <AccountSettings />
                 <AccountData onDeleted={() => void handleSignOut()} />

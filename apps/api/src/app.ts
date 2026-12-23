@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import type { MonvraAuth } from './auth.js';
 import type { AppEnv } from './env.js';
 import { jsonError } from './errors.js';
+import { listCurrencies } from '@monvra/domain';
 import { parseRateCreate, serializeRate, type RateRow } from './fx.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
@@ -201,6 +202,14 @@ export function createApp({
       return c.json(parsed);
     });
 
+    app.get('/api/currencies', async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      return c.json({ currencies: listCurrencies() });
+    });
+
     app.get('/api/fx/rates', async (c) => {
       const result = await requireEnrolledSession(c.req.raw.headers);
       if ('error' in result) {
@@ -372,6 +381,9 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/account/delete', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/currencies', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.get('/api/fx/rates', () =>

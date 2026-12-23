@@ -137,6 +137,7 @@ async function enrolledCookies(
 
 test('unauthenticated FX rate requests fail closed', async () => {
   const app = createTestApp();
+  const currencies = await app.request('/api/currencies');
   const listed = await app.request('/api/fx/rates');
   const created = await app.request('/api/fx/rates', {
     method: 'POST',
@@ -148,6 +149,7 @@ test('unauthenticated FX rate requests fail closed', async () => {
       effectiveOn: '2026-12-20',
     }),
   });
+  expect(currencies.status).toBe(401);
   expect(listed.status).toBe(401);
   expect(created.status).toBe(401);
 });
@@ -160,6 +162,27 @@ test('password-only sessions cannot read or write FX rates', async () => {
     headers: { origin, cookie: cookies },
   });
   expect(listed.status).toBe(403);
+});
+
+test('an enrolled user can list the currency catalogue', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `fx-catalogue-${Date.now()}@example.com`,
+  );
+  const listed = await app.request('/api/currencies', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(listed.status).toBe(200);
+  const payload = (await listed.json()) as {
+    currencies: Array<{ code: string; minorUnit: number }>;
+  };
+  expect(payload.currencies.some((currency) => currency.code === 'LKR')).toBe(
+    true,
+  );
+  expect(
+    payload.currencies.find((currency) => currency.code === 'JPY')?.minorUnit,
+  ).toBe(0);
 });
 
 test('an enrolled user can append manual rates and list history', async () => {

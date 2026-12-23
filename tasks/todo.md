@@ -150,15 +150,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] The signed-in shell can open the rate book
-- [ ] Empty state does not invent rates
-- [ ] A saved manual rate appears with pair, ratio or entered decimal, source, and effective date
-- [ ] Ledger, imports, budgets, and reports remain unavailable
+- [x] The signed-in shell can open the rate book
+- [x] Empty state does not invent rates
+- [x] A saved manual rate appears with pair, ratio or entered decimal, source, and effective date
+- [x] Ledger, imports, budgets, and reports remain unavailable
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: keyboard can reach the rate form
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: keyboard can reach the rate form
 
 **Dependencies:** Task 5
 
@@ -173,9 +173,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Rate book
 
-- [ ] Unauthenticated and password-only sessions cannot read or write rates
-- [ ] An enrolled user can add a manual rate and see append-only history
-- [ ] Signed-in shell still has no fake figures; ledger stays unavailable
+- [x] Unauthenticated and password-only sessions cannot read or write rates
+- [x] An enrolled user can add a manual rate and see append-only history
+- [x] Signed-in shell still has no fake figures; ledger stays unavailable
 
 ## Task 7: Add conversion and snapshot API
 
