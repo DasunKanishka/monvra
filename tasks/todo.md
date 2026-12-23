@@ -1,323 +1,447 @@
-# Tasks: foundation — V1
+# Tasks: identity — V1
 
-Source spec: `spec/SPEC-foundation.md`  
+Source spec: `spec/SPEC-identity.md`  
 Plan: `tasks/plan.md`
 
-## Task 1: Create the pnpm workspace and quality scripts
+## Task 1: Add auth env, secret fail-closed, and same-origin `/api` proxy
 
-**Description:** Scaffold the TypeScript monorepo with pnpm workspaces, strict TypeScript, lint, format, test, and build scripts. Keep `resources/` gitignored.
+**Description:** Require a Better Auth secret, keep example env files valueless, and proxy `/api` from Vite so auth cookies stay first-party on the web origin.
 
 **Acceptance criteria:**
 
-- [x] Root workspace files exist and `pnpm install` succeeds
-- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` run
-- [x] `.gitignore` still ignores `resources/`, env files, and build output
+- [x] API startup fails closed when `BETTER_AUTH_SECRET` is missing or too short
+- [x] `.env.example` lists new keys and still contains no values
+- [x] Vite dev and preview proxy `/api` to the local API
 
 **Verification:**
 
-- [x] `pnpm install`
-- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [x] Manual check: `git check-ignore -v resources`
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: `.env.example` has keys only
+- [x] Manual check: `/api` is same-origin from the Vite server
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `package.json`
-- `pnpm-workspace.yaml`
-- `tsconfig.base.json`
-- `.gitignore`
-- `packages/config/*`
+- `apps/api/src/env.ts`
+- `apps/api/src/env.test.ts`
+- `.env.example`
+- `apps/web/vite.config.ts`
+- `docker-compose.yml`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 2: Add the host-independent domain package
+## Task 2: Add identity migrations for PostgreSQL and D1
 
-**Description:** Create `packages/domain` with shared primitives and ports. Enforce that it does not import Cloudflare, D1, R2, Hono, or React.
+**Description:** Add explicit identity SQL for Better Auth core, two-factor, passkey, rate-limit, and preference storage. Keep the Monvra migration runner as the apply path.
 
 **Acceptance criteria:**
 
-- [x] Domain package builds as part of the workspace
-- [x] A boundary test or lint rule fails on forbidden host imports
-- [x] No money values are represented as floats
+- [x] PostgreSQL migrations create identity tables and no ledger tables
+- [x] D1 migration SQL exists for the same identity schema
+- [x] The migration runner applies identity migrations after foundation
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: domain sources contain no Cloudflare or Hono imports
+- [x] `pnpm --filter @monvra/infra-db test`
+- [x] Manual check: migration SQL contains no journal or posting tables
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/domain/package.json`
-- `packages/domain/src/index.ts`
-- `packages/domain/src/ports.ts`
-- `packages/domain/src/boundary.test.ts`
+- `packages/infra-db/src/migrate.ts`
+- `packages/infra-db/src/migrate.test.ts`
+- `packages/infra-db/migrations/`
+- `packages/infra-db/src/index.ts`
 
-**Estimated scope:** Small: 1-2 files plus package config
+**Estimated scope:** Medium: 3-5 files
 
-## Task 3: Add the Hono health API
+## Task 3: Mount Better Auth and make registration work against PostgreSQL
 
-**Description:** Create `apps/api` with env validation, a JSON error envelope, structured redacted logs, and `GET /health`.
+**Description:** Add Better Auth with email and password, disabled telemetry, and Hono mounting. Registration creates a user on the local/Docker PostgreSQL path.
 
 **Acceptance criteria:**
 
-- [x] `GET /health` returns `{ ok: true, service: "monvra-api", persistence: "up" | "down" }`
-- [x] Missing required env fails closed
-- [x] Logs redact tokens and credentials
+- [x] `/api/auth/*` is handled by Better Auth
+- [x] Registration accepts name, email, and password and stores a hashed credential
+- [x] Auth logs do not contain passwords, cookies, or tokens
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: local health request returns JSON
+- [x] Manual check: Better Auth licence is MIT and telemetry is off
+- [x] Manual check: register request against local Postgres succeeds
 
 **Dependencies:** Task 2
 
 **Files likely touched:**
 
 - `apps/api/package.json`
+- `apps/api/src/auth.ts`
 - `apps/api/src/app.ts`
-- `apps/api/src/env.ts`
-- `apps/api/src/log.ts`
-- `.env.example`
+- `apps/api/src/node.ts`
+- `apps/api/src/app.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: After Tasks 1-3
+## Task 4: Add the registration UI
 
-- [x] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` succeed
-- [x] `GET /health` returns JSON
-- [x] Domain package has no host imports
-
-## Task 4: Add PostgreSQL adapter, migration plumbing, and Docker Compose
-
-**Description:** Implement the local/Docker persistence path and a migration runner. Do not create the ledger schema.
+**Description:** Add a registration screen using existing design-system controls. After registration, send the user into TOTP enrollment rather than the workspace.
 
 **Acceptance criteria:**
 
-- [x] Docker Compose starts PostgreSQL and the API
-- [x] Health reports persistence up when Postgres is reachable
-- [x] Migration plumbing exists for Postgres without ledger tables
+- [x] A visitor can submit name, email, and password from the UI
+- [x] Validation and API errors are shown without fake success
+- [x] Successful registration does not open the financial workspace
 
 **Verification:**
 
-- [x] `docker compose up --build`
-- [x] `curl -sS http://127.0.0.1:8787/health`
-- [x] Manual check: no ledger tables were created
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: registration form is keyboard-operable
 
 **Dependencies:** Task 3
 
 **Files likely touched:**
 
-- `docker-compose.yml`
-- `packages/infra-db/*`
-- `apps/api/src/app.ts`
-- `docs/deployment/DOCKER-DEPLOYMENT.md`
+- `apps/web/src/components/auth/`
+- `apps/web/src/app/app.tsx`
+- `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 5: Add D1 adapter plumbing, files adapter, and Cloudflare config
+## Checkpoint: After Tasks 1-4
 
-**Description:** Add D1 and filesystem/R2 adapter skeletons plus Wrangler config for a free hostname. Do not create accounts or deploy.
+- [x] Missing `BETTER_AUTH_SECRET` fails closed
+- [x] Identity migrations apply on PostgreSQL
+- [x] A visitor can register on the local path
+- [ ] Review with human before login and TOTP work
+
+## Task 5: Add login, logout, and session-cookie behaviour
+
+**Description:** Complete password sign-in and sign-out at the API, with HTTP-only cookies and no workspace session until TOTP is satisfied.
 
 **Acceptance criteria:**
 
-- [x] D1 adapter implements the persistence port without leaking D1 types into domain
-- [x] Local filesystem adapter exists; R2 adapter is config-ready
-- [x] Wrangler config targets a free hostname and enables no paid plan
+- [ ] Valid password sign-in for a TOTP-enrolled user starts a 2FA challenge, not a workspace session
+- [ ] Logout clears the session cookie
+- [ ] Session cookies are HTTP-only; production cookies are Secure
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/infra-db test`
-- [x] Manual check: Wrangler config has no paid flags
-- [x] Manual check: no Cloudflare account was created
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: `localStorage` has no session token
 
 **Dependencies:** Task 3
 
 **Files likely touched:**
 
-- `packages/infra-db/*`
-- `packages/infra-files/*`
-- `wrangler.jsonc`
+- `apps/api/src/auth.ts`
+- `apps/api/src/app.ts`
+- `apps/api/src/app.test.ts`
 - `apps/api/src/worker.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: After Tasks 4-5
+## Task 6: Add login and logout UI and gate the shell
 
-- [x] Docker Compose starts API and PostgreSQL without Cloudflare
-- [x] Wrangler config exists and does not enable paid plans
-- [x] Review with human before UI work
-
-## Task 6: Build design tokens, themes, and base components
-
-**Description:** Establish the design system: tokens, typography, light/dark themes, and base controls. Read brand files locally from `resources/` if present.
+**Description:** Add login and logout to the web app. Signed-out users see auth screens. Signed-in users without completed TOTP cannot enter the workspace.
 
 **Acceptance criteria:**
 
-- [x] Tokens cover colour, type, spacing, radius, and elevation
-- [x] Light and dark themes both render
-- [x] Buttons, inputs, loading, empty, and error states exist
+- [ ] Login and logout work from the UI
+- [ ] Signed-out users cannot open the authenticated workspace
+- [ ] The shell still shows no fake balances, transactions, or charts
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: theme toggle switches tokens
-- [x] Manual check: `resources/` remains gitignored
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: later modules remain unavailable after login
 
-**Dependencies:** Task 1
-
-**Files likely touched:**
-
-- `apps/web/src/styles/*`
-- `apps/web/src/components/ui/*`
-- `apps/web/src/theme/*`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 7: Build the app shell and honest empty states
-
-**Description:** Create the responsive shell, navigation, and unavailable states. Show API health. Do not render fake financial data or unfinished modules as working features.
-
-**Acceptance criteria:**
-
-- [x] Shell loads on desktop and a mobile viewport
-- [x] Keyboard can reach primary navigation and theme control
-- [x] No fake balances, transactions, or charts appear
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/web test`
-- [x] `pnpm test:e2e`
-- [x] Manual check: unfinished modules are hidden or unavailable
-
-**Dependencies:** Task 3, Task 6
+**Dependencies:** Task 4, Task 5
 
 **Files likely touched:**
 
-- `apps/web/src/app/*`
-- `apps/web/src/components/shell/*`
+- `apps/web/src/components/auth/`
+- `apps/web/src/app/app.tsx`
 - `apps/web/e2e/shell.spec.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 8: Add PWA shell, security headers, and AGPL source offer
+## Task 7: Require TOTP enrollment and challenge before workspace access
 
-**Description:** Make the shell installable, add CSP and security headers, and prominently offer Corresponding Source to network users.
+**Description:** Enable the Better Auth two-factor plugin for TOTP and backup codes. Workspace access requires completed TOTP enrollment and a successful second factor.
 
 **Acceptance criteria:**
 
-- [x] Manifest and service worker provide an installable shell without claiming offline ledger sync
-- [x] Security headers and CSP are present
-- [x] A visible source offer satisfies the AGPLv3 section 13 requirement for this app
+- [ ] New users must enroll TOTP before workspace access
+- [ ] Password-only sign-in does not create a usable workspace session
+- [ ] Repeated failed second-factor attempts trigger the documented lockout
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: source offer is reachable from the shell
-- [x] Manual check: response headers include CSP
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: TOTP secrets are absent from logs
 
-**Dependencies:** Task 7
+**Dependencies:** Task 5
 
 **Files likely touched:**
 
-- `apps/web/public/manifest.webmanifest`
-- `apps/web/src/pwa/*`
-- `apps/api/src/security-headers.ts`
-- `apps/web/src/components/shell/source-offer.tsx`
+- `apps/api/src/auth.ts`
+- `apps/api/src/app.ts`
+- `apps/api/src/app.test.ts`
+- identity migrations if plugin tables were not already included
 
 **Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: After Tasks 6-8
+## Task 8: Add TOTP UI, local QR enrollment, and backup-code display
 
-- [x] Shell is responsive, keyboard-operable, and free of fake figures
-- [x] Light and dark themes work
-- [x] Source offer is visible
-
-## Task 9: Add LICENSE and repository docs
-
-**Description:** Add the AGPLv3 licence text and the root project documents required by the spec.
+**Description:** Add enrollment and challenge screens. Render the TOTP QR locally. Show backup codes once and require the user to acknowledge storage.
 
 **Acceptance criteria:**
 
-- [x] `LICENSE` is the GNU AGPLv3 text
-- [x] Package metadata uses `AGPL-3.0-or-later`
-- [x] README, CONTRIBUTING, CHANGELOG, and SECURITY exist and match the current foundation
+- [ ] Enrollment shows a local QR and verifies a TOTP code
+- [ ] Backup codes are shown to the user during enrollment
+- [ ] Challenge UI accepts TOTP and does not send the TOTP URI to a third party
 
 **Verification:**
 
-- [x] Manual check: `LICENSE` matches AGPLv3
-- [x] Manual check: README documents local and Docker commands
-- [x] Manual check: no paid service is described as required
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: QR is rendered in the browser from the local URI
+
+**Dependencies:** Task 6, Task 7
+
+**Files likely touched:**
+
+- `apps/web/src/components/auth/`
+- `apps/web/src/app/app.tsx`
+- `apps/web/package.json`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Checkpoint: After Tasks 5-8
+
+- [ ] Password-only login cannot open the workspace
+- [ ] TOTP or an unused backup code completes sign-in
+- [ ] Signed-in shell still has no fake figures
+
+## Task 9: Add backup-code recovery and honest email-limitation copy
+
+**Description:** Let a user complete sign-in with an unused backup code. Recovery screens state that email reset is unavailable until a sending domain is authorised.
+
+**Acceptance criteria:**
+
+- [ ] An unused backup code completes the second factor and cannot be reused
+- [ ] Recovery UI does not claim that email was sent
+- [ ] Authenticated password change remains available
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: recovery copy names the email limitation
 
 **Dependencies:** Task 8
 
 **Files likely touched:**
 
-- `LICENSE`
-- `README.md`
-- `CONTRIBUTING.md`
-- `CHANGELOG.md`
-- `SECURITY.md`
+- `apps/web/src/components/auth/`
+- `apps/api/src/app.test.ts`
+- `apps/web/src/app/app.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 10: Add deployment, security, privacy drafts, and feature checklist
+## Task 10: Add session list, session revoke, and password change
 
-**Description:** Write the remaining foundation docs. Mark privacy and terms drafts for legal review.
+**Description:** Let a signed-in user list sessions, revoke another session, and change password with the current password.
 
 **Acceptance criteria:**
 
-- [x] Cloud, Docker, and backup docs describe the actual foundation behaviour
-- [x] Security model and privacy/compliance drafts exist and are not launch clearance
-- [x] Feature checklist tracks every product-brief feature without marking later modules complete
+- [ ] Session list shows active sessions without exposing tokens
+- [ ] Revoking another session invalidates it
+- [ ] Password change requires the current password and can revoke other sessions
 
 **Verification:**
 
-- [x] Manual check: docs mention free-tier limits and ask-first deploy
-- [x] Manual check: privacy draft says legal review is required
-- [x] Manual check: aggregation and asset tracking remain excluded
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] `pnpm --filter @monvra/web test`
 
-**Dependencies:** Task 4, Task 5, Task 8
+**Dependencies:** Task 8
 
 **Files likely touched:**
 
-- `docs/deployment/CLOUD-DEPLOYMENT.md`
-- `docs/deployment/BACKUP-AND-RECOVERY.md`
+- `apps/web/src/components/auth/`
+- `apps/api/src/app.test.ts`
+- `apps/web/src/app/app.tsx`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 11: Add passkeys without skipping TOTP
+
+**Description:** Add the Better Auth passkey plugin. Users can register a passkey from an authenticated session and start sign-in with it. TOTP is still required before workspace access.
+
+**Acceptance criteria:**
+
+- [ ] An authenticated user can add a passkey
+- [ ] Passkey sign-in still requires TOTP before the workspace opens
+- [ ] Passkey tables exist in Postgres and D1 migrations
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: passkey flow does not skip TOTP
+
+**Dependencies:** Task 8
+
+**Files likely touched:**
+
+- `apps/api/src/auth.ts`
+- `apps/api/package.json`
+- `apps/web/src/components/auth/`
+- identity migrations
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 12: Add profile, locale, timezone, and currency preferences
+
+**Description:** Store and edit display name, locale, timezone, and primary currency. New users receive the documented defaults. Unauthenticated preference requests fail closed.
+
+**Acceptance criteria:**
+
+- [ ] New users default to International English, `Asia/Colombo`, and `LKR`
+- [ ] The signed-in user can update those preferences
+- [ ] Unauthenticated preference requests are rejected
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: changing currency does not convert or invent amounts
+
+**Dependencies:** Task 8
+
+**Files likely touched:**
+
+- `apps/api/src/app.ts`
+- `apps/api/src/app.test.ts`
+- `apps/web/src/components/auth/`
+- identity migrations
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 13: Add identity export, account deletion, and local operator recovery
+
+**Description:** Export identity and preference data, delete the account after password confirmation, and document a local operator recovery path for the dogfood database.
+
+**Acceptance criteria:**
+
+- [ ] Export returns identity and preference data without secrets
+- [ ] Account deletion requires the password and removes identity records
+- [ ] Operator recovery is local, documented, and not a public unauthenticated HTTP reset
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: operator path is documented and not exposed as a public reset endpoint
+
+**Dependencies:** Task 10, Task 12
+
+**Files likely touched:**
+
+- `apps/api/src/app.ts`
+- `apps/api/src/app.test.ts`
+- `apps/web/src/components/auth/`
+- `docs/deployment/DOCKER-DEPLOYMENT.md`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Checkpoint: After Tasks 9-13
+
+- [ ] Recovery works without outbound email
+- [ ] Preferences persist with the documented defaults
+- [ ] Export and deletion work for identity records only
+
+## Task 14: Enforce rate limits, optional Turnstile, and no `/api` service-worker cache
+
+**Description:** Keep Better Auth rate limiting on, enforce Turnstile only when keys exist, and stop the PWA worker from caching API or authenticated responses.
+
+**Acceptance criteria:**
+
+- [ ] Registration, login, and TOTP endpoints are rate-limited
+- [ ] Turnstile is required when keys are configured and skipped only as a documented gap when they are absent
+- [ ] The service worker does not cache `/api/*`
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: no Cloudflare or Turnstile account was created
+
+**Dependencies:** Task 7, Task 8
+
+**Files likely touched:**
+
+- `apps/api/src/auth.ts`
+- `apps/web/vite.config.ts`
+- `apps/web/src/components/auth/`
+- `.env.example`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 15: Update identity docs, security model, privacy draft, and checklist
+
+**Description:** Update repository docs so they describe the identity behaviour and the email, Turnstile, and Workers CPU limitations.
+
+**Acceptance criteria:**
+
+- [ ] README, CHANGELOG, SECURITY, security model, and privacy draft match identity behaviour
+- [ ] Feature checklist marks identity items implemented only where they work
+- [ ] Docs still say legal review is required and cloud deploy is ask-first
+
+**Verification:**
+
+- [ ] Manual check: docs do not claim email delivery or production deploy
+- [ ] Manual check: checklist still excludes bank aggregation and asset tracking
+
+**Dependencies:** Task 13, Task 14
+
+**Files likely touched:**
+
+- `README.md`
+- `CHANGELOG.md`
+- `SECURITY.md`
 - `docs/security/SECURITY-MODEL.md`
-- `docs/security/PRIVACY-AND-COMPLIANCE.md`
 - `docs/FEATURE-CHECKLIST.md`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 11: Review foundation against the spec
+## Task 16: Review identity against the spec
 
-**Description:** Run the spec success criteria and fix gaps without expanding into later modules.
+**Description:** Run the identity success criteria and fix gaps without expanding into later modules.
 
 **Acceptance criteria:**
 
-- [x] Spec success criteria 1–17 pass
-- [x] No identity, FX, ledger, or fake dashboard was added
-- [x] No Cloudflare account, deploy, or paid service was created
+- [ ] Spec success criteria 1–18 pass
+- [ ] No FX, ledger, household, or fake dashboard was added
+- [ ] No Cloudflare account, deploy, paid service, or claimed email delivery was created
 
 **Verification:**
 
-- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [x] `pnpm test:e2e`
-- [x] `docker compose up --build` and health check
-- [x] Manual check: `git check-ignore -v resources`
+- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [ ] `pnpm test:e2e`
+- [ ] Docker Compose register and sign-in path
+- [ ] Manual check: `resources/` remains gitignored
 
-**Dependencies:** Task 9, Task 10
+**Dependencies:** Task 15
 
 **Files likely touched:**
 
-- Foundation files only if a success criterion fails
+- Identity files only if a success criterion fails
 
 **Estimated scope:** Medium: review plus small fixes
 
 ## Checkpoint: Complete
 
-- [x] All acceptance criteria met
-- [x] Spec success criteria met
-- [x] Ready for review
+- [ ] All acceptance criteria met
+- [ ] Spec success criteria met
+- [ ] Ready for review
