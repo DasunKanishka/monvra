@@ -65,7 +65,7 @@ See `tasks/todo.md`.
 
 ### Phase 1: Domain and schema
 
-- [ ] Task 1: Add same-currency journal balancing and integer postings
+- [x] Task 1: Add same-currency journal balancing and integer postings
 - [ ] Task 2: Add transfer, split, card-payment, opening-balance, and reversal builders
 - [ ] Task 3: Add cross-currency posting through FX clearing
 - [ ] Task 4: Add ledger migrations for PostgreSQL and D1

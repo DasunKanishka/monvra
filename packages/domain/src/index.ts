@@ -23,4 +23,11 @@ export {
   type RateRatio,
   type RateSource,
 } from './rate.js';
+export {
+  assertBalancedJournal,
+  createPostingLine,
+  type JournalDraft,
+  type PostingDirection,
+  type PostingLine,
+} from './journal.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';

@@ -9,14 +9,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] A same-currency journal with equal debit and credit minor units is accepted
-- [ ] An unbalanced journal, a one-line journal, and a zero or negative posting are rejected
-- [ ] Posting amounts stay integers; a non-integer amount is rejected
+- [x] A same-currency journal with equal debit and credit minor units is accepted
+- [x] An unbalanced journal, a one-line journal, and a zero or negative posting are rejected
+- [x] Posting amounts stay integers; a non-integer amount is rejected
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: `packages/domain` still has no host imports
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: `packages/domain` still has no host imports
 
 **Dependencies:** None
 
