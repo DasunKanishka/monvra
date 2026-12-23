@@ -73,7 +73,7 @@ See `tasks/todo.md`.
 
 - [x] Task 5: Add login, logout, and session-cookie behaviour
 - [x] Task 6: Add login and logout UI and gate the shell
-- [ ] Task 7: Require TOTP enrollment and challenge before workspace access
+- [x] Task 7: Require TOTP enrollment and challenge before workspace access
 - [ ] Task 8: Add TOTP UI, local QR enrollment, and backup-code display
 
 ### Checkpoint: TOTP gate

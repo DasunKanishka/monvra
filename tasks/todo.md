@@ -174,14 +174,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] New users must enroll TOTP before workspace access
-- [ ] Password-only sign-in does not create a usable workspace session
-- [ ] Repeated failed second-factor attempts trigger the documented lockout
+- [x] New users must enroll TOTP before workspace access
+- [x] Password-only sign-in does not create a usable workspace session
+- [x] Repeated failed second-factor attempts trigger the documented lockout
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: TOTP secrets are absent from logs
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: TOTP secrets are absent from logs
 
 **Dependencies:** Task 5
 

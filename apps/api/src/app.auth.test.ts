@@ -40,7 +40,13 @@ function cookieHeader(response: Response): string {
   return response.headers
     .getSetCookie()
     .map((cookie) => cookie.split(';', 1)[0])
-    .filter((cookie): cookie is string => Boolean(cookie))
+    .filter((cookie): cookie is string => {
+      if (!cookie) {
+        return false;
+      }
+      const value = cookie.split('=', 2)[1];
+      return Boolean(value);
+    })
     .join('; ');
 }
 
@@ -241,4 +247,153 @@ test('session cookies are HTTP-only and Secure when production cookies are requi
   const productionCookie = sessionCookie(productionSignup);
   expect(productionCookie).toMatch(/HttpOnly/i);
   expect(productionCookie).toMatch(/Secure/i);
+});
+
+async function enrollTotp(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+): Promise<{ cookies: string; secret: string }> {
+  const enabled = await app.request('/api/auth/two-factor/enable', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ password, method: 'totp' }),
+  });
+  expect(enabled.status).toBe(200);
+  const enrollment = (await enabled.json()) as { totpURI?: string };
+  const secretMatch = enrollment.totpURI?.match(/secret=([^&]+)/i);
+  expect(secretMatch?.[1]).toBeTruthy();
+  const verified = await app.request('/api/auth/two-factor/verify-totp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookieHeader(enabled) || cookies,
+    },
+    body: JSON.stringify({ code: totpCode(secretMatch![1]!) }),
+  });
+  expect(verified.status).toBe(200);
+  return {
+    cookies: cookieHeader(verified) || cookies,
+    secret: secretMatch![1]!,
+  };
+}
+
+test('new users cannot open the workspace before TOTP enrollment', async () => {
+  const app = createTestApp();
+  const registered = await signUp(
+    app,
+    `workspace-new-${Date.now()}@example.com`,
+  );
+  expect(registered.status).toBe(200);
+
+  const anonymous = await app.request('/api/workspace');
+  expect(anonymous.status).toBe(401);
+
+  const workspace = await app.request('/api/workspace', {
+    headers: { origin, cookie: cookieHeader(registered) },
+  });
+  expect(workspace.status).toBe(403);
+});
+
+test('password-only sign-in cannot open the workspace after TOTP enrollment', async () => {
+  const app = createTestApp();
+  const email = `workspace-totp-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const enrolled = await enrollTotp(app, cookieHeader(registered));
+
+  const opened = await app.request('/api/workspace', {
+    headers: { origin, cookie: enrolled.cookies },
+  });
+  expect(opened.status).toBe(200);
+
+  await app.request('/api/auth/sign-out', {
+    method: 'POST',
+    headers: { origin, cookie: enrolled.cookies },
+  });
+
+  const challenged = await app.request('/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  expect(challenged.status).toBe(200);
+  expect(
+    ((await challenged.json()) as { twoFactorRedirect?: boolean })
+      .twoFactorRedirect,
+  ).toBe(true);
+
+  const blocked = await app.request('/api/workspace', {
+    headers: { origin, cookie: cookieHeader(challenged) },
+  });
+  expect(blocked.status).toBe(401);
+});
+
+test('repeated failed second-factor attempts lock the account', async () => {
+  const app = createTestApp();
+  const email = `lockout-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const enrolled = await enrollTotp(app, cookieHeader(registered));
+  await app.request('/api/auth/sign-out', {
+    method: 'POST',
+    headers: { origin, cookie: enrolled.cookies },
+  });
+
+  let failures = 0;
+  while (failures < 10) {
+    const challenged = await app.request('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+      },
+      body: JSON.stringify({ email, password }),
+    });
+    expect(challenged.status).toBe(200);
+    const challengeCookies = cookieHeader(challenged);
+
+    for (let attempt = 0; attempt < 5 && failures < 10; attempt += 1) {
+      const failed = await app.request('/api/auth/two-factor/verify-totp', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin,
+          cookie: challengeCookies,
+        },
+        body: JSON.stringify({ code: '000000' }),
+      });
+      expect(failed.status).toBe(401);
+      failures += 1;
+    }
+  }
+
+  const lockedChallenge = await app.request('/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  expect(lockedChallenge.status).toBe(200);
+
+  const locked = await app.request('/api/auth/two-factor/verify-totp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookieHeader(lockedChallenge),
+    },
+    body: JSON.stringify({ code: '000000' }),
+  });
+  expect(locked.status).toBe(429);
+  expect(((await locked.json()) as { code?: string }).code).toBe(
+    'ACCOUNT_TEMPORARILY_LOCKED',
+  );
 });
