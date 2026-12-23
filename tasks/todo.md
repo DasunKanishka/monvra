@@ -149,14 +149,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Login and logout work from the UI
-- [ ] Signed-out users cannot open the authenticated workspace
-- [ ] The shell still shows no fake balances, transactions, or charts
+- [x] Login and logout work from the UI
+- [x] Signed-out users cannot open the authenticated workspace
+- [x] The shell still shows no fake balances, transactions, or charts
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: later modules remain unavailable after login
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: later modules remain unavailable after login
 
 **Dependencies:** Task 4, Task 5
 

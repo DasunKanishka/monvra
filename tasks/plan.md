@@ -72,7 +72,7 @@ See `tasks/todo.md`.
 ### Phase 2: Sessions and mandatory TOTP
 
 - [x] Task 5: Add login, logout, and session-cookie behaviour
-- [ ] Task 6: Add login and logout UI and gate the shell
+- [x] Task 6: Add login and logout UI and gate the shell
 - [ ] Task 7: Require TOTP enrollment and challenge before workspace access
 - [ ] Task 8: Add TOTP UI, local QR enrollment, and backup-code display
 
