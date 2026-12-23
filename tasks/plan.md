@@ -115,7 +115,7 @@ See `tasks/todo.md`.
 
 ### Phase 5: Verification, docs, review
 
-- [ ] Task 14: Add ledger e2e coverage and keep later modules unavailable
+- [x] Task 14: Add ledger e2e coverage and keep later modules unavailable
 - [ ] Task 15: Update ledger docs, security model, privacy draft, and checklist
 - [ ] Task 16: Review ledger against the spec
 

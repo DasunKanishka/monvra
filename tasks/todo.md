@@ -371,15 +371,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Enrolled user creates an LKR cash account, posts an expense, and sees the derived balance
-- [ ] Keyboard can complete expense entry
-- [ ] Imports, budgets, and reports remain unavailable and no fake figures appear
-- [ ] axe or equivalent runs on the ledger screens
+- [x] Enrolled user creates an LKR cash account, posts an expense, and sees the derived balance
+- [x] Keyboard can complete expense entry
+- [x] Imports, budgets, and reports remain unavailable and no fake figures appear
+- [x] axe or equivalent runs on the ledger screens
 
 **Verification:**
 
-- [ ] `pnpm test:e2e`
-- [ ] Manual check: mobile viewport still reaches accounts and transactions
+- [x] `pnpm test:e2e`
+- [x] Manual check: mobile viewport still reaches accounts and transactions
 
 **Dependencies:** Task 10, Task 11, Task 12, Task 13
 
