@@ -98,7 +98,7 @@ See `tasks/todo.md`.
 
 ### Phase 4: Hardening, docs, review
 
-- [ ] Task 14: Enforce rate limits, optional Turnstile, and no `/api` service-worker cache
+- [x] Task 14: Enforce rate limits, optional Turnstile, and no `/api` service-worker cache
 - [ ] Task 15: Update identity docs, security model, privacy draft, and checklist
 - [ ] Task 16: Review identity against the spec
 

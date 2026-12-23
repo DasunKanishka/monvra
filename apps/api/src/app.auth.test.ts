@@ -888,3 +888,164 @@ test('operator recovery is not a public HTTP reset', async () => {
   });
   expect(passwordReset.status).toBeGreaterThanOrEqual(400);
 });
+
+function createRateLimitedApp(
+  turnstileSecret?: string,
+  turnstileSiteKey?: string,
+) {
+  const auth = createAuth({
+    database: pool,
+    secret,
+    baseURL: 'http://127.0.0.1:8787',
+    rateLimit: true,
+    turnstileSecret,
+  });
+  return createApp({
+    env: { MONVRA_ENV: 'test' },
+    persistence: { health: async () => 'up' },
+    auth,
+    database: pool,
+    turnstileSiteKey,
+  });
+}
+
+test('registration, login, and TOTP endpoints are rate-limited', async () => {
+  await pool.query('DELETE FROM "rateLimit"');
+  const setupApp = createTestApp();
+  const email = `limit-${Date.now()}@example.com`;
+  const registered = await signUp(setupApp, email);
+  const enrolled = await enrollTotp(setupApp, cookieHeader(registered));
+  await pool.query('DELETE FROM "rateLimit"');
+
+  const app = createRateLimitedApp();
+  const signUpStatuses: number[] = [];
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await app.request('/api/auth/sign-up/email', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        'x-forwarded-for': '203.0.113.10',
+      },
+      body: JSON.stringify({
+        name: 'Owner',
+        email: `limit-signup-${Date.now()}-${attempt}@example.com`,
+        password,
+      }),
+    });
+    signUpStatuses.push(response.status);
+  }
+  expect(signUpStatuses).toContain(429);
+
+  await pool.query('DELETE FROM "rateLimit"');
+  const signInStatuses: number[] = [];
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await app.request('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        'x-forwarded-for': '203.0.113.11',
+      },
+      body: JSON.stringify({ email, password: 'wrong-password-12' }),
+    });
+    signInStatuses.push(response.status);
+  }
+  expect(signInStatuses).toContain(429);
+
+  await pool.query('DELETE FROM "rateLimit"');
+  const challenge = await app.request('/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      'x-forwarded-for': '203.0.113.12',
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  expect(challenge.status).toBe(200);
+  const challengeCookies = cookieHeader(challenge) || enrolled.cookies;
+  const totpStatuses: number[] = [];
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await app.request('/api/auth/two-factor/verify-totp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: challengeCookies,
+        'x-forwarded-for': '203.0.113.12',
+      },
+      body: JSON.stringify({ code: '000000' }),
+    });
+    totpStatuses.push(response.status);
+  }
+  expect(totpStatuses).toContain(429);
+});
+
+test('Turnstile is skipped when keys are absent and required when configured', async () => {
+  const openApp = createRateLimitedApp();
+  const allowed = await signUp(
+    openApp,
+    `turnstile-open-${Date.now()}@example.com`,
+  );
+  expect(allowed.status).toBe(200);
+
+  const openOptions = await openApp.request('/api/bot-protection', {
+    headers: { origin },
+  });
+  expect(openOptions.status).toBe(200);
+  expect(await openOptions.json()).toEqual({ turnstileSiteKey: null });
+
+  const guarded = createRateLimitedApp(
+    '1x0000000000000000000000000000000AA',
+    '1x00000000000000000000AA',
+  );
+  const blockedSignUp = await guarded.request('/api/auth/sign-up/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      email: `turnstile-blocked-${Date.now()}@example.com`,
+      password,
+    }),
+  });
+  expect(blockedSignUp.status).toBe(400);
+
+  const blockedSignIn = await guarded.request('/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({
+      email: 'owner@example.com',
+      password,
+    }),
+  });
+  expect(blockedSignIn.status).toBe(400);
+
+  const guardedOptions = await guarded.request('/api/bot-protection', {
+    headers: { origin },
+  });
+  expect(await guardedOptions.json()).toEqual({
+    turnstileSiteKey: '1x00000000000000000000AA',
+  });
+
+  const accepted = await guarded.request('/api/auth/sign-up/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      'x-captcha-response': 'XXXX.DUMMY.TOKEN.XXXX',
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      email: `turnstile-ok-${Date.now()}@example.com`,
+      password,
+    }),
+  });
+  expect(accepted.status).toBe(200);
+});

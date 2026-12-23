@@ -14,9 +14,15 @@ type CreateAppOptions = {
   persistence: PersistencePort;
   auth?: AuthInstance | undefined;
   database?: Pool | undefined;
+  turnstileSiteKey?: string | undefined;
 };
 
-export function createApp({ persistence, auth, database }: CreateAppOptions) {
+export function createApp({
+  persistence,
+  auth,
+  database,
+  turnstileSiteKey,
+}: CreateAppOptions) {
   const app = new Hono();
 
   app.use(
@@ -28,6 +34,10 @@ export function createApp({ persistence, auth, database }: CreateAppOptions) {
         frameAncestors: ["'none'"],
       },
     }),
+  );
+
+  app.get('/api/bot-protection', (c) =>
+    c.json({ turnstileSiteKey: turnstileSiteKey ?? null }),
   );
 
   app.get('/health', async (c) => {

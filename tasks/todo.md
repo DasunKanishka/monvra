@@ -367,15 +367,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Registration, login, and TOTP endpoints are rate-limited
-- [ ] Turnstile is required when keys are configured and skipped only as a documented gap when they are absent
-- [ ] The service worker does not cache `/api/*`
+- [x] Registration, login, and TOTP endpoints are rate-limited
+- [x] Turnstile is required when keys are configured and skipped only as a documented gap when they are absent
+- [x] The service worker does not cache `/api/*`
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: no Cloudflare or Turnstile account was created
+- [x] `pnpm --filter @monvra/api test`
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: no Cloudflare or Turnstile account was created
 
 **Dependencies:** Task 7, Task 8
 

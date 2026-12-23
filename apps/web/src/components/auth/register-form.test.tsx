@@ -63,12 +63,38 @@ test('shows validation errors and does not call the API for a short password', a
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Password must be at least 12 characters.',
   );
-  expect(fetchMock).not.toHaveBeenCalled();
+  expect(fetchMock).not.toHaveBeenCalledWith(
+    '/api/auth/sign-up/email',
+    expect.anything(),
+  );
   expect(
     screen.queryByRole('heading', {
       name: 'Authenticator enrollment required',
     }),
   ).not.toBeInTheDocument();
+});
+
+test('documents the missing bot check when Turnstile is not configured', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo) => {
+      if (String(input) === '/api/bot-protection') {
+        return {
+          ok: true,
+          json: async () => ({ turnstileSiteKey: null }),
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    }),
+  );
+
+  render(<RegisterForm />);
+
+  expect(
+    await screen.findByText(
+      /bot check is not configured. registration is still rate-limited/i,
+    ),
+  ).toBeInTheDocument();
 });
 
 test('shows an API error without claiming success', async () => {

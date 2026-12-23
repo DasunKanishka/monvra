@@ -23,6 +23,8 @@ PORT=8787
 DATABASE_URL=postgres://monvra:monvra@db:5432/monvra
 ```
 
+Turnstile keys are optional. When `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY` are absent, registration and login stay rate-limited and the UI records that the bot check is not configured. Creating a Cloudflare or Turnstile account remains ask-first.
+
 Those database credentials are local development defaults from `docker-compose.yml`. Change them before using Compose on a shared host. Compose does not read `.env.local`.
 
 Foundation migrations create only `schema_migrations`. Ledger tables belong to the `ledger` module.

@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { BotCheck, useTurnstileSiteKey } from './bot-protection';
 
 const MIN_PASSWORD_LENGTH = 12;
 
@@ -12,6 +13,11 @@ export function RegisterForm({ onRegistered }: RegisterFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [registered, setRegistered] = useState(false);
   const [pending, setPending] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const siteKey = useTurnstileSiteKey();
+  const onCaptchaToken = useCallback((token: string | null) => {
+    setCaptchaToken(token);
+  }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -30,13 +36,20 @@ export function RegisterForm({ onRegistered }: RegisterFormProps) {
       setError('Password must be at least 12 characters.');
       return;
     }
+    if (siteKey && !captchaToken) {
+      setError('Complete the bot check and try again.');
+      return;
+    }
 
     setPending(true);
     try {
       const response = await fetch('/api/auth/sign-up/email', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          ...(captchaToken ? { 'x-captcha-response': captchaToken } : {}),
+        },
         body: JSON.stringify({ name, email, password }),
       });
 
@@ -100,6 +113,11 @@ export function RegisterForm({ onRegistered }: RegisterFormProps) {
           label="Password"
           type="password"
           autoComplete="new-password"
+        />
+        <BotCheck
+          siteKey={siteKey}
+          missingCopy="Bot check is not configured. Registration is still rate-limited."
+          onToken={onCaptchaToken}
         />
         {error ? (
           <p role="alert" className="text-sm text-ink">

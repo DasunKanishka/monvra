@@ -6,7 +6,7 @@ import {
   getSessionFromCtx,
   isAPIError,
 } from 'better-auth/api';
-import { twoFactor } from 'better-auth/plugins';
+import { captcha, twoFactor } from 'better-auth/plugins';
 import type { Pool } from 'pg';
 import { logInfo, redactLogText } from './log.js';
 
@@ -16,6 +16,7 @@ type CreateAuthOptions = {
   baseURL?: string | undefined;
   secureCookies?: boolean | undefined;
   rateLimit?: boolean | undefined;
+  turnstileSecret?: string | undefined;
 };
 
 const passkeyManagementPaths = new Set([
@@ -76,6 +77,7 @@ export function createAuth({
   baseURL,
   secureCookies,
   rateLimit = true,
+  turnstileSecret,
 }: CreateAuthOptions): MonvraAuth {
   return betterAuth({
     appName: 'Monvra',
@@ -231,6 +233,15 @@ export function createAuth({
           'http://localhost:8787',
         ],
       }),
+      // Source: https://better-auth.com/docs/plugins/captcha
+      ...(turnstileSecret
+        ? [
+            captcha({
+              provider: 'cloudflare-turnstile',
+              secretKey: turnstileSecret,
+            }),
+          ]
+        : []),
     ],
   }) as unknown as MonvraAuth;
 }

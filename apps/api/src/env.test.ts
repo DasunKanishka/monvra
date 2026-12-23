@@ -41,3 +41,24 @@ test('accepts a valid identity environment', () => {
     }).DATABASE_URL,
   ).toBe('postgres://monvra:monvra@127.0.0.1:5432/monvra');
 });
+
+test('accepts optional Turnstile keys and rejects a partial pair', () => {
+  expect(
+    parseEnv({
+      MONVRA_ENV: 'development',
+      BETTER_AUTH_SECRET: validSecret,
+      TURNSTILE_SECRET_KEY: 'secret',
+      TURNSTILE_SITE_KEY: 'site',
+    }),
+  ).toMatchObject({
+    TURNSTILE_SECRET_KEY: 'secret',
+    TURNSTILE_SITE_KEY: 'site',
+  });
+  expect(() =>
+    parseEnv({
+      MONVRA_ENV: 'development',
+      BETTER_AUTH_SECRET: validSecret,
+      TURNSTILE_SECRET_KEY: 'secret',
+    }),
+  ).toThrow('Invalid environment');
+});

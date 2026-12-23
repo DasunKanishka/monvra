@@ -37,8 +37,10 @@ const app = pool
         secret: env.BETTER_AUTH_SECRET,
         baseURL: process.env.BETTER_AUTH_URL ?? `http://127.0.0.1:${env.PORT}`,
         secureCookies: env.MONVRA_ENV === 'production',
+        turnstileSecret: env.TURNSTILE_SECRET_KEY,
       }),
       database: pool,
+      turnstileSiteKey: env.TURNSTILE_SITE_KEY,
     })
   : createApp({
       env,
