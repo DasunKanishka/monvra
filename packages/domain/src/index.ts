@@ -38,4 +38,9 @@ export {
   buildTransferJournal,
   reverseJournal,
 } from './posting.js';
+export {
+  buildCrossCurrencyTransferJournal,
+  type CrossCurrencyPosting,
+  type CrossCurrencyTransferInput,
+} from './cross-currency.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';

@@ -45,30 +45,31 @@ export function assertBalancedJournal(journal: JournalDraft): void {
     throw new Error('Posted journal must have at least two postings');
   }
 
-  const currency = journal.lines[0]?.amount.currency;
-  let debitTotal = 0;
-  let creditTotal = 0;
+  const totals = new Map<string, { debit: number; credit: number }>();
 
   for (const line of journal.lines) {
-    if (line.amount.currency !== currency) {
-      throw new Error('Same-currency journal cannot mix currencies');
-    }
     if (
       !Number.isInteger(line.amount.amountMinor) ||
       line.amount.amountMinor <= 0
     ) {
       throw new Error('Posting amount must be a positive integer');
     }
-    if (line.direction === 'debit') {
-      debitTotal += line.amount.amountMinor;
-    } else if (line.direction === 'credit') {
-      creditTotal += line.amount.amountMinor;
-    } else {
+    if (line.direction !== 'debit' && line.direction !== 'credit') {
       throw new Error('Posting direction must be debit or credit');
     }
+
+    const current = totals.get(line.amount.currency) ?? { debit: 0, credit: 0 };
+    if (line.direction === 'debit') {
+      current.debit += line.amount.amountMinor;
+    } else {
+      current.credit += line.amount.amountMinor;
+    }
+    totals.set(line.amount.currency, current);
   }
 
-  if (debitTotal !== creditTotal) {
-    throw new Error('Journal debits must equal credits');
+  for (const total of totals.values()) {
+    if (total.debit !== total.credit) {
+      throw new Error('Journal debits must equal credits');
+    }
   }
 }

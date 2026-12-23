@@ -60,14 +60,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] A cross-currency transfer stores the integer rate ratio, source, and effective date
-- [ ] The journal balances through FX clearing and exchange-difference accounts
-- [ ] A missing rate fails closed and does not invent 1:1
+- [x] A cross-currency transfer stores the integer rate ratio, source, and effective date
+- [x] The journal balances through FX clearing and exchange-difference accounts
+- [x] A missing rate fails closed and does not invent 1:1
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: original amounts and currencies stay on the posting result
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: original amounts and currencies stay on the posting result
 
 **Dependencies:** Task 2
 
