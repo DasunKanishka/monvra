@@ -67,11 +67,11 @@ See `tasks/todo.md`.
 - [x] Missing `BETTER_AUTH_SECRET` fails closed
 - [x] Identity migrations apply on PostgreSQL
 - [x] A visitor can register on the local path
-- [ ] Review with human before login and TOTP work
+- [x] Review with human before login and TOTP work
 
 ### Phase 2: Sessions and mandatory TOTP
 
-- [ ] Task 5: Add login, logout, and session-cookie behaviour
+- [x] Task 5: Add login, logout, and session-cookie behaviour
 - [ ] Task 6: Add login and logout UI and gate the shell
 - [ ] Task 7: Require TOTP enrollment and challenge before workspace access
 - [ ] Task 8: Add TOTP UI, local QR enrollment, and backup-code display

@@ -8,6 +8,7 @@ type CreateAuthOptions = {
   secret?: string | undefined;
   baseURL?: string | undefined;
   secureCookies?: boolean | undefined;
+  rateLimit?: boolean | undefined;
 };
 
 export function createAuth({
@@ -15,6 +16,7 @@ export function createAuth({
   secret,
   baseURL,
   secureCookies,
+  rateLimit = true,
 }: CreateAuthOptions) {
   return betterAuth({
     appName: 'Monvra',
@@ -49,7 +51,7 @@ export function createAuth({
       },
     },
     rateLimit: {
-      enabled: true,
+      enabled: rateLimit,
       storage: 'database',
     },
     telemetry: {

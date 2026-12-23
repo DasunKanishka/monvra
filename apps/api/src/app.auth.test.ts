@@ -1,40 +1,104 @@
+import { createHmac } from 'node:crypto';
 import { migratePostgres } from '@monvra/infra-db';
 import { Pool } from 'pg';
-import { afterAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createApp } from './app.js';
 import { createAuth } from './auth.js';
 
 const databaseUrl =
   process.env.DATABASE_URL ?? 'postgres://monvra:monvra@127.0.0.1:5432/monvra';
 const secret = 'test-only-better-auth-secret-value';
+const origin = 'http://127.0.0.1:5173';
+const password = 'correct-horse-battery';
 const pool = new Pool({ connectionString: databaseUrl });
+
+beforeAll(async () => {
+  await migratePostgres(pool);
+  await pool.query('DELETE FROM "rateLimit"');
+});
 
 afterAll(async () => {
   await pool.end();
 });
 
-test('registers a user and stores a hashed credential', async () => {
-  await migratePostgres(pool);
-
+function createTestApp(secureCookies = false) {
   const auth = createAuth({
     database: pool,
     secret,
     baseURL: 'http://127.0.0.1:8787',
-    secureCookies: false,
+    secureCookies,
+    rateLimit: false,
   });
-  const app = createApp({
+  return createApp({
     env: { MONVRA_ENV: 'test' },
     persistence: { health: async () => 'up' },
     auth,
   });
+}
 
-  const email = `owner-${Date.now()}@example.com`;
-  const password = 'correct-horse-battery';
-  const response = await app.request('/api/auth/sign-up/email', {
+function cookieHeader(response: Response): string {
+  return response.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(';', 1)[0])
+    .filter((cookie): cookie is string => Boolean(cookie))
+    .join('; ');
+}
+
+function sessionCookie(response: Response): string | undefined {
+  return response.headers
+    .getSetCookie()
+    .find(
+      (cookie) =>
+        cookie.startsWith('better-auth.session_token=') ||
+        cookie.startsWith('__Secure-better-auth.session_token='),
+    );
+}
+
+function hasUsableSessionCookie(response: Response): boolean {
+  const cookie = sessionCookie(response);
+  if (!cookie) {
+    return false;
+  }
+  const value = cookie.split(';', 1)[0]?.split('=', 2)[1];
+  return Boolean(value) && !/Max-Age=0/i.test(cookie);
+}
+
+function decodeBase32(input: string): Buffer {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const cleaned = input.replace(/=+$/g, '').toUpperCase();
+  let bits = '';
+  for (const character of cleaned) {
+    const value = alphabet.indexOf(character);
+    if (value === -1) {
+      throw new Error('Invalid base32 secret');
+    }
+    bits += value.toString(2).padStart(5, '0');
+  }
+  const bytes = bits.match(/.{8}/g)?.map((chunk) => Number.parseInt(chunk, 2));
+  return Buffer.from(bytes ?? []);
+}
+
+function totpCode(secretBase32: string, now = Date.now()): string {
+  const counter = Math.floor(now / 1000 / 30);
+  const buffer = Buffer.alloc(8);
+  buffer.writeBigUInt64BE(BigInt(counter));
+  const hmac = createHmac('sha1', decodeBase32(secretBase32))
+    .update(buffer)
+    .digest();
+  const offset = hmac[hmac.length - 1]! & 0xf;
+  const code = (hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
+  return String(code).padStart(6, '0');
+}
+
+async function signUp(
+  app: ReturnType<typeof createTestApp>,
+  email: string,
+): Promise<Response> {
+  return app.request('/api/auth/sign-up/email', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      origin: 'http://127.0.0.1:5173',
+      origin,
     },
     body: JSON.stringify({
       name: 'Owner',
@@ -42,6 +106,12 @@ test('registers a user and stores a hashed credential', async () => {
       password,
     }),
   });
+}
+
+test('registers a user and stores a hashed credential', async () => {
+  const app = createTestApp();
+  const email = `owner-${Date.now()}@example.com`;
+  const response = await signUp(app, email);
 
   expect(response.status).toBe(200);
   const payload = (await response.json()) as {
@@ -57,4 +127,118 @@ test('registers a user and stores a hashed credential', async () => {
   );
   expect(stored.rows[0]?.password).toBeTruthy();
   expect(stored.rows[0]?.password).not.toBe(password);
+});
+
+test('password sign-in for a TOTP-enrolled user starts a challenge, not a workspace session', async () => {
+  const app = createTestApp();
+  const email = `totp-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  expect(registered.status).toBe(200);
+  const registeredCookies = cookieHeader(registered);
+
+  const enabled = await app.request('/api/auth/two-factor/enable', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: registeredCookies,
+    },
+    body: JSON.stringify({ password, method: 'totp' }),
+  });
+  expect(enabled.status).toBe(200);
+  const enrollment = (await enabled.json()) as { totpURI?: string };
+  const secretMatch = enrollment.totpURI?.match(/secret=([^&]+)/i);
+  expect(secretMatch?.[1]).toBeTruthy();
+
+  const verified = await app.request('/api/auth/two-factor/verify-totp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookieHeader(enabled) || registeredCookies,
+    },
+    body: JSON.stringify({ code: totpCode(secretMatch![1]!) }),
+  });
+  expect(verified.status).toBe(200);
+
+  await app.request('/api/auth/sign-out', {
+    method: 'POST',
+    headers: {
+      origin,
+      cookie: cookieHeader(verified) || registeredCookies,
+    },
+  });
+
+  const signedIn = await app.request('/api/auth/sign-in/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  expect(signedIn.status).toBe(200);
+  const payload = (await signedIn.json()) as {
+    twoFactorRedirect?: boolean;
+    token?: string;
+  };
+  expect(payload.twoFactorRedirect).toBe(true);
+  expect(hasUsableSessionCookie(signedIn)).toBe(false);
+
+  const session = await app.request('/api/auth/get-session', {
+    headers: {
+      origin,
+      cookie: cookieHeader(signedIn),
+    },
+  });
+  expect(await session.json()).toBeNull();
+});
+
+test('logout clears the session cookie', async () => {
+  const app = createTestApp();
+  const email = `logout-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  expect(registered.status).toBe(200);
+
+  const loggedOut = await app.request('/api/auth/sign-out', {
+    method: 'POST',
+    headers: {
+      origin,
+      cookie: cookieHeader(registered),
+    },
+  });
+  expect(loggedOut.status).toBe(200);
+  const cleared = sessionCookie(loggedOut);
+  expect(cleared).toBeTruthy();
+  expect(cleared).toMatch(/Max-Age=0|Expires=/i);
+
+  const session = await app.request('/api/auth/get-session', {
+    headers: {
+      origin,
+      cookie: cookieHeader(loggedOut),
+    },
+  });
+  expect(await session.json()).toBeNull();
+});
+
+test('session cookies are HTTP-only and Secure when production cookies are required', async () => {
+  const localApp = createTestApp(false);
+  const localSignup = await signUp(
+    localApp,
+    `cookie-local-${Date.now()}@example.com`,
+  );
+  expect(localSignup.status).toBe(200);
+  const localCookie = sessionCookie(localSignup);
+  expect(localCookie).toMatch(/HttpOnly/i);
+  expect(localCookie).not.toMatch(/;\s*Secure/i);
+
+  const productionApp = createTestApp(true);
+  const productionSignup = await signUp(
+    productionApp,
+    `cookie-secure-${Date.now()}@example.com`,
+  );
+  expect(productionSignup.status).toBe(200);
+  const productionCookie = sessionCookie(productionSignup);
+  expect(productionCookie).toMatch(/HttpOnly/i);
+  expect(productionCookie).toMatch(/Secure/i);
 });

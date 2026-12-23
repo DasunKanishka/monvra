@@ -115,7 +115,7 @@ Plan: `tasks/plan.md`
 - [x] Missing `BETTER_AUTH_SECRET` fails closed
 - [x] Identity migrations apply on PostgreSQL
 - [x] A visitor can register on the local path
-- [ ] Review with human before login and TOTP work
+- [x] Review with human before login and TOTP work
 
 ## Task 5: Add login, logout, and session-cookie behaviour
 
@@ -123,14 +123,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Valid password sign-in for a TOTP-enrolled user starts a 2FA challenge, not a workspace session
-- [ ] Logout clears the session cookie
-- [ ] Session cookies are HTTP-only; production cookies are Secure
+- [x] Valid password sign-in for a TOTP-enrolled user starts a 2FA challenge, not a workspace session
+- [x] Logout clears the session cookie
+- [x] Session cookies are HTTP-only; production cookies are Secure
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: `localStorage` has no session token
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: `localStorage` has no session token
 
 **Dependencies:** Task 3
 
