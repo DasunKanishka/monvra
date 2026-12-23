@@ -23,8 +23,40 @@ PORT=8787
 DATABASE_URL=postgres://monvra:monvra@db:5432/monvra
 ```
 
+Turnstile keys are optional. When `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY` are absent, registration and login stay rate-limited and the UI records that the bot check is not configured. Creating a Cloudflare or Turnstile account remains ask-first.
+
 Those database credentials are local development defaults from `docker-compose.yml`. Change them before using Compose on a shared host. Compose does not read `.env.local`.
 
-Foundation migrations create only `schema_migrations`. Ledger tables belong to the `ledger` module.
+Foundation migrations create `schema_migrations`. Identity migrations add Better Auth tables. Ledger tables belong to the `ledger` module.
 
 This is not a production hardening guide. Backup and restore notes are in `docs/deployment/BACKUP-AND-RECOVERY.md`. Tested recovery belongs to `hardening`.
+
+## Local operator recovery
+
+Email reset is unavailable. There is no public HTTP operator-reset endpoint.
+
+A person with local database access can recover a dogfood account from the API package. These commands talk to PostgreSQL directly. They are not exposed through the web app.
+
+Unlock a temporary second-factor lockout:
+
+```bash
+DATABASE_URL=postgres://monvra:monvra@127.0.0.1:5432/monvra \
+  pnpm --filter @monvra/api operator-recovery -- --email owner@example.com --unlock
+```
+
+Clear TOTP so the owner can enroll again after signing in with the password:
+
+```bash
+DATABASE_URL=postgres://monvra:monvra@127.0.0.1:5432/monvra \
+  pnpm --filter @monvra/api operator-recovery -- --email owner@example.com --reset-totp
+```
+
+Set a new password without sending email. Pass the new password in the environment, not on the command line:
+
+```bash
+DATABASE_URL=postgres://monvra:monvra@127.0.0.1:5432/monvra \
+  MONVRA_OPERATOR_PASSWORD='replace-with-a-new-password' \
+  pnpm --filter @monvra/api operator-recovery -- --email owner@example.com --reset-password
+```
+
+These paths revoke sessions where needed. They do not send mail and they do not create a hosted reset page.

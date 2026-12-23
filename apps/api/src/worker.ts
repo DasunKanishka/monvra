@@ -4,6 +4,7 @@ import { parseEnv } from './env.js';
 
 type WorkerEnv = {
   MONVRA_ENV?: string;
+  BETTER_AUTH_SECRET?: string;
   DB?: {
     prepare(sql: string): {
       first(): Promise<unknown>;
@@ -26,7 +27,10 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
-    const parsed = parseEnv({ MONVRA_ENV: env.MONVRA_ENV ?? 'production' });
+    const parsed = parseEnv({
+      MONVRA_ENV: env.MONVRA_ENV ?? 'production',
+      BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
+    });
     const persistence = env.DB
       ? createD1Persistence(env.DB)
       : { health: async () => 'down' as const };

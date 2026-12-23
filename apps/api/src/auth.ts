@@ -1,0 +1,247 @@
+import { passkey } from '@better-auth/passkey';
+import { betterAuth } from 'better-auth';
+import {
+  APIError,
+  createAuthMiddleware,
+  getSessionFromCtx,
+  isAPIError,
+} from 'better-auth/api';
+import { captcha, twoFactor } from 'better-auth/plugins';
+import type { Pool } from 'pg';
+import { logInfo, redactLogText } from './log.js';
+
+type CreateAuthOptions = {
+  database?: Pool | undefined;
+  secret?: string | undefined;
+  baseURL?: string | undefined;
+  secureCookies?: boolean | undefined;
+  rateLimit?: boolean | undefined;
+  turnstileSecret?: string | undefined;
+};
+
+const passkeyManagementPaths = new Set([
+  '/passkey/generate-register-options',
+  '/passkey/verify-registration',
+  '/passkey/list-user-passkeys',
+  '/passkey/delete-passkey',
+  '/passkey/update-passkey',
+]);
+
+const secondFactorPaths = new Set([
+  '/two-factor/verify-totp',
+  '/two-factor/verify-backup-code',
+]);
+
+const trustedOrigins = [
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:4173',
+  'http://127.0.0.1:8787',
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'http://localhost:8787',
+];
+
+export type MonvraAuth = {
+  handler: (request: Request) => Promise<Response>;
+  api: {
+    getSession: (input: { headers: Headers }) => Promise<{
+      user: {
+        id: string;
+        name?: string | null;
+        twoFactorEnabled?: boolean | null;
+        locale?: string | null;
+        timeZone?: string | null;
+        primaryCurrency?: string | null;
+      };
+      session: { id: string; twoFactorVerified?: boolean | null };
+    } | null>;
+    listSessions: (input: { headers: Headers }) => Promise<
+      Array<{
+        id: string;
+        createdAt: Date;
+        expiresAt: Date;
+        userAgent?: string | null;
+        token: string;
+      }>
+    >;
+    revokeSession: (input: {
+      body: { token: string };
+      headers: Headers;
+    }) => Promise<unknown>;
+  };
+};
+
+export function createAuth({
+  database,
+  secret,
+  baseURL,
+  secureCookies,
+  rateLimit = true,
+  turnstileSecret,
+}: CreateAuthOptions): MonvraAuth {
+  return betterAuth({
+    appName: 'Monvra',
+    database,
+    secret,
+    baseURL,
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 12,
+      maxPasswordLength: 128,
+    },
+    user: {
+      deleteUser: {
+        enabled: true,
+      },
+      additionalFields: {
+        locale: {
+          type: 'string',
+          required: true,
+          defaultValue: 'en',
+          input: false,
+        },
+        timeZone: {
+          type: 'string',
+          required: true,
+          defaultValue: 'Asia/Colombo',
+          input: true,
+        },
+        primaryCurrency: {
+          type: 'string',
+          required: true,
+          defaultValue: 'LKR',
+          input: true,
+        },
+      },
+    },
+    session: {
+      additionalFields: {
+        // Source: https://better-auth.com/docs/concepts/database#extending-core-schema
+        twoFactorVerified: {
+          type: 'boolean',
+          required: true,
+          defaultValue: false,
+          input: false,
+        },
+      },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => ({
+            data: {
+              ...session,
+              twoFactorVerified: false,
+            },
+          }),
+        },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        const deletingUser = ctx.path === '/delete-user';
+        if (!deletingUser && !passkeyManagementPaths.has(ctx.path)) {
+          return;
+        }
+        const session = await getSessionFromCtx(ctx);
+        if (!session) {
+          throw new APIError('UNAUTHORIZED', {
+            message: 'Authentication required',
+          });
+        }
+        if (
+          !session.user.twoFactorEnabled ||
+          session.session.twoFactorVerified !== true
+        ) {
+          throw new APIError('FORBIDDEN', {
+            message: 'Authenticator enrollment and verification are required',
+          });
+        }
+        if (deletingUser) {
+          const password =
+            ctx.body &&
+            typeof ctx.body === 'object' &&
+            'password' in ctx.body &&
+            typeof ctx.body.password === 'string'
+              ? ctx.body.password
+              : '';
+          if (!password) {
+            throw new APIError('BAD_REQUEST', {
+              message: 'Password confirmation is required',
+            });
+          }
+        }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (
+          !secondFactorPaths.has(ctx.path) ||
+          isAPIError(ctx.context.returned)
+        ) {
+          return;
+        }
+        const current =
+          ctx.context.newSession ?? (await getSessionFromCtx(ctx));
+        const sessionId = current?.session.id;
+        if (!sessionId) {
+          return;
+        }
+        await ctx.context.adapter.update({
+          model: 'session',
+          where: [{ field: 'id', value: sessionId }],
+          update: { twoFactorVerified: true },
+        });
+      }),
+    },
+    rateLimit: {
+      enabled: rateLimit,
+      storage: 'database',
+    },
+    telemetry: {
+      enabled: false,
+    },
+    logger: {
+      level: 'warn',
+      log: (level, message, ...args) => {
+        const details = args
+          .map((value) =>
+            typeof value === 'string' ? redactLogText(value) : '[detail]',
+          )
+          .join(' ');
+        logInfo('auth', {
+          level,
+          message: redactLogText(message),
+          details: details ? redactLogText(details) : undefined,
+        });
+      },
+    },
+    advanced: {
+      // Source: https://better-auth.com/docs/reference/options#advanced
+      // Docker dogfood sets NODE_ENV=production while serving HTTP locally.
+      useSecureCookies: Boolean(secureCookies),
+    },
+    trustedOrigins,
+    plugins: [
+      twoFactor({ issuer: 'Monvra' }),
+      // Source: https://better-auth.com/docs/plugins/passkey
+      passkey({
+        // Chrome rejects WebAuthn on IP hosts, including 127.0.0.1.
+        rpID: 'localhost',
+        rpName: 'Monvra',
+        origin: [
+          'http://localhost:5173',
+          'http://localhost:4173',
+          'http://localhost:8787',
+        ],
+      }),
+      // Source: https://better-auth.com/docs/plugins/captcha
+      ...(turnstileSecret
+        ? [
+            captcha({
+              provider: 'cloudflare-turnstile',
+              secretKey: turnstileSecret,
+            }),
+          ]
+        : []),
+    ],
+  }) as unknown as MonvraAuth;
+}

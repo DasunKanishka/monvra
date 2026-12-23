@@ -9,10 +9,17 @@ test('shell is keyboard reachable and free of fake figures', async ({
     "default-src 'self'",
   );
 
-  await expect(page.getByRole('heading', { name: 'Foundation' })).toBeVisible();
-  await expect(page.getByText(/ledger is not available yet/i)).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Sign in to Monvra' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Sign in', exact: true }),
+  ).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Source code' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Foundation' })).toHaveCount(
+    0,
+  );
 
   await page.keyboard.press('Tab');
   await expect(

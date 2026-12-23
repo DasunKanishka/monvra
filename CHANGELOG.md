@@ -14,3 +14,7 @@
 - App shell with honest unavailable states, API health, and an AGPLv3 Corresponding Source offer.
 - PWA manifest and service worker for the installable shell. Offline ledger sync is not claimed.
 - Repository docs, AGPLv3 licence text, and privacy/security drafts marked for legal review.
+- Identity on the local and Docker path: registration, HTTP-only session cookies, mandatory TOTP, backup codes, passkeys that still require the second factor, session list and revoke, password change, profile preferences, identity export, and password-confirmed account deletion.
+- Better Auth rate limiting for registration, login, and TOTP. Turnstile is required only when both Turnstile keys are configured. Missing keys are a documented bot-protection gap.
+- Local operator recovery for unlock, TOTP reset, and password reset. Email delivery is not claimed.
+- The PWA service worker does not cache `/api/*` or `/health`.

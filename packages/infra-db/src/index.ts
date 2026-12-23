@@ -1,7 +1,9 @@
 export { createD1Persistence } from './d1.js';
 export {
   applyMigrations,
+  D1_MIGRATIONS,
   FOUNDATION_MIGRATIONS,
+  POSTGRES_MIGRATIONS,
   type Migration,
   type MigrationClient,
 } from './migrate.js';

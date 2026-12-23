@@ -1,7 +1,19 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AccountData } from '../components/auth/account-data';
+import { AccountSettings } from '../components/auth/account-settings';
+import { LoginForm } from '../components/auth/login-form';
+import { PreferenceSettings } from '../components/auth/preference-settings';
+import { RecoveryNotice } from '../components/auth/recovery-notice';
+import { RegisterForm } from '../components/auth/register-form';
+import { TotpChallengeForm } from '../components/auth/totp-challenge';
+import { TotpEnrollmentForm } from '../components/auth/totp-enrollment';
 import { BrandLogo } from '../components/shell/brand-logo';
 import { HealthStatus } from '../components/shell/health-status';
 import { SourceOffer } from '../components/shell/source-offer';
+import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
+import { LoadingState } from '../components/ui/loading-state';
+import { getSession, signOut, type AuthSession } from '../lib/auth';
 import { ThemeProvider } from '../theme/theme-provider';
 import { ThemeToggle } from '../theme/theme-toggle';
 
@@ -13,6 +25,35 @@ const unavailableModules = [
 ];
 
 export function App() {
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [pendingChallenge, setPendingChallenge] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const refreshSession = useCallback(async () => {
+    const nextSession = await getSession();
+    setSession(nextSession);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void refreshSession();
+  }, [refreshSession]);
+
+  async function handleSignOut() {
+    await signOut();
+    setPendingChallenge(false);
+    setSession(null);
+  }
+
+  const awaitingSecondFactor = Boolean(
+    session?.user.twoFactorEnabled &&
+    session.session.twoFactorVerified !== true,
+  );
+  const workspaceOpen = Boolean(
+    session?.user.twoFactorEnabled &&
+    session.session.twoFactorVerified === true,
+  );
+
   return (
     <ThemeProvider>
       <a
@@ -25,7 +66,14 @@ export function App() {
         <header className="border-b border-line bg-canvas">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-[var(--spacing-page)] py-4">
             <BrandLogo />
-            <ThemeToggle />
+            <div className="flex items-center gap-3">
+              {session ? (
+                <Button variant="outline" onClick={() => void handleSignOut()}>
+                  Sign out
+                </Button>
+              ) : null}
+              <ThemeToggle />
+            </div>
           </div>
         </header>
         <div className="mx-auto grid max-w-5xl gap-8 px-[var(--spacing-page)] py-8 md:grid-cols-[14rem_1fr]">
@@ -45,22 +93,70 @@ export function App() {
             </ul>
           </nav>
           <main id="content" className="flex flex-col gap-6">
-            <div>
-              <p className="text-sm uppercase tracking-[0.16em] text-muted">
-                Foundation
-              </p>
-              <h1 className="mt-2 font-serif text-4xl text-ink">Foundation</h1>
-              <p className="mt-3 max-w-2xl text-muted">
-                Own your money. Understand your future. This build provides the
-                trusted shell. Financial records are not shown until the ledger
-                exists.
-              </p>
-            </div>
-            <HealthStatus />
-            <EmptyState
-              title="No financial workspace yet"
-              description="The ledger is not available yet. Monvra will not invent figures, transactions, or charts."
-            />
+            {loading ? <LoadingState label="Checking session" /> : null}
+            {!loading && !session && !pendingChallenge ? (
+              <>
+                <div>
+                  <p className="text-sm uppercase tracking-[0.16em] text-muted">
+                    Account
+                  </p>
+                  <h1 className="mt-2 font-serif text-4xl text-ink">
+                    Sign in to Monvra
+                  </h1>
+                  <p className="mt-3 max-w-2xl text-muted">
+                    The financial workspace stays closed until you sign in and
+                    complete authenticator verification.
+                  </p>
+                </div>
+                <LoginForm
+                  onSignedIn={(result) => {
+                    if (result.twoFactorRedirect) {
+                      setPendingChallenge(true);
+                      return;
+                    }
+                    void refreshSession();
+                  }}
+                />
+                <RegisterForm onRegistered={() => void refreshSession()} />
+                <RecoveryNotice />
+              </>
+            ) : null}
+            {!loading && (pendingChallenge || awaitingSecondFactor) ? (
+              <TotpChallengeForm
+                onVerified={() => {
+                  setPendingChallenge(false);
+                  void refreshSession();
+                }}
+              />
+            ) : null}
+            {!loading && session && !session.user.twoFactorEnabled ? (
+              <TotpEnrollmentForm onEnrolled={() => void refreshSession()} />
+            ) : null}
+            {!loading && workspaceOpen ? (
+              <>
+                <div>
+                  <p className="text-sm uppercase tracking-[0.16em] text-muted">
+                    Foundation
+                  </p>
+                  <h1 className="mt-2 font-serif text-4xl text-ink">
+                    Foundation
+                  </h1>
+                  <p className="mt-3 max-w-2xl text-muted">
+                    Own your money. Understand your future. This build provides
+                    the trusted shell. Financial records are not shown until the
+                    ledger exists.
+                  </p>
+                </div>
+                <HealthStatus />
+                <EmptyState
+                  title="No financial workspace yet"
+                  description="The ledger is not available yet. Monvra will not invent figures, transactions, or charts."
+                />
+                <PreferenceSettings />
+                <AccountSettings />
+                <AccountData onDeleted={() => void handleSignOut()} />
+              </>
+            ) : null}
             <SourceOffer />
           </main>
         </div>

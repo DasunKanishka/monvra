@@ -6,25 +6,27 @@ Legal review is required before inviting anyone beyond the product owner. Resear
 
 ## Current processing
 
-The foundation shell does not collect accounts, transactions, or statements. The health endpoint reports API and persistence status only.
+The local and Docker identity path stores account name, email, password hash, TOTP enrollment state, backup codes, passkey metadata, session metadata, and locale, timezone, and currency preferences.
 
-The web app stores the selected theme in `localStorage` under `monvra-theme`. That value is a UI preference, not a session credential.
+The health endpoint reports API and persistence status only. Ledger records, statements, and sample financial data are not collected.
 
-No advertising or third-party behavioural tracking is present.
+The web app stores the selected theme in `localStorage` under `monvra-theme`. That value is a UI preference, not a session credential. Session tokens stay in HTTP-only cookies.
+
+The signed-in user can export identity and preference data and delete the account after password confirmation. Deletion removes identity records. Ledger deletion is out of scope because the ledger does not exist yet.
+
+No advertising or third-party behavioural tracking is present. Optional Turnstile, when keys exist, sends a challenge token to Cloudflare for bot checking. Creating a Turnstile widget remains ask-first.
 
 ## Intended later processing
 
-Later modules will process identity and financial records for the product owner and, after legal review, a small known circle. Sample data must not be mixed into a real workspace.
-
-Users will need export and deletion. Those flows are product requirements and are not implemented here.
+Later modules will process financial records for the product owner and, after legal review, a small known circle. Sample data must not be mixed into a real workspace.
 
 ## Cross-border and hosting
 
-Local Docker keeps data on the machine that runs Compose. A future Cloudflare deploy would process data on Cloudflare infrastructure. Processor terms were not fully re-verified in research and need legal review before circle onboarding.
+Local Docker keeps data on the machine that runs Compose. A future Cloudflare deploy would process data on Cloudflare infrastructure. Processor terms were not fully re-verified in research and need legal review before circle onboarding. Cloud deploy remains ask-first.
 
 ## Email and circle access
 
-Outbound mail to other users depends on a verified sending domain. Until that is authorised, recovery and invites that need email stay limited.
+Outbound mail to other users depends on a verified sending domain. Until that is authorised, recovery and invites that need email stay limited. Monvra does not claim that a reset, verification, or invite email was delivered. Dogfood recovery uses backup codes, authenticated password change, and a local operator path.
 
 ## What this draft does not do
 

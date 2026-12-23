@@ -51,4 +51,5 @@ Replace the placeholder D1 id with the id returned by `wrangler d1 create` befor
 - It does not create accounts or buckets.
 - It does not serve the Vite development server. Cloud hosting uses the production web build.
 - It does not claim offline ledger sync.
-- It does not add Turnstile, Cron, or identity. Those belong to later modules.
+- It does not deploy identity or Turnstile. Identity dogfood stays on the local and Docker path. Workers Free CPU may be too small for honest `scrypt` verification. Hashing is not weakened to fit that cap.
+- Cron belongs to a later module.

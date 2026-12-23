@@ -1,4 +1,5 @@
-const sensitiveKey = /authorization|cookie|password|secret|token|credential/i;
+const sensitiveKey =
+  /authorization|cookie|password|secret|token|credential|totp|otp|backup/i;
 
 export function redactLogFields(
   fields: Record<string, unknown>,
@@ -8,6 +9,13 @@ export function redactLogFields(
       key,
       sensitiveKey.test(key) ? '[redacted]' : value,
     ]),
+  );
+}
+
+export function redactLogText(value: string): string {
+  return value.replace(
+    /(password|secret|token|cookie|totp|backup(?:Codes)?|authorization)\s*[:=]\s*\S+/gi,
+    '$1=[redacted]',
   );
 }
 

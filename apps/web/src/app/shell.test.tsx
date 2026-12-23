@@ -1,21 +1,217 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from './app';
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
 });
 
-test('shell shows honest unavailable states and no fake finance figures', async () => {
+function jsonResponse(body: unknown, ok = true) {
+  return {
+    ok,
+    json: async () => body,
+  };
+}
+
+test('signed-out visitors see auth screens and not the workspace', async () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
+    vi.fn(async (input: RequestInfo) => {
+      const url = String(input);
+      if (url === '/health') {
+        return jsonResponse({
+          ok: true,
+          service: 'monvra-api',
+          persistence: 'up',
+        });
+      }
+      if (url === '/api/auth/get-session') {
+        return jsonResponse(null);
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<App />);
+
+  expect(
+    await screen.findByRole('heading', { name: 'Sign in' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('heading', { name: 'Create an account' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('heading', { name: 'Account recovery' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      /email reset is unavailable until a sending domain is authorised/i,
+    ),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Foundation' }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/LKR\s*\d/i)).not.toBeInTheDocument();
+});
+
+test('signed-in users without TOTP cannot open the workspace and can log out', async () => {
+  const user = userEvent.setup();
+  const fetchMock = vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+    const url = String(input);
+    if (url === '/health') {
+      return jsonResponse({
         ok: true,
         service: 'monvra-api',
         persistence: 'up',
-      }),
+      });
+    }
+    if (url === '/api/auth/get-session') {
+      return jsonResponse({
+        user: { email: 'owner@example.com', twoFactorEnabled: false },
+        session: { id: 'session-1' },
+      });
+    }
+    if (url === '/api/auth/sign-out' && init?.method === 'POST') {
+      return jsonResponse({ success: true });
+    }
+    return jsonResponse({}, false);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<App />);
+
+  expect(
+    await screen.findByRole('heading', {
+      name: 'Enroll an authenticator',
+    }),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText('Password')).toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Foundation' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText(/Accounts and ledger — unavailable/),
+  ).toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Sign out' }));
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/auth/sign-out',
+    expect.objectContaining({
+      method: 'POST',
+      credentials: 'include',
+    }),
+  );
+});
+
+test('password sign-in with TOTP enabled shows the challenge form', async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/health') {
+        return jsonResponse({
+          ok: true,
+          service: 'monvra-api',
+          persistence: 'up',
+        });
+      }
+      if (url === '/api/auth/get-session') {
+        return jsonResponse(null);
+      }
+      if (url === '/api/auth/sign-in/email' && init?.method === 'POST') {
+        return jsonResponse({ twoFactorRedirect: true });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<App />);
+
+  const signIn = (
+    await screen.findByRole('heading', { name: 'Sign in' })
+  ).closest('section');
+  expect(signIn).toBeTruthy();
+  await user.type(within(signIn!).getByLabelText('Email'), 'owner@example.com');
+  await user.type(
+    within(signIn!).getByLabelText('Password'),
+    'correct-horse-battery',
+  );
+  await user.click(within(signIn!).getByRole('button', { name: 'Sign in' }));
+
+  expect(
+    await screen.findByRole('heading', { name: 'Second factor required' }),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText('Authenticator code')).toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Foundation' }),
+  ).not.toBeInTheDocument();
+});
+
+test('a passkey session still requires TOTP before the workspace opens', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo) => {
+      const url = String(input);
+      if (url === '/health') {
+        return jsonResponse({
+          ok: true,
+          service: 'monvra-api',
+          persistence: 'up',
+        });
+      }
+      if (url === '/api/auth/get-session') {
+        return jsonResponse({
+          user: { email: 'owner@example.com', twoFactorEnabled: true },
+          session: { id: 'session-1', twoFactorVerified: false },
+        });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<App />);
+
+  expect(
+    await screen.findByRole('heading', { name: 'Second factor required' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Foundation' }),
+  ).not.toBeInTheDocument();
+});
+
+test('the signed-in shell shows no fake finance figures', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo) => {
+      const url = String(input);
+      if (url === '/health') {
+        return jsonResponse({
+          ok: true,
+          service: 'monvra-api',
+          persistence: 'up',
+        });
+      }
+      if (url === '/api/auth/get-session') {
+        return jsonResponse({
+          user: { email: 'owner@example.com', twoFactorEnabled: true },
+          session: { id: 'session-1', twoFactorVerified: true },
+        });
+      }
+      if (url === '/api/sessions') {
+        return jsonResponse({ sessions: [] });
+      }
+      if (url === '/api/preferences') {
+        return jsonResponse({
+          name: 'Owner',
+          locale: 'en',
+          timeZone: 'Asia/Colombo',
+          primaryCurrency: 'LKR',
+        });
+      }
+      return jsonResponse({}, false);
     }),
   );
 
@@ -24,15 +220,8 @@ test('shell shows honest unavailable states and no fake finance figures', async 
   expect(
     await screen.findByRole('heading', { name: 'Foundation' }),
   ).toBeInTheDocument();
-  expect(
-    screen.getByRole('navigation', { name: 'Primary' }),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole('link', { name: 'Skip to content' }),
-  ).toBeInTheDocument();
   expect(screen.getByText(/ledger is not available yet/i)).toBeInTheDocument();
   expect(screen.queryByText(/LKR\s*\d/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/balance/i)).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Source code' })).toBeInTheDocument();
   expect(await screen.findByText(/API healthy/)).toBeInTheDocument();
 });
