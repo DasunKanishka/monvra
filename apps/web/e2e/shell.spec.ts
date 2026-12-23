@@ -12,7 +12,9 @@ test('shell is keyboard reachable and free of fake figures', async ({
   await expect(
     page.getByRole('heading', { name: 'Sign in to Monvra' }),
   ).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Sign in', exact: true }),
+  ).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Source code' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Foundation' })).toHaveCount(

@@ -421,16 +421,16 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Spec success criteria 1–18 pass
-- [ ] No FX, ledger, household, or fake dashboard was added
-- [ ] No Cloudflare account, deploy, paid service, or claimed email delivery was created
+- [x] Spec success criteria 1–18 pass
+- [x] No FX, ledger, household, or fake dashboard was added
+- [x] No Cloudflare account, deploy, paid service, or claimed email delivery was created
 
 **Verification:**
 
-- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [ ] `pnpm test:e2e`
-- [ ] Docker Compose register and sign-in path
-- [ ] Manual check: `resources/` remains gitignored
+- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [x] `pnpm test:e2e`
+- [x] Docker Compose register and sign-in path
+- [x] Manual check: `resources/` remains gitignored
 
 **Dependencies:** Task 15
 
@@ -442,6 +442,6 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Complete
 
-- [ ] All acceptance criteria met
-- [ ] Spec success criteria met
-- [ ] Ready for review
+- [x] All acceptance criteria met
+- [x] Spec success criteria met
+- [x] Ready for review

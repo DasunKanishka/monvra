@@ -100,13 +100,13 @@ See `tasks/todo.md`.
 
 - [x] Task 14: Enforce rate limits, optional Turnstile, and no `/api` service-worker cache
 - [x] Task 15: Update identity docs, security model, privacy draft, and checklist
-- [ ] Task 16: Review identity against the spec
+- [x] Task 16: Review identity against the spec
 
 ### Checkpoint: Complete
 
-- [ ] Spec success criteria 1–18 are met
-- [ ] No ledger, FX, household, paid service, or claimed email delivery was added
-- [ ] Ready for review
+- [x] Spec success criteria 1–18 are met
+- [x] No ledger, FX, household, paid service, or claimed email delivery was added
+- [x] Ready for review
 
 ## Parallelization Opportunities
 
