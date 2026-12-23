@@ -462,6 +462,51 @@ test('an enrolled user can list posted transactions', async () => {
   });
 });
 
+test('an enrolled user can post a refund that restores the derived balance', async () => {
+  const app = createTestApp();
+  const email = `ledger-refund-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const food = await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name: 'Food', kind: 'expense' }),
+  });
+  const foodId = ((await food.json()) as { id: string }).id;
+
+  const expense = await postTransaction(app, cookies, {
+    date: '2026-12-23',
+    kind: 'expense',
+    accountId: account.id,
+    categoryId: foodId,
+    amountMinor: 25000,
+    currency: 'LKR',
+    payee: 'Market',
+  });
+  expect(expense.status).toBe(200);
+
+  const refund = await postTransaction(app, cookies, {
+    date: '2026-12-24',
+    kind: 'refund',
+    accountId: account.id,
+    categoryId: foodId,
+    amountMinor: 25000,
+    currency: 'LKR',
+    payee: 'Market',
+  });
+  expect(refund.status).toBe(200);
+  expect(await refund.json()).toMatchObject({
+    kind: 'refund',
+    originalAmountMinor: 25000,
+    originalCurrency: 'LKR',
+    balanceMinor: 0,
+  });
+});
+
 test('an enrolled user can post same-currency income and expense', async () => {
   const app = createTestApp();
   const email = `ledger-post-${Date.now()}@example.com`;

@@ -361,9 +361,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Records
 
-- [ ] Reconciliation mismatch stays visible and invents no transaction
-- [ ] Export and deletion cover the owner’s books
-- [ ] Drafts do not change posted balances
+- [x] Reconciliation mismatch stays visible and invents no transaction
+- [x] Export and deletion cover the owner’s books
+- [x] Drafts do not change posted balances
 
 ## Task 14: Add ledger e2e coverage and keep later modules unavailable
 
@@ -424,16 +424,16 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Spec success criteria 1–15 pass
-- [ ] No import, budget, tag, household, sample books, or paid FX feed were added
-- [ ] No Cloudflare account, deploy, or paid service was created
+- [x] Spec success criteria 1–15 pass
+- [x] No import, budget, tag, household, sample books, or paid FX feed were added
+- [x] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
-- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [ ] `pnpm test:e2e`
-- [ ] Docker Compose account and posting path
-- [ ] Manual check: `resources/` remains gitignored
+- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [x] `pnpm test:e2e`
+- [x] Docker Compose account and posting path
+- [x] Manual check: `resources/` remains gitignored
 
 **Dependencies:** Task 15
 
@@ -445,6 +445,6 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Complete
 
-- [ ] All acceptance criteria met
-- [ ] Spec success criteria met
-- [ ] Ready for review
+- [x] All acceptance criteria met
+- [x] Spec success criteria met
+- [x] Ready for review

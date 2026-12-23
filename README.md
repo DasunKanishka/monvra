@@ -100,7 +100,7 @@ Default locale is International English. Default timezone is `Asia/Colombo`. Def
 
 FX rates are entered by the signed-in user. History is append-only. Conversion keeps the original amount, stores an integer ratio, and fails closed when no usable rate exists.
 
-Ledger books belong to the signed-in user. Account balances are derived from posted postings. Posted journals stay immutable; corrections reverse them. Cross-currency posting stores the FX snapshot and fails closed when no usable rate exists. Reconciliation matches a statement balance and does not invent a balancing transaction. Unposted drafts stay on the device and do not change posted balances. Account export includes that user’s FX rates, snapshots, and ledger records. Password-confirmed deletion removes those rows.
+Ledger books belong to the signed-in user. Account balances are derived from posted postings. Posted journals stay immutable; corrections reverse them. Refunds restore the original expense effect without rewriting history. Cross-currency posting stores the FX snapshot and fails closed when no usable rate exists. Reconciliation matches a statement balance and does not invent a balancing transaction. Unposted drafts stay on the device and do not change posted balances. Account export includes that user’s FX rates, snapshots, and ledger records. Password-confirmed deletion removes those rows.
 
 Passwords are hashed with Better Auth `scrypt`. That cost is not weakened to fit the Workers Free 10 ms CPU cap. Docker and local Node remain the dogfood runtime if a future Worker cannot verify `scrypt` honestly.
 

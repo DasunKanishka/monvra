@@ -57,6 +57,36 @@ export function buildIncomeExpenseJournal(
   return journal;
 }
 
+export function buildRefundJournal(
+  input: DatedMemo & {
+    accountId: string;
+    categoryAccountId: string;
+    amountMinor: number;
+    currency: string;
+  },
+): JournalDraft {
+  const journal: JournalDraft = {
+    date: input.date,
+    memo: input.memo,
+    lines: [
+      createPostingLine(
+        input.accountId,
+        'debit',
+        input.amountMinor,
+        input.currency,
+      ),
+      createPostingLine(
+        input.categoryAccountId,
+        'credit',
+        input.amountMinor,
+        input.currency,
+      ),
+    ],
+  };
+  assertBalancedJournal(journal);
+  return journal;
+}
+
 export function buildTransferJournal(
   input: DatedMemo & {
     fromAccountId: string;

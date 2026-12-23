@@ -21,6 +21,6 @@
 - Manual FX: ISO 4217 catalogue with cited minor-unit exponents, per-user append-only rate history, integer-ratio conversion, and immutable snapshots. Rates stay user-entered. Automatic CBSL or paid FX feeds are not included.
 - FX endpoints require an enrolled TOTP session and filter by owner. Preference currency must be a catalogue code. Account export includes FX rates and snapshots; deletion removes those rows.
 - Signed-in rate-book and conversion surfaces. Ledger, imports, budgets, and reports remain unavailable.
-- Owner-scoped ledger: financial accounts, posting categories, balanced journals, derived balances, transfers, splits, card payments, opening balances, reversals, cross-currency posting with stored FX snapshots, and reconciliation that does not invent entries.
+- Owner-scoped ledger: financial accounts, posting categories, balanced journals, derived balances, transfers, splits, card payments, opening balances, refunds, reversals, cross-currency posting with stored FX snapshots, and reconciliation that does not invent entries.
 - Ledger audit events for account create, posting, reversal, and reconciliation finish. Account export includes the owner’s books. Password-confirmed deletion removes those ledger rows.
 - Signed-in accounts, transactions, and reconciliation surfaces, plus local unposted drafts that do not change posted balances. Imports, budgets, and reports remain unavailable.

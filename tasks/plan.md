@@ -117,13 +117,13 @@ See `tasks/todo.md`.
 
 - [x] Task 14: Add ledger e2e coverage and keep later modules unavailable
 - [x] Task 15: Update ledger docs, security model, privacy draft, and checklist
-- [ ] Task 16: Review ledger against the spec
+- [x] Task 16: Review ledger against the spec
 
 ### Checkpoint: Complete
 
-- [ ] Spec success criteria 1–15 are met
-- [ ] No import, budget, tag, household, sample books, or paid FX feed were added
-- [ ] Ready for review
+- [x] Spec success criteria 1–15 are met
+- [x] No import, budget, tag, household, sample books, or paid FX feed were added
+- [x] Ready for review
 
 ## Parallelization Opportunities
 

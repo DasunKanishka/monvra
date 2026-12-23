@@ -5,6 +5,7 @@ import {
   buildCardPaymentJournal,
   buildIncomeExpenseJournal,
   buildOpeningBalanceJournal,
+  buildRefundJournal,
   buildTransferJournal,
   reverseJournal,
 } from './posting.js';
@@ -29,6 +30,31 @@ test('posts an expense as a debit to expense and a credit to the asset account',
     },
     {
       accountId: 'cash',
+      direction: 'credit',
+      amount: { amountMinor: 250000, currency: 'LKR' },
+    },
+  ]);
+});
+
+test('posts a refund as a debit to the asset and a credit to the expense account', () => {
+  const journal = buildRefundJournal({
+    date: '2026-12-23',
+    memo: 'Returned groceries',
+    accountId: 'cash',
+    categoryAccountId: 'food',
+    amountMinor: 250000,
+    currency: 'LKR',
+  });
+
+  expect(() => assertBalancedJournal(journal)).not.toThrow();
+  expect(journal.lines).toEqual([
+    {
+      accountId: 'cash',
+      direction: 'debit',
+      amount: { amountMinor: 250000, currency: 'LKR' },
+    },
+    {
+      accountId: 'food',
       direction: 'credit',
       amount: { amountMinor: 250000, currency: 'LKR' },
     },

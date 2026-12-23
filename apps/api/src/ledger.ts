@@ -5,6 +5,7 @@ import {
   buildCrossCurrencyTransferJournal,
   buildIncomeExpenseJournal,
   buildOpeningBalanceJournal,
+  buildRefundJournal,
   buildTransferJournal,
   createMoney,
   createPostingLine,
@@ -68,7 +69,7 @@ const amountSchema = z.number().int().positive();
 const transactionCreateSchema = z.discriminatedUnion('kind', [
   z.object({
     date: dateSchema,
-    kind: z.enum(['income', 'expense']),
+    kind: z.enum(['income', 'expense', 'refund']),
     accountId: z.string().min(1),
     categoryId: z.string().min(1).optional(),
     amountMinor: amountSchema,
@@ -931,7 +932,11 @@ export function registerLedgerRoutes(
     const notes = 'notes' in parsed.data ? (parsed.data.notes ?? '') : '';
 
     try {
-      if (parsed.data.kind === 'income' || parsed.data.kind === 'expense') {
+      if (
+        parsed.data.kind === 'income' ||
+        parsed.data.kind === 'expense' ||
+        parsed.data.kind === 'refund'
+      ) {
         const financialAccount = await loadFinancialAccount(
           database,
           userId,
@@ -960,7 +965,7 @@ export function registerLedgerRoutes(
               database,
               userId,
               split.categoryId,
-              parsed.data.kind,
+              parsed.data.kind === 'refund' ? 'expense' : parsed.data.kind,
             );
             if (!categoryAccountId) {
               return invalid();
@@ -995,29 +1000,39 @@ export function registerLedgerRoutes(
               database,
               userId,
               parsed.data.categoryId,
-              parsed.data.kind,
+              parsed.data.kind === 'income' ? 'income' : 'expense',
             );
           } else {
             categoryAccountId = await loadSystemAccountId(
               database,
               userId,
-              parsed.data.kind === 'expense'
-                ? 'uncategorised_expense'
-                : 'uncategorised_income',
+              parsed.data.kind === 'income'
+                ? 'uncategorised_income'
+                : 'uncategorised_expense',
             );
           }
           if (!categoryAccountId) {
             return invalid();
           }
-          journal = buildIncomeExpenseJournal({
-            date: parsed.data.date,
-            memo: parsed.data.memo ?? parsed.data.payee ?? '',
-            kind: parsed.data.kind,
-            accountId: financialAccount.ledgerAccountId,
-            categoryAccountId,
-            amountMinor: parsed.data.amountMinor,
-            currency: parsed.data.currency,
-          });
+          journal =
+            parsed.data.kind === 'refund'
+              ? buildRefundJournal({
+                  date: parsed.data.date,
+                  memo: parsed.data.memo ?? parsed.data.payee ?? '',
+                  accountId: financialAccount.ledgerAccountId,
+                  categoryAccountId,
+                  amountMinor: parsed.data.amountMinor,
+                  currency: parsed.data.currency,
+                })
+              : buildIncomeExpenseJournal({
+                  date: parsed.data.date,
+                  memo: parsed.data.memo ?? parsed.data.payee ?? '',
+                  kind: parsed.data.kind,
+                  accountId: financialAccount.ledgerAccountId,
+                  categoryAccountId,
+                  amountMinor: parsed.data.amountMinor,
+                  currency: parsed.data.currency,
+                });
         }
 
         transactions = [

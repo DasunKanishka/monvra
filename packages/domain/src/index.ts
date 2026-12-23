@@ -35,6 +35,7 @@ export {
   buildCardPaymentJournal,
   buildIncomeExpenseJournal,
   buildOpeningBalanceJournal,
+  buildRefundJournal,
   buildTransferJournal,
   reverseJournal,
 } from './posting.js';

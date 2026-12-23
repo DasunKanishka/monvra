@@ -307,6 +307,96 @@ test('a saved draft is restored after reload without posting', async () => {
   expect(screen.getByText(/no transactions yet/i)).toBeInTheDocument();
 });
 
+test('an enrolled user can post a refund that restores the derived balance', async () => {
+  const user = userEvent.setup();
+  const accounts = [{ ...cashAccount, balanceMinor: -250000 }];
+  const transactions: Array<Record<string, unknown>> = [
+    {
+      id: 'txn-expense',
+      kind: 'expense',
+      accountName: cashAccount.name,
+      originalAmountMinor: 250000,
+      originalCurrency: 'LKR',
+      payee: 'Market',
+      reversed: false,
+    },
+  ];
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/currencies') {
+        return jsonResponse({
+          currencies: [{ code: 'LKR', name: 'Sri Lanka Rupee', minorUnit: 2 }],
+        });
+      }
+      if (url === '/api/ledger/accounts') {
+        return jsonResponse({ accounts });
+      }
+      if (url === '/api/ledger/categories') {
+        return jsonResponse({ categories: [foodCategory] });
+      }
+      if (url === '/api/ledger/transactions' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as {
+          kind: string;
+          categoryId?: string;
+          amountMinor: number;
+          currency: string;
+          payee?: string;
+        };
+        expect(body.kind).toBe('refund');
+        expect(body.categoryId).toBe(foodCategory.id);
+        expect(body.amountMinor).toBe(250000);
+        expect(body.currency).toBe('LKR');
+        accounts[0] = { ...cashAccount, balanceMinor: 0 };
+        const created = {
+          id: 'txn-refund',
+          journalId: 'jnl-refund',
+          kind: 'refund',
+          accountId: cashAccount.id,
+          categoryId: foodCategory.id,
+          originalAmountMinor: body.amountMinor,
+          originalCurrency: body.currency,
+          payee: body.payee ?? '',
+          notes: '',
+          balanceMinor: 0,
+          reversed: false,
+        };
+        transactions.unshift({
+          id: created.id,
+          kind: created.kind,
+          accountName: cashAccount.name,
+          originalAmountMinor: created.originalAmountMinor,
+          originalCurrency: created.originalCurrency,
+          payee: created.payee,
+          reversed: false,
+        });
+        return jsonResponse(created);
+      }
+      if (url === '/api/ledger/transactions') {
+        return jsonResponse({ transactions });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<TransactionForm />);
+  expect(await screen.findByText('Market')).toBeInTheDocument();
+  expect(screen.getByText(/Cash tin · LKR · -2500\.00/)).toBeInTheDocument();
+
+  await user.selectOptions(screen.getByLabelText('Transaction kind'), 'refund');
+  await user.selectOptions(screen.getByLabelText('Account'), 'acct-cash');
+  await user.selectOptions(screen.getByLabelText('Category'), 'cat-food');
+  await user.clear(screen.getByLabelText('Transaction amount'));
+  await user.type(screen.getByLabelText('Transaction amount'), '2500.00');
+  await user.type(screen.getByLabelText('Payee'), 'Returned groceries');
+  await user.click(screen.getByRole('button', { name: 'Post transaction' }));
+
+  expect(await screen.findByText('Returned groceries')).toBeInTheDocument();
+  expect(screen.getByText(/Cash tin · LKR · 0\.00/)).toBeInTheDocument();
+});
+
 test('posting a restored draft creates a journal and clears the draft', async () => {
   const user = userEvent.setup();
   stubLedgerFetch();

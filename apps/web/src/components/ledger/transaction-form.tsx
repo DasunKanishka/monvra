@@ -32,7 +32,12 @@ type LedgerCategory = {
 };
 
 type TransactionKind =
-  'expense' | 'income' | 'transfer' | 'card_payment' | 'opening_balance';
+  | 'expense'
+  | 'income'
+  | 'refund'
+  | 'transfer'
+  | 'card_payment'
+  | 'opening_balance';
 
 const selectClass =
   'min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink';
@@ -135,6 +140,7 @@ export function TransactionForm() {
     setDate(draft.date);
     setKind(
       draft.kind === 'income' ||
+        draft.kind === 'refund' ||
         draft.kind === 'transfer' ||
         draft.kind === 'card_payment' ||
         draft.kind === 'opening_balance'
@@ -287,7 +293,7 @@ export function TransactionForm() {
         amountMinor,
         currency: currencyAccount.currency,
       };
-    } else if (splitEnabled) {
+    } else if (splitEnabled && (kind === 'expense' || kind === 'income')) {
       const firstMinor = parseMajorToMinor(splitAmountA, minorUnit);
       const secondMinor = parseMajorToMinor(splitAmount, minorUnit);
       if (firstMinor === null || secondMinor === null) {
@@ -418,6 +424,7 @@ export function TransactionForm() {
                 >
                   <option value="expense">Expense</option>
                   <option value="income">Income</option>
+                  <option value="refund">Refund</option>
                   <option value="transfer">Transfer</option>
                   <option value="card_payment">Card payment</option>
                   <option value="opening_balance">Opening balance</option>
@@ -526,7 +533,9 @@ export function TransactionForm() {
                       ))}
                     </select>
                   </label>
-                  {kind === 'income' || kind === 'expense' ? (
+                  {kind === 'income' ||
+                  kind === 'expense' ||
+                  kind === 'refund' ? (
                     <label
                       className="flex flex-col gap-2 text-sm text-ink"
                       htmlFor="txn-category"
@@ -584,6 +593,7 @@ export function TransactionForm() {
               ) : null}
               {kind === 'income' ||
               kind === 'expense' ||
+              kind === 'refund' ||
               kind === 'transfer' ||
               kind === 'card_payment' ? (
                 <>

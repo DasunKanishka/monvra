@@ -124,6 +124,13 @@ test('enrolled user creates cash, posts an expense, and keeps later modules unav
   await expect(page.getByText('Market')).toBeVisible();
   await expect(page.getByText(/25\.00 LKR/)).toBeVisible();
   await expect(page.getByText(/Cash tin · LKR · -25.00/)).toBeVisible();
+
+  await transactions.getByLabel('Transaction kind').selectOption('refund');
+  await transactions.getByLabel('Transaction amount').fill('25.00');
+  await transactions.getByLabel('Payee').fill('Market refund');
+  await transactions.getByRole('button', { name: 'Post transaction' }).click();
+  await expect(page.getByText('Market refund', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Cash tin · LKR · 0.00/)).toBeVisible();
   await expect(page.getByText(/Budgets — unavailable/)).toBeVisible();
   await expect(page.getByText(/Imports — unavailable/)).toBeVisible();
   await expect(page.getByText(/Reports — unavailable/)).toBeVisible();
