@@ -397,14 +397,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] README, CHANGELOG, security model, and privacy draft describe ledger behaviour
-- [ ] Feature checklist records B4 and B5 as ledger without claiming import, budget, or automatic FX feeds
-- [ ] Docs do not claim production deploy or sample books
+- [x] README, CHANGELOG, security model, and privacy draft describe ledger behaviour
+- [x] Feature checklist records B4 and B5 as ledger without claiming import, budget, or automatic FX feeds
+- [x] Docs do not claim production deploy or sample books
 
 **Verification:**
 
-- [ ] Manual check: docs do not claim imports, budgets, or production deploy
-- [ ] Manual check: checklist still excludes bank aggregation and asset tracking
+- [x] Manual check: docs do not claim imports, budgets, or production deploy
+- [x] Manual check: checklist still excludes bank aggregation and asset tracking
 
 **Dependencies:** Task 12, Task 14
 

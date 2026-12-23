@@ -1,10 +1,10 @@
 # Security model
 
-Status: identity and FX draft. This is not a completed production security review.
+Status: identity, FX, and ledger draft. This is not a completed production security review.
 
 ## Assets
 
-Current assets include account credentials, session cookies, TOTP secrets, backup codes, passkey records, preference fields, and the owner’s manual FX rates and conversion snapshots. Future assets include ledger records, imported statements, and household data. The current build holds no ledger balances or invented market rates.
+Current assets include account credentials, session cookies, TOTP secrets, backup codes, passkey records, preference fields, the owner’s manual FX rates and conversion snapshots, and the owner’s ledger books. Future assets include imported statements and household data. The current build derives balances from posted postings and does not invent market rates or sample books.
 
 ## Trust boundaries
 
@@ -19,15 +19,17 @@ Current assets include account credentials, session cookies, TOTP secrets, backu
 
 - Fail closed on invalid API env, including a missing or short Better Auth secret.
 - Better Auth handles registration, password sign-in, sessions, TOTP, backup codes, and passkeys. Telemetry is off.
-- Workspace, preference, session, export, deletion, currency catalogue, FX rate, conversion, and snapshot routes require an enrolled session whose second factor has been verified.
+- Workspace, preference, session, export, deletion, currency catalogue, FX, and ledger routes require an enrolled session whose second factor has been verified.
 - Password sign-in for an enrolled user starts a TOTP challenge. A passkey sign-in still requires TOTP before workspace access.
 - Auth cookies are HTTP-only. `Secure` follows `MONVRA_ENV === 'production'`.
 - Better Auth database rate limiting covers registration, login, and TOTP. Account lockout after repeated failed second-factor attempts stays enabled.
 - Turnstile is enforced when both keys exist. Absent keys leave a documented bot-protection gap. Rate limiting is not skipped in that case.
-- Account export returns identity, preference, session, passkey metadata, and that user’s FX rates and snapshots without secrets. Deletion requires password confirmation and removes FX rows through owner cascade.
-- FX queries filter by the enrolled user id. One user cannot read another user’s rates or snapshots. Missing rates fail closed.
+- Account export returns identity, preference, session, passkey metadata, that user’s FX rates and snapshots, and that user’s ledger records without secrets. Deletion requires password confirmation and removes FX and ledger rows through owner cascade.
+- FX and ledger queries filter by the enrolled user id. One user cannot read another user’s rates, snapshots, or books. Missing rates fail closed.
+- Posted journals stay immutable. Corrections write reversing journals. Reconciliation does not invent a balancing transaction.
+- Ledger audit events record account create, posting, reversal, and reconciliation finish without storing payees, notes, or balances.
 - FX rates are manual or user-override only. This build does not scrape CBSL or call a paid FX API.
-- Parameterised SQL is used for Monvra-owned preference, export, session, FX, and operator queries.
+- Parameterised SQL is used for Monvra-owned preference, export, session, FX, ledger, and operator queries.
 - React output encoding for shell copy.
 - Security headers on the API and on the Vite preview server, including `script-src 'self'`. Turnstile script and frame origins are added only when a site key is configured.
 - The local Vite development server allows the React Refresh inline preamble and the HMR websocket. That exception is not used by preview or production.
@@ -38,13 +40,13 @@ Current assets include account credentials, session cookies, TOTP secrets, backu
 
 ## Deferred controls
 
-Ledger authorization, file-upload scanning, ledger audit, independent tested backups, automatic FX ingestion, and production deploy hardening belong to later modules. Do not treat this build as ready for real books.
+File-upload scanning, independent tested backups, automatic FX ingestion, and production deploy hardening belong to later modules. Do not treat this build as a production launch.
 
 Email verification, password-reset mail, and invite mail stay unavailable until a sending domain is authorised. The UI does not claim delivery.
 
 ## Logging
 
-API logs are JSON. Keys matching authorization, cookie, password, secret, token, or credential are replaced with `[redacted]`. Transaction descriptions, balances, and full conversion payloads must stay out of logs when those records exist.
+API logs are JSON. Keys matching authorization, cookie, password, secret, token, credential, payee, notes, balance, amount, or posting are replaced with `[redacted]`. Transaction descriptions, balances, and full conversion or posting payloads stay out of routine logs.
 
 ## Dependencies
 

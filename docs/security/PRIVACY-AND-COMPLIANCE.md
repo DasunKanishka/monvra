@@ -6,13 +6,13 @@ Legal review is required before inviting anyone beyond the product owner. Resear
 
 ## Current processing
 
-The local and Docker path stores account name, email, password hash, TOTP enrollment state, backup codes, passkey metadata, session metadata, locale, timezone, and currency preferences, plus the signed-in user’s manual FX rates and conversion snapshots.
+The local and Docker path stores account name, email, password hash, TOTP enrollment state, backup codes, passkey metadata, session metadata, locale, timezone, and currency preferences, plus the signed-in user’s manual FX rates, conversion snapshots, and ledger books.
 
-The health endpoint reports API and persistence status only. Ledger records, statements, sample financial data, and automatic market-rate feeds are not collected.
+The health endpoint reports API and persistence status only. Statements, sample financial data, and automatic market-rate feeds are not collected.
 
-The web app stores the selected theme in `localStorage` under `monvra-theme`. That value is a UI preference, not a session credential. Session tokens stay in HTTP-only cookies.
+The web app stores the selected theme in `localStorage` under `monvra-theme`. Unposted transaction drafts stay on the device under `monvra-ledger-drafts` until the user posts them. Those values are not session credentials. Session tokens stay in HTTP-only cookies.
 
-The signed-in user can export identity, preference, and FX data and delete the account after password confirmation. Deletion removes identity records and that user’s FX rows. Ledger deletion is out of scope because the ledger does not exist yet. Changing primary currency does not rewrite stored conversion snapshots.
+The signed-in user can export identity, preference, FX, and ledger data and delete the account after password confirmation. Deletion removes identity records and that user’s FX and ledger rows. Changing primary currency does not rewrite stored conversion snapshots or posted amounts.
 
 No advertising or third-party behavioural tracking is present. Optional Turnstile, when keys exist, sends a challenge token to Cloudflare for bot checking. Creating a Turnstile widget remains ask-first.
 
