@@ -143,14 +143,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] An enrolled user can create and list accounts and categories from the signed-in shell
-- [ ] Empty books show an honest empty state and no fake balances
-- [ ] Imports, budgets, and reports remain unavailable
+- [x] An enrolled user can create and list accounts and categories from the signed-in shell
+- [x] Empty books show an honest empty state and no fake balances
+- [x] Imports, budgets, and reports remain unavailable
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: signed-in empty books show no invented figures
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: signed-in empty books show no invented figures
 
 **Dependencies:** Task 5
 
@@ -165,9 +165,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Accounts
 
-- [ ] Unauthenticated and password-only sessions cannot read or write accounts
-- [ ] An enrolled user can create a bank, cash, or card account and a category
-- [ ] Empty books show no fake balances; imports, budgets, and reports stay unavailable
+- [x] Unauthenticated and password-only sessions cannot read or write accounts
+- [x] An enrolled user can create a bank, cash, or card account and a category
+- [x] Empty books show no fake balances; imports, budgets, and reports stay unavailable
 
 ## Task 7: Add same-currency income and expense posting API
 

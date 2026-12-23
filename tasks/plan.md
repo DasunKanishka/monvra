@@ -80,13 +80,13 @@ See `tasks/todo.md`.
 ### Phase 2: Accounts and categories
 
 - [x] Task 5: Add gated accounts and categories API
-- [ ] Task 6: Add accounts and categories UI in the signed-in shell
+- [x] Task 6: Add accounts and categories UI in the signed-in shell
 
 ### Checkpoint: Accounts
 
-- [ ] Unauthenticated and password-only sessions cannot read or write accounts
-- [ ] An enrolled user can create a bank, cash, or card account and a category
-- [ ] Empty books show no fake balances; imports, budgets, and reports stay unavailable
+- [x] Unauthenticated and password-only sessions cannot read or write accounts
+- [x] An enrolled user can create a bank, cash, or card account and a category
+- [x] Empty books show no fake balances; imports, budgets, and reports stay unavailable
 
 ### Phase 3: Posting
 

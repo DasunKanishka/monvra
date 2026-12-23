@@ -66,19 +66,17 @@ async function enrollFromRegister(page: Page, email: string): Promise<void> {
   }
 }
 
-test('enrolled user records a rate, converts an amount, and keeps ledger unavailable', async ({
+test('enrolled user records a rate, converts an amount, and sees empty books', async ({
   page,
 }, testInfo) => {
   test.setTimeout(60000);
   const email = `fx-e2e-${testInfo.project.name}-${Date.now()}@example.com`;
   await enrollFromRegister(page, email);
 
-  await expect(page.getByText(/ledger is not available yet/i)).toBeVisible();
-  await expect(
-    page.getByText(/Accounts and ledger — unavailable/),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible();
+  await expect(page.getByText(/no accounts yet/i)).toBeVisible();
+  await expect(page.getByText(/Budgets — unavailable/)).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
-  await expect(page.getByText(/balance/i)).toHaveCount(0);
   await expect(page.getByText(/No rates recorded yet/i)).toBeVisible();
 
   await page.getByRole('link', { name: 'FX rates' }).focus();

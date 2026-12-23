@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ConvertForm } from '../components/fx/convert-form';
 import { RateBook } from '../components/fx/rate-book';
+import { AccountList } from '../components/ledger/account-list';
 import { AccountData } from '../components/auth/account-data';
 import { AccountSettings } from '../components/auth/account-settings';
 import { LoginForm } from '../components/auth/login-form';
@@ -19,12 +20,7 @@ import { getSession, signOut, type AuthSession } from '../lib/auth';
 import { ThemeProvider } from '../theme/theme-provider';
 import { ThemeToggle } from '../theme/theme-toggle';
 
-const unavailableModules = [
-  'Accounts and ledger',
-  'Budgets',
-  'Imports',
-  'Reports',
-];
+const unavailableModules = ['Budgets', 'Imports', 'Reports'];
 
 export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -87,6 +83,9 @@ export function App() {
             >
               Overview
             </a>
+            <a href="#accounts" className="pl-3 text-sm text-ink">
+              Accounts
+            </a>
             <a href="#rate-book" className="pl-3 text-sm text-ink">
               FX rates
             </a>
@@ -147,15 +146,16 @@ export function App() {
                     Foundation
                   </h1>
                   <p className="mt-3 max-w-2xl text-muted">
-                    Own your money. Understand your future. This build provides
-                    the trusted shell. Financial records are not shown until the
-                    ledger exists.
+                    Own your money. Understand your future. Open accounts and
+                    categories when you are ready. Monvra will not invent
+                    figures, transactions, or charts.
                   </p>
                 </div>
                 <HealthStatus />
+                <AccountList />
                 <EmptyState
-                  title="No financial workspace yet"
-                  description="The ledger is not available yet. Monvra will not invent figures, transactions, or charts."
+                  title="Transactions are not available yet"
+                  description="Posting, transfers, and reconciliation come next. Empty books stay empty until you add accounts."
                 />
                 <div id="rate-book">
                   <RateBook />
