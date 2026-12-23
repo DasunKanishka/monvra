@@ -85,14 +85,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] PostgreSQL and D1 SQL create the ledger tables with owner foreign keys and `ON DELETE CASCADE` from `"user"`
-- [ ] Check constraints keep minor units integral and require currency codes
-- [ ] Existing migrate tests stop forbidding ledger tables only after `0005_ledger` exists, and still forbid sample inserts
+- [x] PostgreSQL and D1 SQL create the ledger tables with owner foreign keys and `ON DELETE CASCADE` from `"user"`
+- [x] Check constraints keep minor units integral and require currency codes
+- [x] Existing migrate tests stop forbidding ledger tables only after `0005_ledger` exists, and still forbid sample inserts
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/infra-db test`
-- [ ] Manual check: Docker PostgreSQL applies `0005_ledger`
+- [x] `pnpm --filter @monvra/infra-db test`
+- [x] Manual check: Docker PostgreSQL applies `0005_ledger`
 
 **Dependencies:** Task 1
 
@@ -107,9 +107,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Domain and schema
 
-- [ ] Unbalanced journals fail; transfers are not income or expense
-- [ ] Cross-currency posting fails closed without a rate
-- [ ] Ledger migrations apply on PostgreSQL and insert no sample books
+- [x] Unbalanced journals fail; transfers are not income or expense
+- [x] Cross-currency posting fails closed without a rate
+- [x] Ledger migrations apply on PostgreSQL and insert no sample books
 - [ ] Review with human before HTTP and UI work
 
 ## Task 5: Add gated accounts and categories API

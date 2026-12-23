@@ -15,11 +15,18 @@ test('foundation migrations create no ledger tables', () => {
   expect(sql).not.toMatch(/journal|posting|ledger_account|transaction/i);
 });
 
+function sqlBeforeLedger(
+  migrations: Array<{ id: string; sql: string }>,
+): string {
+  return migrations
+    .filter((migration) => migration.id !== '0005_ledger')
+    .map((migration) => migration.sql)
+    .join('\n');
+}
+
 test('identity migrations create auth tables and no ledger tables', () => {
-  const postgresSql = POSTGRES_MIGRATIONS.map(
-    (migration) => migration.sql,
-  ).join('\n');
-  const d1Sql = D1_MIGRATIONS.map((migration) => migration.sql).join('\n');
+  const postgresSql = sqlBeforeLedger(POSTGRES_MIGRATIONS);
+  const d1Sql = sqlBeforeLedger(D1_MIGRATIONS);
 
   for (const sql of [postgresSql, d1Sql]) {
     expect(sql).toContain('schema_migrations');
@@ -39,10 +46,8 @@ test('identity migrations create auth tables and no ledger tables', () => {
 });
 
 test('FX migrations create catalogue, rates, and snapshots with no ledger tables', () => {
-  const postgresSql = POSTGRES_MIGRATIONS.map(
-    (migration) => migration.sql,
-  ).join('\n');
-  const d1Sql = D1_MIGRATIONS.map((migration) => migration.sql).join('\n');
+  const postgresSql = sqlBeforeLedger(POSTGRES_MIGRATIONS);
+  const d1Sql = sqlBeforeLedger(D1_MIGRATIONS);
 
   for (const sql of [postgresSql, d1Sql]) {
     expect(sql).toMatch(/create table if not exists "currency"/i);
@@ -54,6 +59,34 @@ test('FX migrations create catalogue, rates, and snapshots with no ledger tables
     expect(sql).toMatch(/ON DELETE CASCADE/i);
     expect(sql).not.toMatch(/journal|posting|ledger_account/i);
     expect(sql).not.toMatch(/insert into "fx_rate"/i);
+  }
+});
+
+test('ledger migrations create owner-scoped books and no sample inserts', () => {
+  const postgres = POSTGRES_MIGRATIONS.find(
+    (migration) => migration.id === '0005_ledger',
+  );
+  const d1 = D1_MIGRATIONS.find((migration) => migration.id === '0005_ledger');
+
+  expect(postgres).toBeDefined();
+  expect(d1).toBeDefined();
+
+  for (const sql of [postgres!.sql, d1!.sql]) {
+    expect(sql).toMatch(/create table if not exists "ledger_account"/i);
+    expect(sql).toMatch(/create table if not exists "financial_account"/i);
+    expect(sql).toMatch(/create table if not exists "category"/i);
+    expect(sql).toMatch(/create table if not exists "journal_entry"/i);
+    expect(sql).toMatch(/create table if not exists "posting"/i);
+    expect(sql).toMatch(/create table if not exists "ledger_transaction"/i);
+    expect(sql).toMatch(/create table if not exists "reconciliation_session"/i);
+    expect(sql).toMatch(/create table if not exists "audit_event"/i);
+    expect(sql).toMatch(/ON DELETE CASCADE/i);
+    expect(sql).toMatch(/amountMinor.*> 0/i);
+    expect(sql).toMatch(/"currency"/);
+    expect(sql).not.toMatch(/insert into "ledger_account"/i);
+    expect(sql).not.toMatch(/insert into "financial_account"/i);
+    expect(sql).not.toMatch(/insert into "journal_entry"/i);
+    expect(sql).not.toMatch(/insert into "ledger_transaction"/i);
   }
 });
 
@@ -79,11 +112,13 @@ test('applies pending migrations once', async () => {
     '0002_identity',
     '0003_session_two_factor',
     '0004_fx',
+    '0005_ledger',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
   expect(statements[2]).toContain('twoFactorVerified');
   expect(statements[3]).toContain('fx_rate');
+  expect(statements[4]).toContain('ledger_account');
 
   statements.length = 0;
   await applyMigrations(
@@ -104,6 +139,7 @@ test('applies pending migrations once', async () => {
     '0002_identity',
     '0003_session_two_factor',
     '0004_fx',
+    '0005_ledger',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');

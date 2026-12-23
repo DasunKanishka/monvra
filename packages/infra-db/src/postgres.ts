@@ -39,6 +39,15 @@ export function createPostgresMigrationClient(
   };
 }
 
+const POSTGRES_MIGRATION_LOCK = 8605005;
+
 export async function migratePostgres(client: Queryable): Promise<void> {
-  await applyMigrations(createPostgresMigrationClient(client));
+  await client.query('SELECT pg_advisory_lock($1)', [POSTGRES_MIGRATION_LOCK]);
+  try {
+    await applyMigrations(createPostgresMigrationClient(client));
+  } finally {
+    await client.query('SELECT pg_advisory_unlock($1)', [
+      POSTGRES_MIGRATION_LOCK,
+    ]);
+  }
 }
