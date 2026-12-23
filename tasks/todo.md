@@ -9,15 +9,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Catalogue lookup returns code, English name, and minor-unit exponent for LKR, USD, JPY, and a 3-decimal currency
-- [ ] Unknown or malformed codes are rejected
-- [ ] The exponent source and retrieval date are recorded in code or a nearby domain note
+- [x] Catalogue lookup returns code, English name, and minor-unit exponent for LKR, USD, JPY, and a 3-decimal currency
+- [x] Unknown or malformed codes are rejected
+- [x] The exponent source and retrieval date are recorded in code or a nearby domain note
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: exponents match the cited ISO 4217 or CLDR source
-- [ ] Manual check: `packages/domain` still has no host imports
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: exponents match the cited ISO 4217 or CLDR source
+- [x] Manual check: `packages/domain` still has no host imports
 
 **Dependencies:** None
 
