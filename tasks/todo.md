@@ -88,15 +88,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] PostgreSQL and D1 migrations create `currency`, `fx_rate`, and `fx_conversion_snapshot` (or equivalent names with the same meaning)
-- [ ] Catalogue seed includes the domain currencies and no sample user rates
-- [ ] FX rows reference `"user"` with `ON DELETE CASCADE`
-- [ ] Migration SQL contains no journal, posting, or ledger-account tables
+- [x] PostgreSQL and D1 migrations create `currency`, `fx_rate`, and `fx_conversion_snapshot` (or equivalent names with the same meaning)
+- [x] Catalogue seed includes the domain currencies and no sample user rates
+- [x] FX rows reference `"user"` with `ON DELETE CASCADE`
+- [x] Migration SQL contains no journal, posting, or ledger-account tables
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/infra-db test`
-- [ ] Manual check: migration SQL contains no ledger posting tables
+- [x] `pnpm --filter @monvra/infra-db test`
+- [x] Manual check: migration SQL contains no ledger posting tables
 
 **Dependencies:** Task 1
 
@@ -112,10 +112,10 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Domain and schema
 
-- [ ] Catalogue includes 0-decimal and 3-decimal currencies
-- [ ] Conversion tests use integer ratios and fail on missing rates
-- [ ] FX migrations apply on PostgreSQL and create no ledger tables
-- [ ] Review with human before HTTP and UI work
+- [x] Catalogue includes 0-decimal and 3-decimal currencies
+- [x] Conversion tests use integer ratios and fail on missing rates
+- [x] FX migrations apply on PostgreSQL and create no ledger tables
+- [x] Review with human before HTTP and UI work
 
 ## Task 5: Add gated rate-history API
 

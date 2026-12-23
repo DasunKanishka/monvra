@@ -57,14 +57,14 @@ See `tasks/todo.md`.
 - [x] Task 1: Add the currency catalogue and cited minor-unit exponents
 - [x] Task 2: Add integer rate ratios, inverse lookup, and dated rate selection
 - [x] Task 3: Add integer conversion and immutable snapshot values
-- [ ] Task 4: Add FX migrations for PostgreSQL and D1
+- [x] Task 4: Add FX migrations for PostgreSQL and D1
 
 ### Checkpoint: Domain and schema
 
-- [ ] Catalogue includes 0-decimal and 3-decimal currencies
-- [ ] Conversion tests use integer ratios and fail on missing rates
-- [ ] FX migrations apply on PostgreSQL and create no ledger tables
-- [ ] Review with human before HTTP and UI work
+- [x] Catalogue includes 0-decimal and 3-decimal currencies
+- [x] Conversion tests use integer ratios and fail on missing rates
+- [x] FX migrations apply on PostgreSQL and create no ledger tables
+- [x] Review with human before HTTP and UI work
 
 ### Phase 2: Rate book
 
