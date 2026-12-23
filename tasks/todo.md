@@ -200,14 +200,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Enrollment shows a local QR and verifies a TOTP code
-- [ ] Backup codes are shown to the user during enrollment
-- [ ] Challenge UI accepts TOTP and does not send the TOTP URI to a third party
+- [x] Enrollment shows a local QR and verifies a TOTP code
+- [x] Backup codes are shown to the user during enrollment
+- [x] Challenge UI accepts TOTP and does not send the TOTP URI to a third party
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: QR is rendered in the browser from the local URI
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: QR is rendered in the browser from the local URI
 
 **Dependencies:** Task 6, Task 7
 

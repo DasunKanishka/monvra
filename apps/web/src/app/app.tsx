@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LoginForm } from '../components/auth/login-form';
 import { RegisterForm } from '../components/auth/register-form';
+import { TotpChallengeForm } from '../components/auth/totp-challenge';
+import { TotpEnrollmentForm } from '../components/auth/totp-enrollment';
 import { BrandLogo } from '../components/shell/brand-logo';
 import { HealthStatus } from '../components/shell/health-status';
 import { SourceOffer } from '../components/shell/source-offer';
@@ -108,16 +110,15 @@ export function App() {
               </>
             ) : null}
             {!loading && pendingChallenge ? (
-              <EmptyState
-                title="Second factor required"
-                description="Password sign-in is not enough. Enter an authenticator code before the workspace opens."
+              <TotpChallengeForm
+                onVerified={() => {
+                  setPendingChallenge(false);
+                  void refreshSession();
+                }}
               />
             ) : null}
             {!loading && session && !session.user.twoFactorEnabled ? (
-              <EmptyState
-                title="Authenticator enrollment required"
-                description="The account exists. Enroll an authenticator and store backup codes before the workspace opens. Monvra will not invent figures, transactions, or charts."
-              />
+              <TotpEnrollmentForm onEnrolled={() => void refreshSession()} />
             ) : null}
             {!loading && workspaceOpen ? (
               <>

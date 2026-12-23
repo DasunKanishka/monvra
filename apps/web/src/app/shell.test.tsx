@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { App } from './app';
@@ -76,9 +76,10 @@ test('signed-in users without TOTP cannot open the workspace and can log out', a
 
   expect(
     await screen.findByRole('heading', {
-      name: 'Authenticator enrollment required',
+      name: 'Enroll an authenticator',
     }),
   ).toBeInTheDocument();
+  expect(screen.getByLabelText('Password')).toBeInTheDocument();
   expect(
     screen.queryByRole('heading', { name: 'Foundation' }),
   ).not.toBeInTheDocument();
@@ -94,6 +95,51 @@ test('signed-in users without TOTP cannot open the workspace and can log out', a
       credentials: 'include',
     }),
   );
+});
+
+test('password sign-in with TOTP enabled shows the challenge form', async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/health') {
+        return jsonResponse({
+          ok: true,
+          service: 'monvra-api',
+          persistence: 'up',
+        });
+      }
+      if (url === '/api/auth/get-session') {
+        return jsonResponse(null);
+      }
+      if (url === '/api/auth/sign-in/email' && init?.method === 'POST') {
+        return jsonResponse({ twoFactorRedirect: true });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<App />);
+
+  const signIn = (
+    await screen.findByRole('heading', { name: 'Sign in' })
+  ).closest('section');
+  expect(signIn).toBeTruthy();
+  await user.type(within(signIn!).getByLabelText('Email'), 'owner@example.com');
+  await user.type(
+    within(signIn!).getByLabelText('Password'),
+    'correct-horse-battery',
+  );
+  await user.click(within(signIn!).getByRole('button', { name: 'Sign in' }));
+
+  expect(
+    await screen.findByRole('heading', { name: 'Second factor required' }),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText('Authenticator code')).toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Foundation' }),
+  ).not.toBeInTheDocument();
 });
 
 test('the signed-in shell shows no fake finance figures', async () => {
