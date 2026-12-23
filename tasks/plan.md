@@ -68,7 +68,7 @@ See `tasks/todo.md`.
 
 ### Phase 2: Rate book
 
-- [ ] Task 5: Add gated rate-history API
+- [x] Task 5: Add gated rate-history API
 - [ ] Task 6: Add rate-book UI in the signed-in shell
 
 ### Checkpoint: Rate book

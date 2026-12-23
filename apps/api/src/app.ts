@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import type { MonvraAuth } from './auth.js';
 import type { AppEnv } from './env.js';
 import { jsonError } from './errors.js';
+import { parseRateCreate, serializeRate, type RateRow } from './fx.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
 type AuthInstance = MonvraAuth;
@@ -200,6 +201,59 @@ export function createApp({
       return c.json(parsed);
     });
 
+    app.get('/api/fx/rates', async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      if (!database) {
+        return jsonError('not_found', 'FX rates are unavailable', 404);
+      }
+      const rows = await database.query<RateRow>(
+        'SELECT id, "baseCurrency", "quoteCurrency", numerator, denominator, source, "effectiveOn", "recordedAt" FROM "fx_rate" WHERE "userId" = $1 ORDER BY "effectiveOn" DESC, "recordedAt" DESC',
+        [result.session.user.id],
+      );
+      return c.json({ rates: rows.rows.map(serializeRate) });
+    });
+
+    app.post('/api/fx/rates', async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
+        return jsonError('invalid_rate', 'Rate is invalid', 400);
+      }
+      const parsed = parseRateCreate(body);
+      if (!parsed) {
+        return jsonError('invalid_rate', 'Rate is invalid', 400);
+      }
+      if (!database) {
+        return jsonError('not_found', 'FX rates are unavailable', 404);
+      }
+      const inserted = await database.query<RateRow>(
+        'INSERT INTO "fx_rate" (id, "userId", "baseCurrency", "quoteCurrency", numerator, denominator, source, "effectiveOn") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, "baseCurrency", "quoteCurrency", numerator, denominator, source, "effectiveOn", "recordedAt"',
+        [
+          crypto.randomUUID(),
+          result.session.user.id,
+          parsed.baseCurrency,
+          parsed.quoteCurrency,
+          parsed.numerator,
+          parsed.denominator,
+          'manual',
+          parsed.effectiveOn,
+        ],
+      );
+      const row = inserted.rows[0];
+      if (!row) {
+        return jsonError('not_found', 'Rate could not be stored', 500);
+      }
+      return c.json(serializeRate(row));
+    });
+
     app.get('/api/account/export', async (c) => {
       const result = await requireEnrolledSession(c.req.raw.headers);
       if ('error' in result) {
@@ -318,6 +372,12 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/account/delete', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/fx/rates', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/fx/rates', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

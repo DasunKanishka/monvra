@@ -1,0 +1,263 @@
+import { createHmac } from 'node:crypto';
+import { migratePostgres } from '@monvra/infra-db';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { createApp } from './app.js';
+import { createAuth } from './auth.js';
+
+const databaseUrl =
+  process.env.DATABASE_URL ?? 'postgres://monvra:monvra@127.0.0.1:5432/monvra';
+const secret = 'test-only-better-auth-secret-value';
+const origin = 'http://127.0.0.1:5173';
+const password = 'correct-horse-battery';
+const pool = new Pool({ connectionString: databaseUrl });
+
+beforeAll(async () => {
+  await migratePostgres(pool);
+  await pool.query('DELETE FROM "rateLimit"');
+});
+
+afterAll(async () => {
+  await pool.end();
+});
+
+function createTestApp() {
+  const auth = createAuth({
+    database: pool,
+    secret,
+    baseURL: 'http://127.0.0.1:8787',
+    secureCookies: false,
+    rateLimit: false,
+  });
+  return createApp({
+    env: { MONVRA_ENV: 'test' },
+    persistence: { health: async () => 'up' },
+    auth,
+    database: pool,
+  });
+}
+
+function cookieHeader(response: Response): string {
+  return response.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(';', 1)[0])
+    .filter((cookie): cookie is string => {
+      if (!cookie) {
+        return false;
+      }
+      const value = cookie.split('=', 2)[1];
+      return Boolean(value);
+    })
+    .join('; ');
+}
+
+function decodeBase32(input: string): Buffer {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const cleaned = input.replace(/=+$/g, '').toUpperCase();
+  let bits = '';
+  for (const character of cleaned) {
+    const value = alphabet.indexOf(character);
+    if (value === -1) {
+      throw new Error('Invalid base32 secret');
+    }
+    bits += value.toString(2).padStart(5, '0');
+  }
+  const bytes = bits.match(/.{8}/g)?.map((chunk) => Number.parseInt(chunk, 2));
+  return Buffer.from(bytes ?? []);
+}
+
+function totpCode(secretBase32: string, now = Date.now()): string {
+  const counter = Math.floor(now / 1000 / 30);
+  const buffer = Buffer.alloc(8);
+  buffer.writeBigUInt64BE(BigInt(counter));
+  const hmac = createHmac('sha1', decodeBase32(secretBase32))
+    .update(buffer)
+    .digest();
+  const offset = hmac[hmac.length - 1]! & 0xf;
+  const code = (hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
+  return String(code).padStart(6, '0');
+}
+
+async function signUp(
+  app: ReturnType<typeof createTestApp>,
+  email: string,
+): Promise<Response> {
+  return app.request('/api/auth/sign-up/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      email,
+      password,
+    }),
+  });
+}
+
+async function enrollTotp(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+): Promise<string> {
+  const enabled = await app.request('/api/auth/two-factor/enable', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ password, method: 'totp' }),
+  });
+  expect(enabled.status).toBe(200);
+  const enrollment = (await enabled.json()) as { totpURI?: string };
+  const secretMatch = enrollment.totpURI?.match(/secret=([^&]+)/i);
+  expect(secretMatch?.[1]).toBeTruthy();
+  const verified = await app.request('/api/auth/two-factor/verify-totp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookieHeader(enabled) || cookies,
+    },
+    body: JSON.stringify({ code: totpCode(secretMatch![1]!) }),
+  });
+  expect(verified.status).toBe(200);
+  return cookieHeader(verified) || cookies;
+}
+
+async function enrolledCookies(
+  app: ReturnType<typeof createTestApp>,
+  email: string,
+): Promise<string> {
+  const registered = await signUp(app, email);
+  expect(registered.status).toBe(200);
+  return enrollTotp(app, cookieHeader(registered));
+}
+
+test('unauthenticated FX rate requests fail closed', async () => {
+  const app = createTestApp();
+  const listed = await app.request('/api/fx/rates');
+  const created = await app.request('/api/fx/rates', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify({
+      baseCurrency: 'USD',
+      quoteCurrency: 'LKR',
+      rate: '305.25',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(listed.status).toBe(401);
+  expect(created.status).toBe(401);
+});
+
+test('password-only sessions cannot read or write FX rates', async () => {
+  const app = createTestApp();
+  const registered = await signUp(app, `fx-totp-${Date.now()}@example.com`);
+  const cookies = cookieHeader(registered);
+  const listed = await app.request('/api/fx/rates', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(listed.status).toBe(403);
+});
+
+test('an enrolled user can append manual rates and list history', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `fx-owner-${Date.now()}@example.com`,
+  );
+
+  const created = await app.request('/api/fx/rates', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      baseCurrency: 'USD',
+      quoteCurrency: 'LKR',
+      rate: '305.25',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(created.status).toBe(200);
+  const first = (await created.json()) as {
+    id: string;
+    numerator: number;
+    denominator: number;
+    source: string;
+  };
+  expect(first).toMatchObject({
+    numerator: 1221,
+    denominator: 4,
+    source: 'manual',
+  });
+
+  const correction = await app.request('/api/fx/rates', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      baseCurrency: 'USD',
+      quoteCurrency: 'LKR',
+      rate: '310',
+      effectiveOn: '2026-12-20',
+    }),
+  });
+  expect(correction.status).toBe(200);
+
+  const listed = await app.request('/api/fx/rates', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(listed.status).toBe(200);
+  const payload = (await listed.json()) as {
+    rates: Array<{ id: string; numerator: number }>;
+  };
+  expect(payload.rates).toHaveLength(2);
+  expect(
+    payload.rates
+      .map((rate) => rate.numerator)
+      .sort((left, right) => left - right),
+  ).toEqual([310, 1221]);
+});
+
+test('one user cannot read another user rates', async () => {
+  const app = createTestApp();
+  const ownerCookies = await enrolledCookies(
+    app,
+    `fx-a-${Date.now()}@example.com`,
+  );
+  const otherCookies = await enrolledCookies(
+    app,
+    `fx-b-${Date.now()}@example.com`,
+  );
+
+  const created = await app.request('/api/fx/rates', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: ownerCookies,
+    },
+    body: JSON.stringify({
+      baseCurrency: 'USD',
+      quoteCurrency: 'LKR',
+      rate: '300',
+      effectiveOn: '2026-12-21',
+    }),
+  });
+  expect(created.status).toBe(200);
+
+  const listed = await app.request('/api/fx/rates', {
+    headers: { origin, cookie: otherCookies },
+  });
+  expect(listed.status).toBe(200);
+  const payload = (await listed.json()) as { rates: unknown[] };
+  expect(payload.rates).toEqual([]);
+});

@@ -123,15 +123,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] `POST` and `GET` rate routes require an enrolled TOTP session
-- [ ] A correction inserts a new history row and does not rewrite earlier rows
-- [ ] One user cannot read another user’s rates
-- [ ] Unauthenticated requests return 401; signed-in without TOTP returns 403
+- [x] `POST` and `GET` rate routes require an enrolled TOTP session
+- [x] A correction inserts a new history row and does not rewrite earlier rows
+- [x] One user cannot read another user’s rates
+- [x] Unauthenticated requests return 401; signed-in without TOTP returns 403
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: FX logs do not contain amounts as routine payloads if that would violate the security model
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: FX logs do not contain amounts as routine payloads if that would violate the security model
 
 **Dependencies:** Task 2, Task 4
 
