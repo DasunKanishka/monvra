@@ -75,11 +75,11 @@ See `tasks/todo.md`.
 - [x] Unbalanced journals fail; transfers are not income or expense
 - [x] Cross-currency posting fails closed without a rate
 - [x] Ledger migrations apply on PostgreSQL and insert no sample books
-- [ ] Review with human before HTTP and UI work
+- [x] Review with human before HTTP and UI work
 
 ### Phase 2: Accounts and categories
 
-- [ ] Task 5: Add gated accounts and categories API
+- [x] Task 5: Add gated accounts and categories API
 - [ ] Task 6: Add accounts and categories UI in the signed-in shell
 
 ### Checkpoint: Accounts

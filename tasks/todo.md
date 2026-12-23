@@ -110,7 +110,7 @@ Plan: `tasks/plan.md`
 - [x] Unbalanced journals fail; transfers are not income or expense
 - [x] Cross-currency posting fails closed without a rate
 - [x] Ledger migrations apply on PostgreSQL and insert no sample books
-- [ ] Review with human before HTTP and UI work
+- [x] Review with human before HTTP and UI work
 
 ## Task 5: Add gated accounts and categories API
 
@@ -118,14 +118,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Unauthenticated requests return 401; a session without verified TOTP returns 403
-- [ ] An enrolled user can create bank, cash, and credit-card accounts and income or expense categories, including a subcategory
-- [ ] One user cannot read another user’s accounts or categories; new accounts start at a zero derived balance
+- [x] Unauthenticated requests return 401; a session without verified TOTP returns 403
+- [x] An enrolled user can create bank, cash, and credit-card accounts and income or expense categories, including a subcategory
+- [x] One user cannot read another user’s accounts or categories; new accounts start at a zero derived balance
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: unauthenticated `GET /api/ledger/accounts` returns 401
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: unauthenticated `GET /api/ledger/accounts` returns 401
 
 **Dependencies:** Task 4
 

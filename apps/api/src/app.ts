@@ -20,6 +20,7 @@ import {
   toDatedRate,
   type RateRow,
 } from './fx.js';
+import { registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
 type AuthInstance = MonvraAuth;
@@ -531,6 +532,11 @@ export function createApp({
       }
       return deleted;
     });
+
+    registerLedgerRoutes(app, {
+      database,
+      requireEnrolledSession,
+    });
   } else {
     app.get('/api/workspace', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
@@ -563,6 +569,18 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.get('/api/fx/snapshots', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/ledger/accounts', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/ledger/accounts', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/ledger/categories', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/ledger/categories', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

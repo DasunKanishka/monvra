@@ -1,0 +1,379 @@
+import { createHmac } from 'node:crypto';
+import { migratePostgres } from '@monvra/infra-db';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { createApp } from './app.js';
+import { createAuth } from './auth.js';
+
+const databaseUrl =
+  process.env.DATABASE_URL ?? 'postgres://monvra:monvra@127.0.0.1:5432/monvra';
+const secret = 'test-only-better-auth-secret-value';
+const origin = 'http://127.0.0.1:5173';
+const password = 'correct-horse-battery';
+const pool = new Pool({ connectionString: databaseUrl });
+
+beforeAll(async () => {
+  await migratePostgres(pool);
+  await pool.query('DELETE FROM "rateLimit"');
+});
+
+afterAll(async () => {
+  await pool.end();
+});
+
+function createTestApp() {
+  const auth = createAuth({
+    database: pool,
+    secret,
+    baseURL: 'http://127.0.0.1:8787',
+    secureCookies: false,
+    rateLimit: false,
+  });
+  return createApp({
+    env: { MONVRA_ENV: 'test' },
+    persistence: { health: async () => 'up' },
+    auth,
+    database: pool,
+  });
+}
+
+function cookieHeader(response: Response): string {
+  return response.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(';', 1)[0])
+    .filter((cookie): cookie is string => {
+      if (!cookie) {
+        return false;
+      }
+      const value = cookie.split('=', 2)[1];
+      return Boolean(value);
+    })
+    .join('; ');
+}
+
+function decodeBase32(input: string): Buffer {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const cleaned = input.replace(/=+$/g, '').toUpperCase();
+  let bits = '';
+  for (const character of cleaned) {
+    const value = alphabet.indexOf(character);
+    if (value === -1) {
+      throw new Error('Invalid base32 secret');
+    }
+    bits += value.toString(2).padStart(5, '0');
+  }
+  const bytes = bits.match(/.{8}/g)?.map((chunk) => Number.parseInt(chunk, 2));
+  return Buffer.from(bytes ?? []);
+}
+
+function totpCode(secretBase32: string, now = Date.now()): string {
+  const counter = Math.floor(now / 1000 / 30);
+  const buffer = Buffer.alloc(8);
+  buffer.writeBigUInt64BE(BigInt(counter));
+  const hmac = createHmac('sha1', decodeBase32(secretBase32))
+    .update(buffer)
+    .digest();
+  const offset = hmac[hmac.length - 1]! & 0xf;
+  const code = (hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
+  return String(code).padStart(6, '0');
+}
+
+async function signUp(
+  app: ReturnType<typeof createTestApp>,
+  email: string,
+): Promise<Response> {
+  return app.request('/api/auth/sign-up/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      email,
+      password,
+    }),
+  });
+}
+
+async function enrollTotp(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+): Promise<string> {
+  const enabled = await app.request('/api/auth/two-factor/enable', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ password, method: 'totp' }),
+  });
+  expect(enabled.status).toBe(200);
+  const enrollment = (await enabled.json()) as { totpURI?: string };
+  const secretMatch = enrollment.totpURI?.match(/secret=([^&]+)/i);
+  expect(secretMatch?.[1]).toBeTruthy();
+  const verified = await app.request('/api/auth/two-factor/verify-totp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookieHeader(enabled) || cookies,
+    },
+    body: JSON.stringify({ code: totpCode(secretMatch![1]!) }),
+  });
+  expect(verified.status).toBe(200);
+  return cookieHeader(verified) || cookies;
+}
+
+async function enrolledCookies(
+  app: ReturnType<typeof createTestApp>,
+  email: string,
+): Promise<string> {
+  const registered = await signUp(app, email);
+  expect(registered.status).toBe(200);
+  return enrollTotp(app, cookieHeader(registered));
+}
+
+test('unauthenticated ledger requests fail closed', async () => {
+  const app = createTestApp();
+  const accounts = await app.request('/api/ledger/accounts');
+  const categories = await app.request('/api/ledger/categories');
+  const created = await app.request('/api/ledger/accounts', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify({
+      name: 'Cash tin',
+      kind: 'cash',
+      currency: 'LKR',
+    }),
+  });
+
+  expect(accounts.status).toBe(401);
+  expect(categories.status).toBe(401);
+  expect(created.status).toBe(401);
+});
+
+test('password-only sessions cannot read or write ledger accounts', async () => {
+  const app = createTestApp();
+  const registered = await signUp(app, `ledger-totp-${Date.now()}@example.com`);
+  const cookies = cookieHeader(registered);
+  const listed = await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: cookies },
+  });
+
+  expect(listed.status).toBe(403);
+});
+
+test('an enrolled user starts with empty books and zero derived balances', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `ledger-empty-${Date.now()}@example.com`,
+  );
+  const listed = await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: cookies },
+  });
+  const categories = await app.request('/api/ledger/categories', {
+    headers: { origin, cookie: cookies },
+  });
+
+  expect(listed.status).toBe(200);
+  expect(categories.status).toBe(200);
+  expect(await listed.json()).toEqual({ accounts: [] });
+  expect(await categories.json()).toEqual({ categories: [] });
+});
+
+test('an enrolled user can create bank, cash, and credit-card accounts', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `ledger-accounts-${Date.now()}@example.com`,
+  );
+
+  for (const account of [
+    { name: 'Everyday bank', kind: 'bank', currency: 'LKR' },
+    { name: 'Cash tin', kind: 'cash', currency: 'LKR' },
+    { name: 'Visa', kind: 'credit_card', currency: 'LKR' },
+  ]) {
+    const created = await app.request('/api/ledger/accounts', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify(account),
+    });
+    expect(created.status).toBe(200);
+    const payload = (await created.json()) as {
+      name: string;
+      kind: string;
+      currency: string;
+      balanceMinor: number;
+    };
+    expect(payload).toMatchObject({
+      ...account,
+      balanceMinor: 0,
+    });
+  }
+
+  const listed = await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: cookies },
+  });
+  const payload = (await listed.json()) as {
+    accounts: Array<{ name: string; balanceMinor: number }>;
+  };
+  expect(payload.accounts.map((account) => account.name).sort()).toEqual([
+    'Cash tin',
+    'Everyday bank',
+    'Visa',
+  ]);
+  expect(payload.accounts.every((account) => account.balanceMinor === 0)).toBe(
+    true,
+  );
+});
+
+test('an enrolled user can create income and expense categories including a subcategory', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `ledger-categories-${Date.now()}@example.com`,
+  );
+
+  const food = await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name: 'Food', kind: 'expense' }),
+  });
+  expect(food.status).toBe(200);
+  const foodPayload = (await food.json()) as { id: string; name: string };
+
+  const groceries = await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      name: 'Groceries',
+      kind: 'expense',
+      parentId: foodPayload.id,
+    }),
+  });
+  const salary = await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name: 'Salary', kind: 'income' }),
+  });
+
+  expect(groceries.status).toBe(200);
+  expect(salary.status).toBe(200);
+  expect(await groceries.json()).toMatchObject({
+    name: 'Groceries',
+    kind: 'expense',
+    parentId: foodPayload.id,
+  });
+
+  const listed = await app.request('/api/ledger/categories', {
+    headers: { origin, cookie: cookies },
+  });
+  const payload = (await listed.json()) as {
+    categories: Array<{ name: string }>;
+  };
+  expect(payload.categories.map((category) => category.name).sort()).toEqual([
+    'Food',
+    'Groceries',
+    'Salary',
+  ]);
+});
+
+test('one user cannot read another user accounts or categories', async () => {
+  const app = createTestApp();
+  const ownerCookies = await enrolledCookies(
+    app,
+    `ledger-owner-${Date.now()}@example.com`,
+  );
+  const otherCookies = await enrolledCookies(
+    app,
+    `ledger-other-${Date.now()}@example.com`,
+  );
+
+  await app.request('/api/ledger/accounts', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: ownerCookies,
+    },
+    body: JSON.stringify({
+      name: 'Owner cash',
+      kind: 'cash',
+      currency: 'LKR',
+    }),
+  });
+  await app.request('/api/ledger/categories', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: ownerCookies,
+    },
+    body: JSON.stringify({ name: 'Owner food', kind: 'expense' }),
+  });
+
+  const accounts = await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: otherCookies },
+  });
+  const categories = await app.request('/api/ledger/categories', {
+    headers: { origin, cookie: otherCookies },
+  });
+
+  expect(await accounts.json()).toEqual({ accounts: [] });
+  expect(await categories.json()).toEqual({ categories: [] });
+});
+
+test('first ledger use creates system accounts and no sample books', async () => {
+  const app = createTestApp();
+  const email = `ledger-system-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+
+  await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: cookies },
+  });
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const userId = user.rows[0]?.id;
+  expect(userId).toBeTruthy();
+
+  const system = await pool.query<{ systemKey: string }>(
+    'SELECT "systemKey" FROM "ledger_account" WHERE "userId" = $1 AND system = true ORDER BY "systemKey"',
+    [userId],
+  );
+  expect(system.rows.map((row) => row.systemKey)).toEqual([
+    'exchange_difference_expense',
+    'exchange_difference_income',
+    'fx_clearing',
+    'opening_balance_equity',
+    'uncategorised_expense',
+    'uncategorised_income',
+  ]);
+
+  const books = await pool.query<{ count: string }>(
+    'SELECT count(*)::text AS count FROM "financial_account" WHERE "userId" = $1',
+    [userId],
+  );
+  expect(books.rows[0]?.count).toBe('0');
+});
