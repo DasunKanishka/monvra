@@ -88,6 +88,7 @@ export default defineConfig({
     headers: developmentSecurityHeaders,
     proxy: {
       '/health': 'http://127.0.0.1:8787',
+      '/api': 'http://127.0.0.1:8787',
     },
   },
   preview: {
@@ -96,6 +97,7 @@ export default defineConfig({
     headers: securityHeaders,
     proxy: {
       '/health': 'http://127.0.0.1:8787',
+      '/api': 'http://127.0.0.1:8787',
     },
   },
 });
