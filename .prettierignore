@@ -1,0 +1,11 @@
+node_modules
+.pnpm-store
+dist
+coverage
+pnpm-lock.yaml
+resources
+agent-skills
+.cursor
+docs
+spec
+tasks

@@ -3,13 +3,19 @@ resources/
 
 # Dependencies and build output
 node_modules/
+.pnpm-store/
 dist/
 .next/
 .turbo/
 coverage/
+.vitest/
+playwright-report/
+test-results/
 
-# Environment and secrets
+# Environment and secrets. Keep values in gitignored local files.
 .env
+.env.local
+.env.development
 .env.*
 !.env.example
 

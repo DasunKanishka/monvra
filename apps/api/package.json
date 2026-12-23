@@ -1,0 +1,25 @@
+{
+  "name": "@monvra/api",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "dev": "tsx watch src/node.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --dir src",
+    "start": "node dist/node.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.13",
+    "@monvra/domain": "workspace:*",
+    "@monvra/infra-db": "workspace:*",
+    "hono": "5.0.5",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "tsx": "4.23.16"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@monvra/config",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json"
+  }
+}
