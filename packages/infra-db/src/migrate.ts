@@ -198,11 +198,20 @@ export const FOUNDATION_MIGRATIONS: Migration[] = [
   },
 ];
 
+const POSTGRES_SESSION_TWO_FACTOR_SQL = `ALTER TABLE "session"
+  ADD COLUMN IF NOT EXISTS "twoFactorVerified" boolean NOT NULL DEFAULT false;`;
+
+const D1_SESSION_TWO_FACTOR_SQL = `ALTER TABLE "session" ADD COLUMN "twoFactorVerified" integer NOT NULL DEFAULT 0;`;
+
 export const POSTGRES_MIGRATIONS: Migration[] = [
   ...FOUNDATION_MIGRATIONS,
   {
     id: '0002_identity',
     sql: POSTGRES_IDENTITY_SQL,
+  },
+  {
+    id: '0003_session_two_factor',
+    sql: POSTGRES_SESSION_TWO_FACTOR_SQL,
   },
 ];
 
@@ -214,6 +223,10 @@ export const D1_MIGRATIONS: Migration[] = [
   {
     id: '0002_identity',
     sql: D1_IDENTITY_SQL,
+  },
+  {
+    id: '0003_session_two_factor',
+    sql: D1_SESSION_TWO_FACTOR_SQL,
   },
 ];
 

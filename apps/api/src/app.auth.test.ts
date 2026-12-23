@@ -589,3 +589,89 @@ test('session list hides tokens and revoking another session invalidates it', as
   });
   expect(current.status).toBe(200);
 });
+
+test('passkey registration options require an enrolled session', async () => {
+  const app = createTestApp();
+  const anonymous = await app.request(
+    '/api/auth/passkey/generate-register-options',
+    { headers: { origin } },
+  );
+  expect(anonymous.status).toBe(401);
+
+  const registered = await signUp(app, `passkey-new-${Date.now()}@example.com`);
+  const unenrolled = await app.request(
+    '/api/auth/passkey/generate-register-options',
+    { headers: { origin, cookie: cookieHeader(registered) } },
+  );
+  expect(unenrolled.status).toBe(403);
+
+  const enrolled = await enrollTotp(app, cookieHeader(registered));
+  const allowed = await app.request(
+    '/api/auth/passkey/generate-register-options',
+    { headers: { origin, cookie: enrolled.cookies } },
+  );
+  expect(allowed.status).toBe(200);
+  const options = (await allowed.json()) as {
+    challenge?: string;
+    rp?: { id?: string };
+  };
+  expect(options.challenge).toBeTruthy();
+  expect(options.rp?.id).toBe('localhost');
+});
+
+test('a session without a completed second factor cannot open the workspace', async () => {
+  const app = createTestApp();
+  const email = `passkey-gate-${Date.now()}@example.com`;
+  const registered = await signUp(app, email);
+  const enrolled = await enrollTotp(app, cookieHeader(registered));
+
+  const opened = await app.request('/api/workspace', {
+    headers: { origin, cookie: enrolled.cookies },
+  });
+  expect(opened.status).toBe(200);
+
+  const session = await app.request('/api/auth/get-session', {
+    headers: { origin, cookie: enrolled.cookies },
+  });
+  expect(
+    (
+      (await session.json()) as {
+        session?: { twoFactorVerified?: boolean };
+      }
+    ).session?.twoFactorVerified,
+  ).toBe(true);
+
+  await pool.query(
+    'UPDATE "session" SET "twoFactorVerified" = false WHERE "userId" = (SELECT id FROM "user" WHERE email = $1)',
+    [email],
+  );
+
+  const blocked = await app.request('/api/workspace', {
+    headers: { origin, cookie: enrolled.cookies },
+  });
+  expect(blocked.status).toBe(403);
+
+  const sessionsBlocked = await app.request('/api/sessions', {
+    headers: { origin, cookie: enrolled.cookies },
+  });
+  expect(sessionsBlocked.status).toBe(403);
+
+  const verified = await app.request('/api/auth/two-factor/verify-totp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: enrolled.cookies,
+    },
+    body: JSON.stringify({ code: totpCode(enrolled.secret) }),
+  });
+  expect(verified.status).toBe(200);
+
+  const restored = await app.request('/api/workspace', {
+    headers: {
+      origin,
+      cookie: cookieHeader(verified) || enrolled.cookies,
+    },
+  });
+  expect(restored.status).toBe(200);
+});

@@ -282,14 +282,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] An authenticated user can add a passkey
-- [ ] Passkey sign-in still requires TOTP before the workspace opens
-- [ ] Passkey tables exist in Postgres and D1 migrations
+- [x] An authenticated user can add a passkey
+- [x] Passkey sign-in still requires TOTP before the workspace opens
+- [x] Passkey tables exist in Postgres and D1 migrations
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: passkey flow does not skip TOTP
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: passkey flow does not skip TOTP
 
 **Dependencies:** Task 8
 

@@ -1,4 +1,11 @@
+import { passkey } from '@better-auth/passkey';
 import { betterAuth } from 'better-auth';
+import {
+  APIError,
+  createAuthMiddleware,
+  getSessionFromCtx,
+  isAPIError,
+} from 'better-auth/api';
 import { twoFactor } from 'better-auth/plugins';
 import type { Pool } from 'pg';
 import { logInfo, redactLogText } from './log.js';
@@ -11,13 +18,58 @@ type CreateAuthOptions = {
   rateLimit?: boolean | undefined;
 };
 
+const passkeyManagementPaths = new Set([
+  '/passkey/generate-register-options',
+  '/passkey/verify-registration',
+  '/passkey/list-user-passkeys',
+  '/passkey/delete-passkey',
+  '/passkey/update-passkey',
+]);
+
+const secondFactorPaths = new Set([
+  '/two-factor/verify-totp',
+  '/two-factor/verify-backup-code',
+]);
+
+const trustedOrigins = [
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:4173',
+  'http://127.0.0.1:8787',
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'http://localhost:8787',
+];
+
+export type MonvraAuth = {
+  handler: (request: Request) => Promise<Response>;
+  api: {
+    getSession: (input: { headers: Headers }) => Promise<{
+      user: { twoFactorEnabled?: boolean | null };
+      session: { id: string; twoFactorVerified?: boolean | null };
+    } | null>;
+    listSessions: (input: { headers: Headers }) => Promise<
+      Array<{
+        id: string;
+        createdAt: Date;
+        expiresAt: Date;
+        userAgent?: string | null;
+        token: string;
+      }>
+    >;
+    revokeSession: (input: {
+      body: { token: string };
+      headers: Headers;
+    }) => Promise<unknown>;
+  };
+};
+
 export function createAuth({
   database,
   secret,
   baseURL,
   secureCookies,
   rateLimit = true,
-}: CreateAuthOptions) {
+}: CreateAuthOptions): MonvraAuth {
   return betterAuth({
     appName: 'Monvra',
     database,
@@ -50,6 +102,69 @@ export function createAuth({
         },
       },
     },
+    session: {
+      additionalFields: {
+        // Source: https://better-auth.com/docs/concepts/database#extending-core-schema
+        twoFactorVerified: {
+          type: 'boolean',
+          required: true,
+          defaultValue: false,
+          input: false,
+        },
+      },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => ({
+            data: {
+              ...session,
+              twoFactorVerified: false,
+            },
+          }),
+        },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (!passkeyManagementPaths.has(ctx.path)) {
+          return;
+        }
+        const session = await getSessionFromCtx(ctx);
+        if (!session) {
+          throw new APIError('UNAUTHORIZED', {
+            message: 'Authentication required',
+          });
+        }
+        if (
+          !session.user.twoFactorEnabled ||
+          session.session.twoFactorVerified !== true
+        ) {
+          throw new APIError('FORBIDDEN', {
+            message: 'Authenticator enrollment and verification are required',
+          });
+        }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (
+          !secondFactorPaths.has(ctx.path) ||
+          isAPIError(ctx.context.returned)
+        ) {
+          return;
+        }
+        const current =
+          ctx.context.newSession ?? (await getSessionFromCtx(ctx));
+        const sessionId = current?.session.id;
+        if (!sessionId) {
+          return;
+        }
+        await ctx.context.adapter.update({
+          model: 'session',
+          where: [{ field: 'id', value: sessionId }],
+          update: { twoFactorVerified: true },
+        });
+      }),
+    },
     rateLimit: {
       enabled: rateLimit,
       storage: 'database',
@@ -77,11 +192,20 @@ export function createAuth({
       // Docker dogfood sets NODE_ENV=production while serving HTTP locally.
       useSecureCookies: Boolean(secureCookies),
     },
-    trustedOrigins: [
-      'http://127.0.0.1:5173',
-      'http://127.0.0.1:4173',
-      'http://127.0.0.1:8787',
+    trustedOrigins,
+    plugins: [
+      twoFactor({ issuer: 'Monvra' }),
+      // Source: https://better-auth.com/docs/plugins/passkey
+      passkey({
+        // Chrome rejects WebAuthn on IP hosts, including 127.0.0.1.
+        rpID: 'localhost',
+        rpName: 'Monvra',
+        origin: [
+          'http://localhost:5173',
+          'http://localhost:4173',
+          'http://localhost:8787',
+        ],
+      }),
     ],
-    plugins: [twoFactor({ issuer: 'Monvra' })],
-  });
+  }) as unknown as MonvraAuth;
 }

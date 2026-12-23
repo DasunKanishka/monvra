@@ -5,7 +5,7 @@ export type AuthUser = {
 
 export type AuthSession = {
   user: AuthUser;
-  session: { id: string };
+  session: { id: string; twoFactorVerified?: boolean | null };
 };
 
 export async function getSession(): Promise<AuthSession | null> {

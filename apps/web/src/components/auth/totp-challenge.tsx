@@ -81,8 +81,8 @@ export function TotpChallengeForm({ onVerified }: TotpChallengeFormProps) {
     <section className="rounded-[var(--radius-control)] border border-line bg-surface p-6">
       <h2 className="font-serif text-2xl text-ink">Second factor required</h2>
       <p className="mt-2 max-w-xl text-muted">
-        Password sign-in is not enough. Enter an authenticator code or an unused
-        backup code before the workspace opens.
+        A password or passkey is not enough. Enter an authenticator code or an
+        unused backup code before the workspace opens.
       </p>
       <form className="mt-6 flex max-w-md flex-col gap-4" onSubmit={onSubmit}>
         <Input

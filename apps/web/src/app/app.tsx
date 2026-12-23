@@ -43,7 +43,14 @@ export function App() {
     setSession(null);
   }
 
-  const workspaceOpen = Boolean(session?.user.twoFactorEnabled);
+  const awaitingSecondFactor = Boolean(
+    session?.user.twoFactorEnabled &&
+    session.session.twoFactorVerified !== true,
+  );
+  const workspaceOpen = Boolean(
+    session?.user.twoFactorEnabled &&
+    session.session.twoFactorVerified === true,
+  );
 
   return (
     <ThemeProvider>
@@ -112,7 +119,7 @@ export function App() {
                 <RecoveryNotice />
               </>
             ) : null}
-            {!loading && pendingChallenge ? (
+            {!loading && (pendingChallenge || awaitingSecondFactor) ? (
               <TotpChallengeForm
                 onVerified={() => {
                   setPendingChallenge(false);

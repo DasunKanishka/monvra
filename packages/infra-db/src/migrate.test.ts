@@ -33,6 +33,7 @@ test('identity migrations create auth tables and no ledger tables', () => {
     expect(sql).toContain('locale');
     expect(sql).toContain('timeZone');
     expect(sql).toContain('primaryCurrency');
+    expect(sql).toContain('twoFactorVerified');
     expect(sql).not.toMatch(/journal|posting|ledger_account/i);
   }
 });
@@ -54,9 +55,14 @@ test('applies pending migrations once', async () => {
     POSTGRES_MIGRATIONS,
   );
 
-  expect(applied).toEqual(['0001_foundation', '0002_identity']);
+  expect(applied).toEqual([
+    '0001_foundation',
+    '0002_identity',
+    '0003_session_two_factor',
+  ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
+  expect(statements[2]).toContain('twoFactorVerified');
 
   statements.length = 0;
   await applyMigrations(
@@ -72,7 +78,11 @@ test('applies pending migrations once', async () => {
     POSTGRES_MIGRATIONS,
   );
 
-  expect(applied).toEqual(['0001_foundation', '0002_identity']);
+  expect(applied).toEqual([
+    '0001_foundation',
+    '0002_identity',
+    '0003_session_two_factor',
+  ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');
 });

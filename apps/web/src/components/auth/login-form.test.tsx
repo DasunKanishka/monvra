@@ -36,6 +36,9 @@ test('signs in with email and password and does not store a session token', asyn
   );
   expect(onSignedIn).toHaveBeenCalledOnce();
   expect(window.localStorage.getItem('token')).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Sign in with a passkey' }),
+  ).toBeInTheDocument();
   expect(JSON.stringify(window.localStorage)).not.toContain(
     'should-not-be-stored',
   );

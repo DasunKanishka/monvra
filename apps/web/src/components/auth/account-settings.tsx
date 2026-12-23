@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { authClient } from '../../lib/auth-client';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 
@@ -10,8 +11,12 @@ type ListedSession = {
 
 export function AccountSettings() {
   const [sessions, setSessions] = useState<ListedSession[]>([]);
+  const [passkeys, setPasskeys] = useState<
+    Array<{ id: string; name?: string | null }>
+  >([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [passkeyPending, setPasskeyPending] = useState(false);
 
   async function loadSessions() {
     const response = await fetch('/api/sessions', { credentials: 'include' });
@@ -23,9 +28,47 @@ export function AccountSettings() {
     setSessions(payload.sessions ?? []);
   }
 
+  async function loadPasskeys() {
+    const response = await fetch('/api/auth/passkey/list-user-passkeys', {
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      return;
+    }
+    const payload = (await response.json()) as Array<{
+      id: string;
+      name?: string | null;
+    }>;
+    setPasskeys(Array.isArray(payload) ? payload : []);
+  }
+
   useEffect(() => {
     void loadSessions();
+    void loadPasskeys();
   }, []);
+
+  async function addPasskey() {
+    setError(null);
+    setPasskeyPending(true);
+    try {
+      const result = await authClient.passkey.addPasskey({
+        name: 'This device',
+      });
+      if (result.error) {
+        setError(
+          'Could not add a passkey. Use http://localhost and try again from this browser.',
+        );
+        return;
+      }
+      await loadPasskeys();
+    } catch {
+      setError(
+        'Could not add a passkey. Use http://localhost and try again from this browser.',
+      );
+    } finally {
+      setPasskeyPending(false);
+    }
+  }
 
   async function revokeSession(id: string) {
     setError(null);
@@ -86,7 +129,27 @@ export function AccountSettings() {
   return (
     <section className="rounded-[var(--radius-control)] border border-line bg-surface p-6">
       <h2 className="font-serif text-2xl text-ink">Account settings</h2>
-      <h3 className="mt-4 font-medium text-ink">Active sessions</h3>
+      <h3 className="mt-4 font-medium text-ink">Passkeys</h3>
+      <p className="mt-2 max-w-xl text-sm text-muted">
+        A passkey does not replace the authenticator code. TOTP is still
+        required before the workspace opens. Passkeys work on http://localhost,
+        not on 127.0.0.1.
+      </p>
+      <ul className="mt-3 flex flex-col gap-2 text-sm text-ink">
+        {passkeys.map((passkey) => (
+          <li key={passkey.id}>{passkey.name?.trim() || 'Passkey'}</li>
+        ))}
+      </ul>
+      <div className="mt-3">
+        <Button
+          variant="outline"
+          disabled={passkeyPending}
+          onClick={() => void addPasskey()}
+        >
+          {passkeyPending ? 'Adding a passkey' : 'Add a passkey'}
+        </Button>
+      </div>
+      <h3 className="mt-6 font-medium text-ink">Active sessions</h3>
       <ul className="mt-3 flex flex-col gap-3">
         {sessions.map((session) => {
           const label = session.userAgent?.trim() || 'Unknown device';

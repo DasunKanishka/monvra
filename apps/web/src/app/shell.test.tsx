@@ -150,6 +150,38 @@ test('password sign-in with TOTP enabled shows the challenge form', async () => 
   ).not.toBeInTheDocument();
 });
 
+test('a passkey session still requires TOTP before the workspace opens', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo) => {
+      const url = String(input);
+      if (url === '/health') {
+        return jsonResponse({
+          ok: true,
+          service: 'monvra-api',
+          persistence: 'up',
+        });
+      }
+      if (url === '/api/auth/get-session') {
+        return jsonResponse({
+          user: { email: 'owner@example.com', twoFactorEnabled: true },
+          session: { id: 'session-1', twoFactorVerified: false },
+        });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<App />);
+
+  expect(
+    await screen.findByRole('heading', { name: 'Second factor required' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Foundation' }),
+  ).not.toBeInTheDocument();
+});
+
 test('the signed-in shell shows no fake finance figures', async () => {
   vi.stubGlobal(
     'fetch',
@@ -165,7 +197,7 @@ test('the signed-in shell shows no fake finance figures', async () => {
       if (url === '/api/auth/get-session') {
         return jsonResponse({
           user: { email: 'owner@example.com', twoFactorEnabled: true },
-          session: { id: 'session-1' },
+          session: { id: 'session-1', twoFactorVerified: true },
         });
       }
       if (url === '/api/sessions') {

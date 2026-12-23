@@ -56,6 +56,34 @@ test('lists sessions without tokens and can revoke another session', async () =>
   );
 });
 
+test('offers passkey registration after TOTP is complete', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo) => {
+      const url = String(input);
+      if (url === '/api/sessions') {
+        return { ok: true, json: async () => ({ sessions: [] }) };
+      }
+      if (url === '/api/auth/passkey/list-user-passkeys') {
+        return { ok: true, json: async () => [] };
+      }
+      return { ok: false, json: async () => ({}) };
+    }),
+  );
+
+  render(<AccountSettings />);
+
+  expect(
+    await screen.findByRole('button', { name: 'Add a passkey' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/passkey does not replace the authenticator code/i),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/passkeys work on http:\/\/localhost/i),
+  ).toBeInTheDocument();
+});
+
 test('changes password with the current password and can revoke other sessions', async () => {
   const user = userEvent.setup();
   const fetchMock = vi.fn(async (input: RequestInfo) => {

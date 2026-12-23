@@ -1,7 +1,40 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+const loopbackHostnames = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+function hostnameFromHostHeader(hostHeader: string | undefined): string {
+  if (!hostHeader) {
+    return '';
+  }
+  if (hostHeader.startsWith('[')) {
+    const end = hostHeader.indexOf(']');
+    return end === -1 ? hostHeader : hostHeader.slice(0, end + 1);
+  }
+  return hostHeader.split(':')[0] ?? '';
+}
+
+function loopbackOnly(): Plugin {
+  const rejectUnknownHost: Plugin['configureServer'] = (server) => {
+    server.middlewares.use((req, res, next) => {
+      const hostname = hostnameFromHostHeader(req.headers.host);
+      if (!loopbackHostnames.has(hostname)) {
+        res.statusCode = 403;
+        res.end('Loopback only');
+        return;
+      }
+      next();
+    });
+  };
+
+  return {
+    name: 'monvra-loopback-only',
+    configureServer: rejectUnknownHost,
+    configurePreviewServer: rejectUnknownHost,
+  };
+}
 
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -25,7 +58,7 @@ const developmentContentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'self' ws://127.0.0.1:5173",
+  "connect-src 'self' ws://127.0.0.1:5173 ws://localhost:5173",
   "worker-src 'self'",
   "manifest-src 'self'",
   "base-uri 'self'",
@@ -48,6 +81,7 @@ const developmentSecurityHeaders = {
 
 export default defineConfig({
   plugins: [
+    loopbackOnly(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -83,7 +117,7 @@ export default defineConfig({
     },
   },
   server: {
-    host: '127.0.0.1',
+    host: true,
     port: 5173,
     headers: developmentSecurityHeaders,
     proxy: {
@@ -92,7 +126,7 @@ export default defineConfig({
     },
   },
   preview: {
-    host: '127.0.0.1',
+    host: true,
     port: 4173,
     headers: securityHeaders,
     proxy: {

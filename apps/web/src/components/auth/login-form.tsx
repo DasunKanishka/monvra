@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { authClient } from '../../lib/auth-client';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 
@@ -50,12 +51,35 @@ export function LoginForm({ onSignedIn }: LoginFormProps) {
     }
   }
 
+  async function signInWithPasskey() {
+    setError(null);
+    setPending(true);
+    try {
+      const result = await authClient.signIn.passkey();
+      if (result.error) {
+        setError(
+          'Could not sign in with a passkey. Use http://localhost and try again.',
+        );
+        return;
+      }
+      onSignedIn?.({});
+    } catch {
+      setError(
+        'Could not sign in with a passkey. Use http://localhost and try again.',
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <section className="rounded-[var(--radius-control)] border border-line bg-surface p-6">
       <h2 className="font-serif text-2xl text-ink">Sign in</h2>
       <p className="mt-2 max-w-xl text-muted">
-        Use the email and password for this account. Session credentials stay in
-        HTTP-only cookies.
+        Use the email and password for this account, or a registered passkey.
+        Session credentials stay in HTTP-only cookies. A passkey still requires
+        an authenticator code before the workspace opens. Use http://localhost
+        for passkeys.
       </p>
       <form className="mt-6 flex max-w-md flex-col gap-4" onSubmit={onSubmit}>
         <Input
@@ -81,6 +105,15 @@ export function LoginForm({ onSignedIn }: LoginFormProps) {
           {pending ? 'Signing in' : 'Sign in'}
         </Button>
       </form>
+      <div className="mt-4">
+        <Button
+          variant="outline"
+          disabled={pending}
+          onClick={() => void signInWithPasskey()}
+        >
+          Sign in with a passkey
+        </Button>
+      </div>
     </section>
   );
 }

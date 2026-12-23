@@ -1,11 +1,11 @@
 import type { PersistencePort } from '@monvra/domain';
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
-import type { createAuth } from './auth.js';
+import type { MonvraAuth } from './auth.js';
 import type { AppEnv } from './env.js';
 import { jsonError } from './errors.js';
 
-type AuthInstance = ReturnType<typeof createAuth>;
+type AuthInstance = MonvraAuth;
 
 type CreateAppOptions = {
   env: Pick<AppEnv, 'MONVRA_ENV'>;
@@ -48,7 +48,10 @@ export function createApp({ persistence, auth }: CreateAppOptions) {
           error: jsonError('unauthenticated', 'Authentication required', 401),
         };
       }
-      if (!session.user.twoFactorEnabled) {
+      if (
+        !session.user.twoFactorEnabled ||
+        session.session.twoFactorVerified !== true
+      ) {
         return {
           error: jsonError(
             'two_factor_required',
