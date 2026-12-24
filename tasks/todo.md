@@ -435,16 +435,16 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Spec success criteria 1–15 pass
-- [ ] No PDF import, spreadsheet parser, bank credentials, transfer matching, budget, tag, household, sample books, or paid service was added
-- [ ] No Cloudflare account, deploy, or paid service was created
+- [x] Spec success criteria 1–15 pass
+- [x] No PDF import, spreadsheet parser, bank credentials, transfer matching, budget, tag, household, sample books, or paid service was added
+- [x] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
-- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [ ] `pnpm test:e2e`
-- [ ] Docker Compose import path
-- [ ] Manual check: `resources/` remains gitignored
+- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [x] `pnpm test:e2e`
+- [x] Docker Compose import path
+- [x] Manual check: `resources/` remains gitignored
 
 **Dependencies:** Task 16
 
@@ -456,6 +456,6 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Complete
 
-- [ ] All acceptance criteria met
-- [ ] Spec success criteria met
-- [ ] Ready for review
+- [x] All acceptance criteria met
+- [x] Spec success criteria met
+- [x] Ready for review

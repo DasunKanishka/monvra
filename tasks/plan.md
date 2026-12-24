@@ -103,13 +103,13 @@ See `tasks/todo.md`.
 
 - [x] Task 15: Add import e2e coverage and keep budgets and reports unavailable
 - [x] Task 16: Update import-export docs, security model, privacy draft, and checklist
-- [ ] Task 17: Review import-export against the spec
+- [x] Task 17: Review import-export against the spec
 
 ### Checkpoint: Complete
 
-- [ ] Spec success criteria 1–15 are met
-- [ ] No PDF import, spreadsheet parser, bank credentials, transfer matching, budgets, tags, or sample books were added
-- [ ] Ready for review
+- [x] Spec success criteria 1–15 are met
+- [x] No PDF import, spreadsheet parser, bank credentials, transfer matching, budgets, tags, or sample books were added
+- [x] Ready for review
 
 ## Parallelization Opportunities
 
