@@ -1,62 +1,56 @@
-# Implementation Plan: ledger — V1
+# Implementation Plan: import-export — V1
 
-Source spec: `spec/SPEC-ledger.md`
+Source spec: `spec/SPEC-import-export.md`
 
 ## Overview
 
-Add real double-entry books on top of identity and manual FX: user financial accounts, posting categories, balanced journals, transactions, transfers, splits, card payments, opening balances, reversals, derived balances, reconciliation, audit events, export and deletion, and local unposted drafts. Dogfood on local/Docker PostgreSQL. Do not import statements, allocate budgets, invent balances, or add a live FX feed.
+Add a file path into the ledger: parse synthetic statements, map CSV columns, preview without posting, commit reversible batches, skip duplicate fingerprints, download posted transactions as CSV or JSON, and restore a Monvra JSON books export into an empty owner workspace. Dogfood on local/Docker PostgreSQL. Do not import PDF or spreadsheets, match transfers, request bank credentials, or invent sample books.
 
 ## Architecture Decisions
 
-These follow the approved ledger spec, the data model, ADR-003, ADR-004, and ADR-006.
+These follow the approved import-export spec, the data model, ADR-003, ADR-004, and ADR-007.
 
-- Domain owns journal balancing, posting builders, split totals, transfer and card-payment rules, reversal, derived balances, and reconciliation matching. `packages/domain` stays host-independent.
-- Ledger rows belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
-- Money stays integer minor units. Amount input is parsed from a decimal string using the currency exponent. Posted amounts keep the original currency.
-- Same-currency journals balance when debit minor units equal credit minor units. Cross-currency journals balance through FX clearing and exchange-difference accounts. A remainder is never dropped.
-- Assets and expenses increase with debit. Liabilities, equity, and income increase with credit. Each posting stores direction plus a positive integer amount.
-- Account balances are derived from posted postings. No independent stored balance is treated as authoritative.
-- Posted journals are immutable. Corrections write reversing or compensating journals. A failed PostgreSQL post rolls back the whole journal.
-- A new user starts with system ledger accounts only: opening-balance equity, FX clearing, exchange-difference income, exchange-difference expense, uncategorised income, and uncategorised expense. No sample banks, transactions, or balances are inserted.
-- User financial accounts are bank, cash, or credit card, each backed by an asset or liability ledger account and a catalogue currency.
-- Categories are posting targets mapped to income or expense ledger accounts. Budget amounts and tags stay in `budgeting`.
-- Cross-currency posting uses the FX lookup already built: latest manual or user-override rate on or before the transaction date, or a one-off override. The journal stores that snapshot. A missing rate fails closed.
-- Ledger schema lands through Monvra migrations `0005_ledger` for PostgreSQL and D1. Existing tests that forbid ledger tables are updated when those tables land.
-- Ledger endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403.
-- Reconciliation records a statement date and balance, marks cleared transactions, and finishes only when the cleared total matches. It never invents a balancing transaction.
-- Unposted drafts stay on the device and do not change posted balances.
-- Account export includes ledger records. Deletion removes them through `ON DELETE CASCADE` from `"user"`.
-- Work stays on `develop`. `master` stays protected. Imports, budgets, and reports stay unavailable.
+- Domain owns statement line types, integer amount and date parsing, fingerprints, and host-independent parsers for CSV, OFX/QFX, QIF, CAMT.053, and MT940. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
+- Fingerprints are SHA-256 of account id, posted date, signed minor units, currency, and a normalised description. The unique key is per financial account.
+- Import and export rows belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
+- CSV has no shared bank schema. The user maps date, amount, and description columns per file. Other parsers fail closed when a required field is unreadable and report the failure.
+- Preview stores a batch and lines, and may keep the raw statement in `@monvra/infra-files` until commit or discard. Preview does not write journals or change derived balances.
+- Commit posts each unskipped, non-duplicate line as a same-currency income or expense through the existing ledger journal builders. A positive amount is income; a negative amount is expense. Uncategorised lines use the system uncategorised accounts. Currency must match the destination account.
+- Duplicate fingerprints already posted for that account are skipped. Re-import does not change balances.
+- Batch reverse writes reversing journals for transactions that batch posted. Posted history stays in place.
+- After commit or discard, the raw statement file is deleted. The batch keeps hash, parser, account, fingerprints, and status.
+- Import schema lands through Monvra migration `0007_import_export` for PostgreSQL and D1. `ledger_transaction` gains an import origin. Existing migrate tests that inspect pre-import SQL keep forbidding sample inserts.
+- Import, export, and restore endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403.
+- CSV and JSON downloads contain posted transactions for the owner. Account export includes import batches. Password-confirmed deletion removes those rows.
+- JSON restore is allowed only into an empty owner workspace: no financial accounts yet. It recreates accounts, categories, and posted books from a previous Monvra export. It does not invent sample books or write another user’s rows.
+- The signed-in shell opens Imports. Budgets and reports stay unavailable.
+- Work stays on `develop`. `master` stays protected.
 
 ## Dependency Graph
 
 ```
-journal balancing + posting builders + FX clearing domain
+amount, date, fingerprint domain
         │
-        ▼
-ledger migrations (Postgres + D1)
-        │
-        ▼
-accounts and categories API
-        │
-        ├── accounts and categories UI
-        │
-        ▼
-same-currency transaction posting API
-        │
-        ├── transfers, splits, cards, opening balances, reversals
-        │
-        ├── transaction UI
-        │
-        ▼
-cross-currency posting
-        │
-        ├── reconciliation
-        ├── audit, export, deletion
-        └── local drafts
-                  │
-                  ▼
-            e2e, docs, spec review
+        ├── CSV mapping parser
+        ├── OFX/QFX parser
+        └── QIF, CAMT.053, MT940 parsers
+                │
+                ▼
+        import-export migrations
+                │
+                ▼
+        preview API (no posting)
+                │
+                ├── commit, skip, dedupe
+                ├── reverse batch
+                └── remaining parser uploads
+                        │
+                        ├── import UI
+                        ├── CSV/JSON download, export, deletion
+                        └── JSON restore
+                                │
+                                ▼
+                          e2e, docs, spec review
 ```
 
 ## Task List
@@ -65,90 +59,78 @@ See `tasks/todo.md`.
 
 ### Phase 1: Domain and schema
 
-- [x] Task 1: Add same-currency journal balancing and integer postings
-- [x] Task 2: Add transfer, split, card-payment, opening-balance, and reversal builders
-- [x] Task 3: Add cross-currency posting through FX clearing
-- [x] Task 4: Add ledger migrations for PostgreSQL and D1
+- [ ] Task 1: Add statement lines, integer amount parsing, and fingerprints
+- [ ] Task 2: Parse mapped CSV statements
+- [ ] Task 3: Parse OFX and QFX statements
+- [ ] Task 4: Parse QIF statements
+- [ ] Task 5: Parse CAMT.053 statements
+- [ ] Task 6: Parse MT940 statements
+- [ ] Task 7: Add import-export migrations for PostgreSQL and D1
 
 ### Checkpoint: Domain and schema
 
-- [x] Unbalanced journals fail; transfers are not income or expense
-- [x] Cross-currency posting fails closed without a rate
-- [x] Ledger migrations apply on PostgreSQL and insert no sample books
-- [x] Review with human before HTTP and UI work
+- [ ] Parsers keep integer minor units and fail closed on unreadable required fields
+- [ ] Fingerprints are stable for the same account, date, amount, currency, and description
+- [ ] Import migrations apply on PostgreSQL and insert no sample books
+- [ ] Review with human before HTTP and UI work
 
-### Phase 2: Accounts and categories
+### Phase 2: Preview and commit
 
-- [x] Task 5: Add gated accounts and categories API
-- [x] Task 6: Add accounts and categories UI in the signed-in shell
+- [ ] Task 8: Add gated statement preview that does not change balances
+- [ ] Task 9: Commit a preview batch, skip lines, and skip duplicate fingerprints
+- [ ] Task 10: Reverse a committed import batch without rewriting history
+- [ ] Task 11: Accept OFX, QFX, QIF, CAMT.053, and MT940 uploads on the preview path
 
-### Checkpoint: Accounts
+### Checkpoint: Import posting
 
-- [x] Unauthenticated and password-only sessions cannot read or write accounts
-- [x] An enrolled user can create a bank, cash, or card account and a category
-- [x] Empty books show no fake balances; imports, budgets, and reports stay unavailable
+- [ ] Preview leaves derived balances unchanged
+- [ ] Commit posts balanced journals; a failed commit leaves no partial journal
+- [ ] Re-import skips duplicates; reverse restores the previous derived balances
 
-### Phase 3: Posting
+### Phase 3: UI, export, restore
 
-- [x] Task 7: Add same-currency income and expense posting API
-- [x] Task 8: Add transfers, splits, card payments, opening balances, and reversals API
-- [x] Task 9: Add transaction UI that shows derived balances
-- [x] Task 10: Add cross-currency posting with stored FX snapshots
-
-### Checkpoint: Posting
-
-- [x] Posted journals stay balanced and immutable
-- [x] Reversal restores the previous derived balance plus the documented correction
-- [x] A missing FX rate fails closed; original amounts stay on the transaction
-
-### Phase 4: Reconciliation, records, drafts
-
-- [x] Task 11: Add reconciliation sessions
-- [x] Task 12: Record audit events and include ledger records in export and deletion
-- [x] Task 13: Save local unposted transaction drafts
+- [ ] Task 12: Add the signed-in import surface
+- [ ] Task 13: Download posted transactions and include import records in export and deletion
+- [ ] Task 14: Restore a Monvra JSON books export into an empty owner workspace
 
 ### Checkpoint: Records
 
-- [x] Reconciliation mismatch stays visible and invents no transaction
-- [x] Export and deletion cover the owner’s books
-- [x] Drafts do not change posted balances
+- [ ] Raw statement files are gone after commit or discard
+- [ ] CSV and JSON downloads contain only that user’s posted transactions
+- [ ] Restore does not invent sample books or overwrite another user’s rows
 
-### Phase 5: Verification, docs, review
+### Phase 4: Verification and docs
 
-- [x] Task 14: Add ledger e2e coverage and keep later modules unavailable
-- [x] Task 15: Update ledger docs, security model, privacy draft, and checklist
-- [x] Task 16: Review ledger against the spec
+- [ ] Task 15: Add import e2e coverage and keep budgets and reports unavailable
+- [ ] Task 16: Update import-export docs, security model, privacy draft, and checklist
+- [ ] Task 17: Review import-export against the spec
 
 ### Checkpoint: Complete
 
-- [x] Spec success criteria 1–15 are met
-- [x] No import, budget, tag, household, sample books, or paid FX feed were added
-- [x] Ready for review
+- [ ] Spec success criteria 1–15 are met
+- [ ] No PDF import, spreadsheet parser, bank credentials, transfer matching, budgets, tags, or sample books were added
+- [ ] Ready for review
 
 ## Parallelization Opportunities
 
-- Tasks 2 and 3 are sequential after Task 1.
-- Task 4 can start after Task 1 if table names are already chosen.
-- Task 6 depends on Task 5. Task 9 depends on Tasks 7 and 8.
-- Task 10 depends on Task 3 and Task 7.
-- Task 13 can proceed after Task 9.
-- Task 15 can start after runtime behaviour exists.
+- Tasks 2 through 6 can proceed in parallel after Task 1 if they do not share one source file.
+- Task 7 can start after Task 1 if table names are already chosen.
+- Task 12 depends on Tasks 8–11. Task 13 can start after Task 9.
 - Do not parallelize migration work with API mount changes in the same files.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Posting uses IEEE-754 floats | High | Parse decimal strings to integer minor units; add a test that fails if posting goes through floating-point amounts |
-| Unbalanced or partial journals reach the books | High | Domain rejects unbalanced journals; PostgreSQL posting uses one transaction; add a rollback test |
-| Transfers or card payments post as income or expense | High | Domain builders and API tests assert income and expense totals stay unchanged |
-| Cross-currency posting invents a rate or drops a remainder | High | Reuse FX lookup; fail closed; post clearing and exchange-difference lines |
-| Ledger rows leak across users or skip TOTP | High | Reuse `requireEnrolledSession`; filter every query by owner user id |
-| Account deletion leaves ledger rows behind | High | `ON DELETE CASCADE` from `"user"`; deletion test covers accounts, journals, and transactions |
-| Reconciliation invents a balancing entry | High | Finish only when cleared totals match; mismatch stays an error state |
-| Existing migrate tests forbid ledger tables | Medium | Update those assertions in the migration task, after `0005_ledger` exists |
-| Scope creep into imports, budgets, or tags | High | Ledger only; later modules stay unavailable; B2 and A1–A4 remain not started |
+| Parser treats a decimal amount as a float | High | Parse from the decimal string into integer minor units; reject leftover fractional digits beyond the currency exponent |
+| CSV mapping silently accepts the wrong columns | High | Require explicit date, amount, and description mapping; fail closed when a mapped cell is empty or unreadable |
+| Commit posts some lines and then fails | High | One SQL transaction for the batch; rollback leaves no journal |
+| Duplicate detection uses a weak key | High | Unique fingerprint per financial account; re-import tests cover the same file and an overlapping statement |
+| Raw statements linger or leak into logs | High | Delete the file after commit or discard; redact statement bodies, payees, and amounts from routine logs |
+| Restore writes into a workspace that already has books | High | Allow restore only when the owner has no financial accounts |
+| QFX or MT940 fields are dropped without a report | Medium | Record unreadable required fields as batch errors; do not post those lines |
+| Temporary file store is string-only | Medium | V1 statements are text; keep PDF and spreadsheets deferred |
 
 ## Open Questions
 
-None blocking. Spec assumptions were accepted on 2026-12-23.
+None blocking. The approved spec already settled the V1 parser set, income-or-expense posting, raw-file deletion, Monvra JSON restore, and per-user ownership.

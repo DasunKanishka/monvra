@@ -1,105 +1,180 @@
-# Tasks: ledger — V1
+# Tasks: import-export — V1
 
-Source spec: `spec/SPEC-ledger.md`  
+Source spec: `spec/SPEC-import-export.md`  
 Plan: `tasks/plan.md`
 
-## Task 1: Add same-currency journal balancing and integer postings
+## Task 1: Add statement lines, integer amount parsing, and fingerprints
 
-**Description:** Put host-independent journal rules in the domain package: positive integer postings, debit and credit directions, and a same-currency balance check that rejects unbalanced or empty journals.
+**Description:** Put host-independent import primitives in the domain package: a parsed statement line, decimal-string amount parsing into signed minor units, date parsing, and a stable fingerprint.
 
 **Acceptance criteria:**
 
-- [x] A same-currency journal with equal debit and credit minor units is accepted
-- [x] An unbalanced journal, a one-line journal, and a zero or negative posting are rejected
-- [x] Posting amounts stay integers; a non-integer amount is rejected
+- [ ] A decimal amount string becomes signed integer minor units using the currency exponent; a float or leftover fractional digit is rejected
+- [ ] A fingerprint is stable for the same account, date, amount, currency, and normalised description
+- [ ] An unreadable date or amount fails closed
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: `packages/domain` still has no host imports
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: `packages/domain` still has no host imports
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `packages/domain/src/journal.ts`
-- `packages/domain/src/journal.test.ts`
+- `packages/domain/src/import-line.ts`
+- `packages/domain/src/import-line.test.ts`
 - `packages/domain/src/index.ts`
 - `packages/domain/src/boundary.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 2: Add transfer, split, card-payment, opening-balance, and reversal builders
+## Task 2: Parse mapped CSV statements
 
-**Description:** Build the domain journals for everyday books: income and expense, splits that sum to the original amount, transfers, credit-card payments, opening balances, and reversals that restore the previous effect.
+**Description:** Parse a CSV statement using an explicit column map for date, amount, and description. Do not hardcode one bank schema.
 
 **Acceptance criteria:**
 
-- [x] A transfer or credit-card payment moves value between asset or liability accounts and does not post income or expense
-- [x] Split lines that do not sum to the original amount are rejected
-- [x] An opening balance posts against opening-balance equity; a reversal negates the original posted effect
+- [ ] A mapped CSV yields statement lines with integer amounts and original descriptions
+- [ ] A missing map, missing column, or unreadable cell fails closed
+- [ ] Two different column layouts can be imported when each has its own map
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: transfer builder never creates an income or expense line
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: fixtures are synthetic CSV only
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/domain/src/posting.ts`
-- `packages/domain/src/posting.test.ts`
+- `packages/domain/src/csv-statement.ts`
+- `packages/domain/src/csv-statement.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 3: Add cross-currency posting through FX clearing
+## Task 3: Parse OFX and QFX statements
 
-**Description:** Post a journal whose sides use different currencies by citing an FX snapshot, routing through FX clearing, and recording an exchange difference when the two sides do not match in the balancing currency.
-
-**Acceptance criteria:**
-
-- [x] A cross-currency transfer stores the integer rate ratio, source, and effective date
-- [x] The journal balances through FX clearing and exchange-difference accounts
-- [x] A missing rate fails closed and does not invent 1:1
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: original amounts and currencies stay on the posting result
-
-**Dependencies:** Task 2
-
-**Files likely touched:**
-
-- `packages/domain/src/cross-currency.ts`
-- `packages/domain/src/cross-currency.test.ts`
-- `packages/domain/src/index.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 4: Add ledger migrations for PostgreSQL and D1
-
-**Description:** Add explicit `0005_ledger` migrations for accounts, categories, journals, postings, transactions, reconciliation sessions, and audit events. Create no sample books.
+**Description:** Parse OFX-family statements, treating QFX as OFX with extensions that are reported when unread.
 
 **Acceptance criteria:**
 
-- [x] PostgreSQL and D1 SQL create the ledger tables with owner foreign keys and `ON DELETE CASCADE` from `"user"`
-- [x] Check constraints keep minor units integral and require currency codes
-- [x] Existing migrate tests stop forbidding ledger tables only after `0005_ledger` exists, and still forbid sample inserts
+- [ ] A synthetic OFX file yields dated lines with integer amounts and descriptions
+- [ ] A QFX file uses the same parser and reports unread extensions instead of dropping them silently
+- [ ] A missing required OFX field fails closed
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/infra-db test`
-- [x] Manual check: Docker PostgreSQL applies `0005_ledger`
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: fixtures are synthetic OFX/QFX only
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/infra-db/migrations/0005_ledger.postgres.sql`
-- `packages/infra-db/migrations/0005_ledger.d1.sql`
+- `packages/domain/src/ofx-statement.ts`
+- `packages/domain/src/ofx-statement.test.ts`
+- `packages/domain/src/index.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 4: Parse QIF statements
+
+**Description:** Parse widely used QIF record layouts into statement lines without claiming a single official QIF specification.
+
+**Acceptance criteria:**
+
+- [ ] A synthetic QIF file yields dated lines with integer amounts and descriptions
+- [ ] An unreadable required QIF field fails closed
+- [ ] Amounts stay integer minor units
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: fixtures are synthetic QIF only
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+
+- `packages/domain/src/qif-statement.ts`
+- `packages/domain/src/qif-statement.test.ts`
+- `packages/domain/src/index.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 5: Parse CAMT.053 statements
+
+**Description:** Parse ISO 20022 CAMT.053 statement entries into statement lines.
+
+**Acceptance criteria:**
+
+- [ ] A synthetic CAMT.053 file yields dated lines with integer amounts, currency, and descriptions
+- [ ] A currency or required field that cannot be read fails closed
+- [ ] Amounts stay integer minor units
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: fixtures are synthetic CAMT.053 only
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+
+- `packages/domain/src/camt-statement.ts`
+- `packages/domain/src/camt-statement.test.ts`
+- `packages/domain/src/index.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 6: Parse MT940 statements
+
+**Description:** Parse documented MT940 statement lines into statement lines and report unread required fields.
+
+**Acceptance criteria:**
+
+- [ ] A synthetic MT940 file yields dated lines with integer amounts and descriptions
+- [ ] An unreadable required MT940 field fails closed and is reported
+- [ ] Amounts stay integer minor units
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/domain test`
+- [ ] Manual check: fixtures are synthetic MT940 only
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+
+- `packages/domain/src/mt940-statement.ts`
+- `packages/domain/src/mt940-statement.test.ts`
+- `packages/domain/src/index.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 7: Add import-export migrations for PostgreSQL and D1
+
+**Description:** Add explicit `0007_import_export` migrations for batches, lines, optional saved CSV maps, and an import origin on ledger transactions. Create no sample books.
+
+**Acceptance criteria:**
+
+- [ ] PostgreSQL and D1 SQL create owner-scoped import tables with a unique fingerprint per financial account
+- [ ] `ledger_transaction` can record an import origin
+- [ ] Existing migrate tests still forbid sample inserts, and pre-import SQL still creates no import tables
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/infra-db test`
+- [ ] Manual check: Docker PostgreSQL applies `0007_import_export`
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+
+- `packages/infra-db/migrations/0007_import_export.postgres.sql`
+- `packages/infra-db/migrations/0007_import_export.d1.sql`
 - `packages/infra-db/src/migrate.ts`
 - `packages/infra-db/src/migrate.test.ts`
 
@@ -107,306 +182,242 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Domain and schema
 
-- [x] Unbalanced journals fail; transfers are not income or expense
-- [x] Cross-currency posting fails closed without a rate
-- [x] Ledger migrations apply on PostgreSQL and insert no sample books
-- [x] Review with human before HTTP and UI work
+- [ ] Parsers keep integer minor units and fail closed on unreadable required fields
+- [ ] Fingerprints are stable for the same account, date, amount, currency, and description
+- [ ] Import migrations apply on PostgreSQL and insert no sample books
+- [ ] Review with human before HTTP and UI work
 
-## Task 5: Add gated accounts and categories API
+## Task 8: Add gated statement preview that does not change balances
 
-**Description:** Let an enrolled user create and list financial accounts and posting categories. Create system ledger accounts on first use. Derive balances from posted postings.
+**Description:** Let an enrolled user upload a statement for an existing account, store a preview batch, and review lines. Preview writes no journals.
 
 **Acceptance criteria:**
 
-- [x] Unauthenticated requests return 401; a session without verified TOTP returns 403
-- [x] An enrolled user can create bank, cash, and credit-card accounts and income or expense categories, including a subcategory
-- [x] One user cannot read another user’s accounts or categories; new accounts start at a zero derived balance
+- [ ] Unauthenticated requests return 401; a session without verified TOTP returns 403
+- [ ] An enrolled user can preview a mapped CSV against an existing account
+- [ ] Preview does not change the derived account balance; another user cannot read the batch
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: unauthenticated `GET /api/ledger/accounts` returns 401
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: unauthenticated preview returns 401
 
-**Dependencies:** Task 4
+**Dependencies:** Task 2, Task 7
 
 **Files likely touched:**
 
 - `apps/api/src/app.ts`
+- `apps/api/src/import-export.ts`
+- `apps/api/src/app.import.test.ts`
+- `apps/api/src/log.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 9: Commit a preview batch, skip lines, and skip duplicate fingerprints
+
+**Description:** Commit unskipped preview lines as same-currency income or expense journals. Skip duplicates and user-skipped lines. Keep original amount, currency, and raw description.
+
+**Acceptance criteria:**
+
+- [ ] Commit posts balanced journals and changes the derived balance; a skipped line does not post
+- [ ] A matching fingerprint already posted for that account is skipped and does not change the balance
+- [ ] A failed commit leaves no partial journal; uncategorised lines use the system uncategorised accounts; a currency mismatch fails closed
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: PostgreSQL rollback leaves no orphan postings after a forced failure
+
+**Dependencies:** Task 8
+
+**Files likely touched:**
+
+- `apps/api/src/import-export.ts`
+- `apps/api/src/app.import.test.ts`
 - `apps/api/src/ledger.ts`
-- `apps/api/src/app.ledger.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 6: Add accounts and categories UI in the signed-in shell
+## Task 10: Reverse a committed import batch without rewriting history
 
-**Description:** Replace the unavailable accounts state with real account and category surfaces. Empty books stay empty. Imports, budgets, and reports remain unavailable.
-
-**Acceptance criteria:**
-
-- [x] An enrolled user can create and list accounts and categories from the signed-in shell
-- [x] Empty books show an honest empty state and no fake balances
-- [x] Imports, budgets, and reports remain unavailable
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: signed-in empty books show no invented figures
-
-**Dependencies:** Task 5
-
-**Files likely touched:**
-
-- `apps/web/src/app/app.tsx`
-- `apps/web/src/components/ledger/account-list.tsx`
-- `apps/web/src/components/ledger/account-list.test.tsx`
-- `apps/web/src/app/shell.test.tsx`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Checkpoint: Accounts
-
-- [x] Unauthenticated and password-only sessions cannot read or write accounts
-- [x] An enrolled user can create a bank, cash, or card account and a category
-- [x] Empty books show no fake balances; imports, budgets, and reports stay unavailable
-
-## Task 7: Add same-currency income and expense posting API
-
-**Description:** Post a same-currency income or expense transaction as one atomic balanced journal, keep the original amount, and return the derived account balance.
+**Description:** Reverse every transaction a committed batch posted by writing reversing journals. Keep the original posted rows.
 
 **Acceptance criteria:**
 
-- [x] An enrolled user can post income and expense against an account in that account’s currency
-- [x] The posted journal is balanced, the original amount is stored, and the derived balance changes by that amount
-- [x] A failed post leaves no partial journal; uncategorised posts use the system uncategorised accounts
+- [ ] Reversing a committed batch restores the previous derived balances
+- [ ] The original posted journals stay immutable
+- [ ] Another user cannot reverse the batch
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: PostgreSQL rollback leaves no orphan postings after a forced failure
-
-**Dependencies:** Task 2, Task 5
-
-**Files likely touched:**
-
-- `apps/api/src/app.ts`
-- `apps/api/src/ledger.ts`
-- `apps/api/src/app.ledger.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 8: Add transfers, splits, card payments, opening balances, and reversals API
-
-**Description:** Extend posting so an enrolled user can transfer, split, pay a credit card, set an opening balance, and reverse a posted transaction without rewriting history.
-
-**Acceptance criteria:**
-
-- [x] Transfers and card payments do not change income or expense totals
-- [x] Split lines must sum to the original amount; opening balances post against equity
-- [x] Reversing a posted transaction writes a new journal and restores the derived balance; the original posted journal stays immutable
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: an in-place edit of a posted journal is rejected
-
-**Dependencies:** Task 7
-
-**Files likely touched:**
-
-- `apps/api/src/app.ts`
-- `apps/api/src/ledger.ts`
-- `apps/api/src/app.ledger.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 9: Add transaction UI that shows derived balances
-
-**Description:** Add signed-in transaction entry and history for income, expense, transfer, split, card payment, opening balance, and reversal. Balances come from the API.
-
-**Acceptance criteria:**
-
-- [x] An enrolled user can post those transaction kinds and see the derived account balance
-- [x] The form keeps the original amount and currency visible
-- [x] Keyboard can complete a same-currency expense entry
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: empty history stays empty until the user posts
-
-**Dependencies:** Task 6, Task 8
-
-**Files likely touched:**
-
-- `apps/web/src/components/ledger/transaction-form.tsx`
-- `apps/web/src/components/ledger/transaction-form.test.tsx`
-- `apps/web/src/components/ledger/transaction-list.tsx`
-- `apps/web/src/app/app.tsx`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 10: Add cross-currency posting with stored FX snapshots
-
-**Description:** Allow a transaction or transfer whose account currency differs from the other side, using a stored FX rate or a one-off override, and persist the snapshot on the journal.
-
-**Acceptance criteria:**
-
-- [x] Cross-currency posting stores original amounts plus the integer rate, source, and effective date
-- [x] A missing rate fails closed
-- [x] Changing primary currency does not rewrite posted amounts or snapshots
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] `pnpm --filter @monvra/web test`
-
-**Dependencies:** Task 3, Task 9
-
-**Files likely touched:**
-
-- `apps/api/src/ledger.ts`
-- `apps/api/src/app.ledger.test.ts`
-- `apps/web/src/components/ledger/transaction-form.tsx`
-- `apps/web/src/components/ledger/transaction-form.test.tsx`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Checkpoint: Posting
-
-- [x] Posted journals stay balanced and immutable
-- [x] Reversal restores the previous derived balance plus the documented correction
-- [x] A missing FX rate fails closed; original amounts stay on the transaction
-
-## Task 11: Add reconciliation sessions
-
-**Description:** Let an enrolled user reconcile an account against a statement date and statement balance by marking posted transactions cleared. A mismatch cannot be closed by inventing a transaction.
-
-**Acceptance criteria:**
-
-- [x] An enrolled user can start a reconciliation session and mark transactions cleared
-- [x] The session finishes only when the cleared total matches the statement balance
-- [x] A mismatch stays visible and creates no balancing transaction
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] `pnpm --filter @monvra/web test`
-
-**Dependencies:** Task 8, Task 9
-
-**Files likely touched:**
-
-- `apps/api/src/app.ts`
-- `apps/api/src/ledger.ts`
-- `apps/api/src/app.ledger.test.ts`
-- `apps/web/src/components/ledger/reconciliation.tsx`
-- `apps/web/src/components/ledger/reconciliation.test.tsx`
-
-**Estimated scope:** Medium: 5 files
-
-## Task 12: Record audit events and include ledger records in export and deletion
-
-**Description:** Write audit events for meaningful ledger changes, include the owner’s books in account export, and remove those rows on password-confirmed deletion.
-
-**Acceptance criteria:**
-
-- [x] Posting, reversal, account create, and reconciliation finish write audit events without putting payees or balances into routine logs
-- [x] Account export includes accounts, categories, journals, postings, transactions, reconciliation sessions, and audit events
-- [x] Password-confirmed deletion removes those ledger records
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] `pnpm --filter @monvra/web test`
-
-**Dependencies:** Task 11
-
-**Files likely touched:**
-
-- `apps/api/src/app.ts`
-- `apps/api/src/ledger.ts`
-- `apps/api/src/app.ledger.test.ts`
-- `apps/web/src/components/auth/account-data.tsx`
-- `apps/web/src/components/auth/account-data.test.tsx`
-- `packages/infra-db/migrations/0006_ledger_delete.postgres.sql`
-- `packages/infra-db/migrations/0006_ledger_delete.d1.sql`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 13: Save local unposted transaction drafts
-
-**Description:** Let the signed-in UI save an unposted transaction draft on the device and post it later. Drafts never change posted balances.
-
-**Acceptance criteria:**
-
-- [x] An unposted draft can be saved and restored locally
-- [x] Posting a draft creates a real journal and removes or marks the draft posted
-- [x] A draft does not change derived account balances
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: refresh keeps an unposted draft and does not change the posted balance
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: reversed imported transactions remain visible as reversed history
 
 **Dependencies:** Task 9
 
 **Files likely touched:**
 
-- `apps/web/src/components/ledger/transaction-form.tsx`
-- `apps/web/src/components/ledger/transaction-form.test.tsx`
-- `apps/web/src/lib/ledger-drafts.ts`
-- `apps/web/src/lib/ledger-drafts.test.ts`
+- `apps/api/src/import-export.ts`
+- `apps/api/src/app.import.test.ts`
+
+**Estimated scope:** Small: 1-2 files
+
+## Task 11: Accept OFX, QFX, QIF, CAMT.053, and MT940 uploads on the preview path
+
+**Description:** Extend preview so the remaining V1 parsers can create a batch for an existing account. Unreadable required fields fail closed and are reported.
+
+**Acceptance criteria:**
+
+- [ ] An enrolled user can preview synthetic OFX or QFX, QIF, CAMT.053, and MT940 files
+- [ ] Unreadable required fields fail closed and are reported on the batch
+- [ ] Preview of those formats still does not change derived balances
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: a broken synthetic file returns an error and posts nothing
+
+**Dependencies:** Task 3, Task 4, Task 5, Task 6, Task 8
+
+**Files likely touched:**
+
+- `apps/api/src/import-export.ts`
+- `apps/api/src/app.import.test.ts`
+
+**Estimated scope:** Small: 1-2 files
+
+## Checkpoint: Import posting
+
+- [ ] Preview leaves derived balances unchanged
+- [ ] Commit posts balanced journals; a failed commit leaves no partial journal
+- [ ] Re-import skips duplicates; reverse restores the previous derived balances
+
+## Task 12: Add the signed-in import surface
+
+**Description:** Replace the unavailable Imports state with upload, CSV mapping, preview, skip, commit, and reverse. Empty books stay empty. Budgets and reports remain unavailable.
+
+**Acceptance criteria:**
+
+- [ ] An enrolled user can map and preview a CSV, skip a line, commit, and see the derived balance
+- [ ] Duplicate lines stay visible as skipped and do not change the balance
+- [ ] Budgets and reports remain unavailable; empty books show no fake figures
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/web test`
+- [ ] Manual check: signed-in empty books show no invented figures before import
+
+**Dependencies:** Task 9, Task 10, Task 11
+
+**Files likely touched:**
+
+- `apps/web/src/app/app.tsx`
+- `apps/web/src/components/import/import-panel.tsx`
+- `apps/web/src/components/import/import-panel.test.tsx`
+- `apps/web/src/app/shell.test.tsx`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 13: Download posted transactions and include import records in export and deletion
+
+**Description:** Let an enrolled user download posted transactions as CSV and JSON. Include import batches in account export, remove them on deletion, delete raw statement files after commit or discard, and audit commit and reverse.
+
+**Acceptance criteria:**
+
+- [ ] CSV and JSON downloads contain that user’s posted transactions and no other user’s rows
+- [ ] Account export includes import batches; password-confirmed deletion removes those records
+- [ ] Raw statement files are gone after commit or discard; commit and reverse write audit events without statement bodies in routine logs
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] `pnpm --filter @monvra/web test`
+
+**Dependencies:** Task 9, Task 10, Task 12
+
+**Files likely touched:**
+
+- `apps/api/src/import-export.ts`
+- `apps/api/src/app.ts`
+- `apps/api/src/app.import.test.ts`
+- `apps/web/src/components/import/import-panel.tsx`
+- `apps/web/src/components/auth/account-data.tsx`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 14: Restore a Monvra JSON books export into an empty owner workspace
+
+**Description:** Let an enrolled user restore a previous Monvra JSON books export only when they have no financial accounts. Recreate accounts, categories, and posted books. Do not invent sample data.
+
+**Acceptance criteria:**
+
+- [ ] Restore into an empty owner workspace recreates the exported accounts and derived balances
+- [ ] Restore is rejected when the owner already has a financial account
+- [ ] Restore cannot write another user’s rows and does not insert sample books
+
+**Verification:**
+
+- [ ] `pnpm --filter @monvra/api test`
+- [ ] Manual check: a non-empty workspace keeps its existing books after a rejected restore
+
+**Dependencies:** Task 13
+
+**Files likely touched:**
+
+- `apps/api/src/import-export.ts`
+- `apps/api/src/app.import.test.ts`
+- `apps/web/src/components/import/import-panel.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
 ## Checkpoint: Records
 
-- [x] Reconciliation mismatch stays visible and invents no transaction
-- [x] Export and deletion cover the owner’s books
-- [x] Drafts do not change posted balances
+- [ ] Raw statement files are gone after commit or discard
+- [ ] CSV and JSON downloads contain only that user’s posted transactions
+- [ ] Restore does not invent sample books or overwrite another user’s rows
 
-## Task 14: Add ledger e2e coverage and keep later modules unavailable
+## Task 15: Add import e2e coverage and keep budgets and reports unavailable
 
-**Description:** Cover the enrolled ledger path in Playwright: create an account, post an expense, see the derived balance, and confirm imports, budgets, and reports stay unavailable.
+**Description:** Cover the enrolled import path in Playwright: map a synthetic LKR CSV, commit, see the derived balance, re-import without doubling, and reverse the batch.
 
 **Acceptance criteria:**
 
-- [x] Enrolled user creates an LKR cash account, posts an expense, and sees the derived balance
-- [x] Keyboard can complete expense entry
-- [x] Imports, budgets, and reports remain unavailable and no fake figures appear
-- [x] axe or equivalent runs on the ledger screens
+- [ ] Enrolled user imports a synthetic LKR CSV into a cash account and sees the derived balance
+- [ ] Re-import does not double the balance; reverse restores the previous balance
+- [ ] Keyboard can complete mapping and commit; budgets and reports remain unavailable
+- [ ] axe or equivalent runs on the import screen
 
 **Verification:**
 
-- [x] `pnpm test:e2e`
-- [x] Manual check: mobile viewport still reaches accounts and transactions
+- [ ] `pnpm test:e2e`
+- [ ] Manual check: mobile viewport still reaches Imports
 
-**Dependencies:** Task 10, Task 11, Task 12, Task 13
+**Dependencies:** Task 12, Task 13, Task 14
 
 **Files likely touched:**
 
+- `apps/web/e2e/import.spec.ts`
 - `apps/web/e2e/ledger.spec.ts`
-- `apps/web/e2e/shell.spec.ts`
 - `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 15: Update ledger docs, security model, privacy draft, and checklist
+## Task 16: Update import-export docs, security model, privacy draft, and checklist
 
-**Description:** Document owner-scoped books, derived balances, reconciliation, and remaining unavailable modules. Mark B4 and B5 present only as ledger behaviour, without claiming imports or budgets.
+**Description:** Document statement import, mapping, dedupe, reversible batches, downloads, and restore. Mark B2 present only as file import/export. Leave B3 incomplete while third-party migration remains deferred. Do not claim PDF import.
 
 **Acceptance criteria:**
 
-- [x] README, CHANGELOG, security model, and privacy draft describe ledger behaviour
-- [x] Feature checklist records B4 and B5 as ledger without claiming import, budget, or automatic FX feeds
-- [x] Docs do not claim production deploy or sample books
+- [ ] README, CHANGELOG, security model, and privacy draft describe import-export behaviour and raw-file deletion
+- [ ] Feature checklist records B2 as import-export and leaves B3 incomplete
+- [ ] Docs do not claim PDF import, bank aggregation, production deploy, or sample books
 
 **Verification:**
 
-- [x] Manual check: docs do not claim imports, budgets, or production deploy
-- [x] Manual check: checklist still excludes bank aggregation and asset tracking
+- [ ] Manual check: docs do not claim PDF import, Actual/Firefly migration, or production deploy
+- [ ] Manual check: checklist still excludes bank aggregation and asset tracking
 
-**Dependencies:** Task 12, Task 14
+**Dependencies:** Task 13, Task 15
 
 **Files likely touched:**
 
@@ -418,33 +429,33 @@ Plan: `tasks/plan.md`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 16: Review ledger against the spec
+## Task 17: Review import-export against the spec
 
-**Description:** Run the ledger success criteria and fix gaps without expanding into imports, budgets, tags, or a live rate provider.
+**Description:** Run the import-export success criteria and fix gaps without expanding into PDF import, spreadsheets, transfer matching, budgets, or third-party migration.
 
 **Acceptance criteria:**
 
-- [x] Spec success criteria 1–15 pass
-- [x] No import, budget, tag, household, sample books, or paid FX feed were added
-- [x] No Cloudflare account, deploy, or paid service was created
+- [ ] Spec success criteria 1–15 pass
+- [ ] No PDF import, spreadsheet parser, bank credentials, transfer matching, budget, tag, household, sample books, or paid service was added
+- [ ] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
-- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [x] `pnpm test:e2e`
-- [x] Docker Compose account and posting path
-- [x] Manual check: `resources/` remains gitignored
+- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [ ] `pnpm test:e2e`
+- [ ] Docker Compose import path
+- [ ] Manual check: `resources/` remains gitignored
 
-**Dependencies:** Task 15
+**Dependencies:** Task 16
 
 **Files likely touched:**
 
-- Ledger files only if a success criterion fails
+- Import-export files only if a success criterion fails
 
 **Estimated scope:** Medium: review plus small fixes
 
 ## Checkpoint: Complete
 
-- [x] All acceptance criteria met
-- [x] Spec success criteria met
-- [x] Ready for review
+- [ ] All acceptance criteria met
+- [ ] Spec success criteria met
+- [ ] Ready for review
