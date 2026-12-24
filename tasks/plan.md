@@ -64,7 +64,7 @@ See `tasks/todo.md`.
 - [x] Task 3: Parse OFX and QFX statements
 - [x] Task 4: Parse QIF statements
 - [x] Task 5: Parse CAMT.053 statements
-- [ ] Task 6: Parse MT940 statements
+- [x] Task 6: Parse MT940 statements
 - [ ] Task 7: Add import-export migrations for PostgreSQL and D1
 
 ### Checkpoint: Domain and schema

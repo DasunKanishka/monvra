@@ -135,14 +135,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] A synthetic MT940 file yields dated lines with integer amounts and descriptions
-- [ ] An unreadable required MT940 field fails closed and is reported
-- [ ] Amounts stay integer minor units
+- [x] A synthetic MT940 file yields dated lines with integer amounts and descriptions
+- [x] An unreadable required MT940 field fails closed and is reported
+- [x] Amounts stay integer minor units
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: fixtures are synthetic MT940 only
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: fixtures are synthetic MT940 only
 
 **Dependencies:** Task 1
 
