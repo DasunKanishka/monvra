@@ -16,3 +16,24 @@ test('GET /health returns the foundation health payload', async () => {
     persistence: 'down',
   });
 });
+
+test('budget tag assignment and exclusion fail closed without auth', async () => {
+  const app = createApp({
+    env: { MONVRA_ENV: 'test' },
+    persistence: { health: async () => 'up' },
+  });
+
+  const tagged = await app.request('/api/budget/transactions/tx-1/tags', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tagId: 'tag-1' }),
+  });
+  const excluded = await app.request('/api/ledger/transactions/tx-1/budget', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ excludedFromBudget: true }),
+  });
+
+  expect(tagged.status).toBe(401);
+  expect(excluded.status).toBe(401);
+});

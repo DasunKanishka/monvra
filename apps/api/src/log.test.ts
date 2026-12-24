@@ -50,6 +50,22 @@ test('redacts payees, notes, balances, and posting amounts from log fields', () 
   });
 });
 
+test('redacts budget allocation amounts and tag names from log fields', () => {
+  expect(
+    redactLogFields({
+      allocatedMinor: 10000,
+      rolloverMinor: 500,
+      tagName: 'market',
+      action: 'budget.allocate',
+    }),
+  ).toEqual({
+    allocatedMinor: '[redacted]',
+    rolloverMinor: '[redacted]',
+    tagName: '[redacted]',
+    action: 'budget.allocate',
+  });
+});
+
 test('redacts statement bodies from log fields', () => {
   expect(
     redactLogFields({

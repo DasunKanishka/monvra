@@ -30,6 +30,7 @@ import {
   listOwnerImportBatchIds,
   loadOwnerImportExport,
 } from './import-export.js';
+import { loadOwnerBudgetExport, registerBudgetRoutes } from './budgeting.js';
 import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
@@ -448,6 +449,7 @@ export function createApp({
       );
       const ledger = await loadOwnerLedgerExport(database, userId);
       const imports = await loadOwnerImportExport(database, userId);
+      const budgets = await loadOwnerBudgetExport(database, userId);
       const fxSnapshots = await database.query<{
         id: string;
         originalAmountMinor: string | number;
@@ -506,6 +508,7 @@ export function createApp({
         })),
         ...ledger,
         ...imports,
+        ...budgets,
       });
     });
 
@@ -567,6 +570,10 @@ export function createApp({
       files: fileStore,
       requireEnrolledSession,
     });
+    registerBudgetRoutes(app, {
+      database,
+      requireEnrolledSession,
+    });
   } else {
     app.get('/api/workspace', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
@@ -622,6 +629,9 @@ export function createApp({
     app.post('/api/ledger/transactions/:id/reverse', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
+    app.patch('/api/ledger/transactions/:id/budget', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
     app.patch('/api/ledger/journals/:id', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
@@ -656,6 +666,45 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/import/restore', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/budget/periods', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/budget/periods/:id', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/budget/periods/:id/close', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/budget/periods', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/budget/envelopes', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/budget/envelopes', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/budget/allocations', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/budget/transfers', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/budget/tags', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/budget/tags', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/budget/watchlists', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/budget/watchlists', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/budget/transactions/:id/tags', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

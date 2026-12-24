@@ -7,6 +7,7 @@ import {
   buildOpeningBalanceJournal,
   buildRefundJournal,
   buildTransferJournal,
+  createConversionSnapshot,
   createMoney,
   createPostingLine,
   createRateRatio,
@@ -205,6 +206,54 @@ function serializeAccount(row: AccountRow) {
     archived: row.archived,
     balanceMinor: asSafeInteger(row.balanceMinor),
   };
+}
+
+async function serializeTransactionsWithTags(
+  database: Pool,
+  userId: string,
+  rows: Array<{
+    id: string;
+    journalId: string;
+    date: string;
+    kind: string;
+    accountId: string;
+    accountName: string;
+    categoryId: string | null;
+    payee: string;
+    notes: string;
+    originalAmountMinor: string | number;
+    originalCurrency: string;
+    reversed: boolean;
+    cleared: boolean;
+    excludedFromBudget: boolean;
+  }>,
+) {
+  const tags = await database.query<{ transactionId: string; tagId: string }>(
+    `SELECT tt."transactionId", tt."tagId"
+     FROM "transaction_tag" tt
+     INNER JOIN "ledger_transaction" t ON t.id = tt."transactionId"
+     WHERE t."userId" = $1`,
+    [userId],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    journalId: row.journalId,
+    date: row.date,
+    kind: row.kind,
+    accountId: row.accountId,
+    accountName: row.accountName,
+    categoryId: row.categoryId,
+    payee: row.payee,
+    notes: row.notes,
+    originalAmountMinor: asSafeInteger(row.originalAmountMinor),
+    originalCurrency: row.originalCurrency,
+    reversed: row.reversed,
+    cleared: row.cleared,
+    excludedFromBudget: row.excludedFromBudget,
+    tagIds: tags.rows
+      .filter((tag) => tag.transactionId === row.id)
+      .map((tag) => tag.tagId),
+  }));
 }
 
 function serializeCategory(row: CategoryRow) {
@@ -864,6 +913,7 @@ export function registerLedgerRoutes(
       originalCurrency: string;
       reversed: boolean;
       cleared: boolean;
+      excludedFromBudget: boolean;
     }>(
       `SELECT
           t.id,
@@ -878,7 +928,8 @@ export function registerLedgerRoutes(
           t."originalAmountMinor",
           t."originalCurrency",
           t.reversed,
-          t.cleared
+          t.cleared,
+          t."excludedFromBudget"
         FROM "ledger_transaction" t
         JOIN "journal_entry" j ON j.id = t."journalId"
         JOIN "financial_account" fa ON fa.id = t."financialAccountId"
@@ -887,22 +938,46 @@ export function registerLedgerRoutes(
       [result.session.user.id],
     );
     return c.json({
-      transactions: rows.rows.map((row) => ({
-        id: row.id,
-        journalId: row.journalId,
-        date: row.date,
-        kind: row.kind,
-        accountId: row.accountId,
-        accountName: row.accountName,
-        categoryId: row.categoryId,
-        payee: row.payee,
-        notes: row.notes,
-        originalAmountMinor: asSafeInteger(row.originalAmountMinor),
-        originalCurrency: row.originalCurrency,
-        reversed: row.reversed,
-        cleared: row.cleared,
-      })),
+      transactions: await serializeTransactionsWithTags(
+        database,
+        result.session.user.id,
+        rows.rows,
+      ),
     });
+  });
+
+  app.patch('/api/ledger/transactions/:id/budget', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    if (!database) {
+      return jsonError('not_found', 'Ledger posting is unavailable', 404);
+    }
+    const parsed = z
+      .object({ excludedFromBudget: z.boolean() })
+      .safeParse(await c.req.json());
+    if (!parsed.success) {
+      return jsonError('invalid_request', 'Budget exclusion is invalid', 400);
+    }
+    const updated = await database.query<{
+      id: string;
+      excludedFromBudget: boolean;
+    }>(
+      `UPDATE "ledger_transaction"
+       SET "excludedFromBudget" = $1
+       WHERE id = $2 AND "userId" = $3
+       RETURNING id, "excludedFromBudget"`,
+      [
+        parsed.data.excludedFromBudget,
+        c.req.param('id'),
+        result.session.user.id,
+      ],
+    );
+    if (!updated.rows[0]) {
+      return jsonError('not_found', 'Transaction not found', 404);
+    }
+    return c.json(updated.rows[0]);
   });
 
   app.post('/api/ledger/transactions', async (c) => {
@@ -1068,6 +1143,33 @@ export function registerLedgerRoutes(
         balanceAccountId = financialAccount.id;
         responseAccountId = financialAccount.id;
         responseCategoryId = parsed.data.categoryId ?? null;
+        const preference = await database.query<{ primaryCurrency: string }>(
+          'SELECT "primaryCurrency" FROM "user" WHERE id = $1',
+          [userId],
+        );
+        const primaryCurrency =
+          preference.rows[0]?.primaryCurrency ?? financialAccount.currency;
+        if (financialAccount.currency !== primaryCurrency) {
+          const resolved = await resolvePostingRate(
+            database,
+            userId,
+            financialAccount.currency,
+            primaryCurrency,
+            parsed.data.date,
+          );
+          if (resolved) {
+            snapshot = createConversionSnapshot({
+              original: createMoney(
+                parsed.data.amountMinor,
+                financialAccount.currency,
+              ),
+              targetCurrency: primaryCurrency,
+              rate: resolved.rate,
+              source: resolved.source,
+              effectiveOn: resolved.effectiveOn,
+            });
+          }
+        }
       } else if (parsed.data.kind === 'transfer') {
         const fromAccount = await loadFinancialAccount(
           database,
