@@ -56,4 +56,42 @@ export {
   parseStatementDate,
   type ParsedStatementLine,
 } from './import-line.js';
+export {
+  postedIncomeMinor,
+  spentForCategory,
+  uncategorisedSpentMinor,
+  type BudgetActivityKind,
+  type BudgetActivityLine,
+  type BudgetActivitySplit,
+} from './budget-activity.js';
+export {
+  convertBudgetAmount,
+  type BudgetFxSnapshot,
+  type ConvertedBudgetAmount,
+} from './budget-fx.js';
+export { rolloverMinor, type RolloverMode } from './budget-rollover.js';
+export {
+  safeToSpend,
+  type SafeToSpendInput,
+  type SafeToSpendResult,
+} from './safe-to-spend.js';
+export {
+  matchesWatchlist,
+  watchlistBreached,
+  watchlistPeriodTotal,
+  type WatchlistActivityLine,
+  type WatchlistFilter,
+} from './watchlist.js';
+export {
+  assertNonOverlappingPeriods,
+  assertPeriodBounds,
+  parseBudgetDate,
+  periodsOverlap,
+  type BudgetPeriodBounds,
+} from './budget-period.js';
+export {
+  envelopeAvailable,
+  parseAllocationMajorToMinor,
+  type EnvelopeBalanceInput,
+} from './envelope.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';
