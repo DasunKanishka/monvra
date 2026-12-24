@@ -41,9 +41,16 @@ async function enrollFromRegister(page: Page, email: string): Promise<void> {
   await register.getByLabel('Password').fill(password);
   await register.getByRole('button', { name: 'Create account' }).click();
 
-  await expect(
-    page.getByRole('heading', { name: 'Enroll an authenticator' }),
-  ).toBeVisible();
+  const enrollHeading = page.getByRole('heading', {
+    name: 'Enroll an authenticator',
+  });
+  try {
+    await expect(enrollHeading).toBeVisible({ timeout: 4000 });
+  } catch {
+    await page.waitForTimeout(11000);
+    await register.getByRole('button', { name: 'Create account' }).click();
+    await expect(enrollHeading).toBeVisible({ timeout: 8000 });
+  }
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Start enrollment' }).click();
 

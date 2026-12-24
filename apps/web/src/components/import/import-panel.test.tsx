@@ -235,6 +235,141 @@ test('duplicate preview lines stay visible as skipped and do not change the bala
   ).toBeInTheDocument();
 });
 
+test('keeps reverse available for the posting batch after a duplicate re-import', async () => {
+  const user = userEvent.setup();
+  let balanceMinor = 0;
+  const fetchMock = vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+    const url = String(input);
+    if (url === '/api/ledger/accounts') {
+      return jsonResponse({
+        accounts: [{ ...cashAccount, balanceMinor }],
+      });
+    }
+    if (url === '/api/import/preview' && init?.method === 'POST') {
+      const duplicate = balanceMinor === -2500;
+      return jsonResponse({
+        id: duplicate ? 'batch-2' : 'batch-1',
+        status: 'preview',
+        warnings: [],
+        lines: [
+          {
+            id: duplicate ? 'line-dup' : 'line-1',
+            description: 'Market',
+            postedOn: '2026-12-23',
+            amountMinor: -2500,
+            currency: 'LKR',
+            skipped: false,
+            duplicate,
+          },
+        ],
+      });
+    }
+    if (
+      url === '/api/import/batches/batch-1/commit' &&
+      init?.method === 'POST'
+    ) {
+      balanceMinor = -2500;
+      return jsonResponse({
+        id: 'batch-1',
+        status: 'committed',
+        warnings: [],
+        lines: [
+          {
+            id: 'line-1',
+            description: 'Market',
+            postedOn: '2026-12-23',
+            amountMinor: -2500,
+            currency: 'LKR',
+            skipped: false,
+            duplicate: false,
+          },
+        ],
+      });
+    }
+    if (
+      url === '/api/import/batches/batch-2/commit' &&
+      init?.method === 'POST'
+    ) {
+      return jsonResponse({
+        id: 'batch-2',
+        status: 'committed',
+        warnings: [],
+        lines: [
+          {
+            id: 'line-dup',
+            description: 'Market',
+            postedOn: '2026-12-23',
+            amountMinor: -2500,
+            currency: 'LKR',
+            skipped: false,
+            duplicate: true,
+          },
+        ],
+      });
+    }
+    if (
+      url === '/api/import/batches/batch-1/reverse' &&
+      init?.method === 'POST'
+    ) {
+      balanceMinor = 0;
+      return jsonResponse({
+        id: 'batch-1',
+        status: 'reversed',
+        warnings: [],
+        lines: [
+          {
+            id: 'line-1',
+            description: 'Market',
+            postedOn: '2026-12-23',
+            amountMinor: -2500,
+            currency: 'LKR',
+            skipped: false,
+            duplicate: false,
+          },
+        ],
+      });
+    }
+    return jsonResponse({}, false);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<ImportPanel />);
+
+  await user.selectOptions(
+    await screen.findByLabelText('Import account'),
+    'acct-1',
+  );
+  await user.type(
+    screen.getByLabelText('Statement contents'),
+    'Date,Amount,Description\n2026-12-23,-25.00,Market\n',
+  );
+  await user.selectOptions(screen.getByLabelText('Date column'), 'Date');
+  await user.selectOptions(screen.getByLabelText('Amount column'), 'Amount');
+  await user.selectOptions(
+    screen.getByLabelText('Description column'),
+    'Description',
+  );
+  await user.click(screen.getByRole('button', { name: 'Preview statement' }));
+  await user.click(
+    await screen.findByRole('button', { name: 'Commit import' }),
+  );
+  expect(
+    await screen.findByText(/Cash tin · LKR · -25.00/),
+  ).toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Preview statement' }));
+  expect(await screen.findByText(/duplicate/i)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Commit import' }));
+  expect(screen.getByText(/Cash tin · LKR · -25.00/)).toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Reverse import' }));
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/import/batches/batch-1/reverse',
+    expect.objectContaining({ method: 'POST' }),
+  );
+  expect(await screen.findByText(/Cash tin · LKR · 0.00/)).toBeInTheDocument();
+});
+
 test('downloads posted transactions as CSV and JSON', async () => {
   const user = userEvent.setup();
   const fetchMock = vi.fn(async (input: RequestInfo) => {

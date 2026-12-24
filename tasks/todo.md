@@ -382,15 +382,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Enrolled user imports a synthetic LKR CSV into a cash account and sees the derived balance
-- [ ] Re-import does not double the balance; reverse restores the previous balance
-- [ ] Keyboard can complete mapping and commit; budgets and reports remain unavailable
-- [ ] axe or equivalent runs on the import screen
+- [x] Enrolled user imports a synthetic LKR CSV into a cash account and sees the derived balance
+- [x] Re-import does not double the balance; reverse restores the previous balance
+- [x] Keyboard can complete mapping and commit; budgets and reports remain unavailable
+- [x] axe or equivalent runs on the import screen
 
 **Verification:**
 
-- [ ] `pnpm test:e2e`
-- [ ] Manual check: mobile viewport still reaches Imports
+- [x] `pnpm test:e2e`
+- [x] Manual check: mobile viewport still reaches Imports
 
 **Dependencies:** Task 12, Task 13, Task 14
 

@@ -60,6 +60,9 @@ export function ImportPanel() {
   const [amountColumn, setAmountColumn] = useState('');
   const [descriptionColumn, setDescriptionColumn] = useState('');
   const [batch, setBatch] = useState<ImportBatch | null>(null);
+  const [reversibleBatchId, setReversibleBatchId] = useState<string | null>(
+    null,
+  );
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const [restoreContents, setRestoreContents] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -165,7 +168,11 @@ export function ImportPanel() {
         setError('Could not commit the import. No balances were changed.');
         return;
       }
-      setBatch((await response.json()) as ImportBatch);
+      const committed = (await response.json()) as ImportBatch;
+      setBatch(committed);
+      if (committed.lines.some((line) => !line.skipped && !line.duplicate)) {
+        setReversibleBatchId(committed.id);
+      }
       window.dispatchEvent(new Event('monvra:ledger-changed'));
       await loadAccounts();
     } catch {
@@ -252,13 +259,14 @@ export function ImportPanel() {
   }
 
   async function onReverse() {
-    if (!batch) {
+    const batchId = reversibleBatchId ?? batch?.id;
+    if (!batchId) {
       return;
     }
     setError(null);
     setPending(true);
     try {
-      const response = await fetch(`/api/import/batches/${batch.id}/reverse`, {
+      const response = await fetch(`/api/import/batches/${batchId}/reverse`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'content-type': 'application/json' },
@@ -269,6 +277,7 @@ export function ImportPanel() {
         return;
       }
       setBatch((await response.json()) as ImportBatch);
+      setReversibleBatchId(null);
       window.dispatchEvent(new Event('monvra:ledger-changed'));
       await loadAccounts();
     } catch {
@@ -520,7 +529,7 @@ export function ImportPanel() {
               Discard preview
             </Button>
           ) : null}
-          {batch.status === 'committed' ? (
+          {reversibleBatchId ? (
             <Button
               className="mt-4"
               variant="outline"

@@ -101,7 +101,7 @@ See `tasks/todo.md`.
 
 ### Phase 4: Verification and docs
 
-- [ ] Task 15: Add import e2e coverage and keep budgets and reports unavailable
+- [x] Task 15: Add import e2e coverage and keep budgets and reports unavailable
 - [ ] Task 16: Update import-export docs, security model, privacy draft, and checklist
 - [ ] Task 17: Review import-export against the spec
 
