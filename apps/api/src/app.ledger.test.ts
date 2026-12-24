@@ -665,23 +665,58 @@ test('a failed post leaves no partial journal or orphan postings', async () => {
   });
   const category = (await food.json()) as { id: string };
 
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const userId = user.rows[0]?.id;
+  expect(userId).toBeTruthy();
+  const otherCookies = await enrolledCookies(
+    app,
+    `ledger-rollback-other-${Date.now()}@example.com`,
+  );
+  const otherAccount = await createCashAccount(app, otherCookies);
+
   await pool.query(`
     CREATE OR REPLACE FUNCTION fail_posting_insert() RETURNS trigger AS $$
+    DECLARE
+      owner_id text;
     BEGIN
-      RAISE EXCEPTION 'forced posting failure';
+      SELECT "userId" INTO owner_id FROM journal_entry WHERE id = NEW."journalId";
+      IF owner_id = TG_ARGV[0] THEN
+        RAISE EXCEPTION 'forced posting failure';
+      END IF;
+      RETURN NEW;
     END;
     $$ LANGUAGE plpgsql;
   `);
   await pool.query('DROP TRIGGER IF EXISTS fail_posting_insert ON posting');
-  await pool.query(`
-    CREATE TRIGGER fail_posting_insert
-    BEFORE INSERT ON posting
-    FOR EACH ROW
-    EXECUTE FUNCTION fail_posting_insert();
-  `);
+  await pool.query(
+    `CREATE TRIGGER fail_posting_insert
+     BEFORE INSERT ON posting
+     FOR EACH ROW
+     EXECUTE FUNCTION fail_posting_insert('${userId!.replaceAll("'", "''")}')`,
+  );
 
   let failedStatus: number | undefined;
   try {
+    const otherPosted = await app.request('/api/ledger/transactions', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: otherCookies,
+      },
+      body: JSON.stringify({
+        date: '2026-12-23',
+        kind: 'expense',
+        accountId: otherAccount.id,
+        amountMinor: 1000,
+        currency: 'LKR',
+      }),
+    });
+    expect(otherPosted.status).toBe(200);
+
     const failed = await app.request('/api/ledger/transactions', {
       method: 'POST',
       headers: {
@@ -705,10 +740,6 @@ test('a failed post leaves no partial journal or orphan postings', async () => {
   }
   expect(failedStatus).toBeGreaterThanOrEqual(400);
 
-  const user = await pool.query<{ id: string }>(
-    'SELECT id FROM "user" WHERE email = $1',
-    [email],
-  );
   const journals = await pool.query<{ count: string }>(
     'SELECT count(*)::text AS count FROM journal_entry WHERE "userId" = $1',
     [user.rows[0]?.id],
