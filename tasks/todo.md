@@ -110,14 +110,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] A synthetic CAMT.053 file yields dated lines with integer amounts, currency, and descriptions
-- [ ] A currency or required field that cannot be read fails closed
-- [ ] Amounts stay integer minor units
+- [x] A synthetic CAMT.053 file yields dated lines with integer amounts, currency, and descriptions
+- [x] A currency or required field that cannot be read fails closed
+- [x] Amounts stay integer minor units
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: fixtures are synthetic CAMT.053 only
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: fixtures are synthetic CAMT.053 only
 
 **Dependencies:** Task 1
 

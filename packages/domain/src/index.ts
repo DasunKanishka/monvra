@@ -44,6 +44,7 @@ export {
   type CrossCurrencyPosting,
   type CrossCurrencyTransferInput,
 } from './cross-currency.js';
+export { parseCamtStatement } from './camt-statement.js';
 export { parseMappedCsv, type CsvColumnMap } from './csv-statement.js';
 export { parseOfxStatement, type ParsedStatement } from './ofx-statement.js';
 export { parseQifStatement } from './qif-statement.js';
