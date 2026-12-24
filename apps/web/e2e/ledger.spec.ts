@@ -95,7 +95,7 @@ test('enrolled user creates cash, posts an expense, and keeps later modules unav
   await expect(page.getByText(/no accounts yet/i).first()).toBeVisible();
   await expect(page.getByText(/no transactions yet/i)).toBeVisible();
   await expect(page.getByText(/Budgets — unavailable/)).toBeVisible();
-  await expect(page.getByText(/Imports — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Imports' })).toBeVisible();
   await expect(page.getByText(/Reports — unavailable/)).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
 
@@ -132,7 +132,7 @@ test('enrolled user creates cash, posts an expense, and keeps later modules unav
   await expect(page.getByText('Market refund', { exact: true })).toBeVisible();
   await expect(page.getByText(/Cash tin · LKR · 0.00/)).toBeVisible();
   await expect(page.getByText(/Budgets — unavailable/)).toBeVisible();
-  await expect(page.getByText(/Imports — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Imports' })).toBeVisible();
   await expect(page.getByText(/Reports — unavailable/)).toBeVisible();
 
   await expectNoSeriousAxeViolations(page);

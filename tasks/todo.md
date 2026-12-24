@@ -298,14 +298,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] An enrolled user can map and preview a CSV, skip a line, commit, and see the derived balance
-- [ ] Duplicate lines stay visible as skipped and do not change the balance
-- [ ] Budgets and reports remain unavailable; empty books show no fake figures
+- [x] An enrolled user can map and preview a CSV, skip a line, commit, and see the derived balance
+- [x] Duplicate lines stay visible as skipped and do not change the balance
+- [x] Budgets and reports remain unavailable; empty books show no fake figures
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web test`
-- [ ] Manual check: signed-in empty books show no invented figures before import
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: signed-in empty books show no invented figures before import
 
 **Dependencies:** Task 9, Task 10, Task 11
 

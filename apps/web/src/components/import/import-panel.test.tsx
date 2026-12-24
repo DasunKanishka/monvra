@@ -1,0 +1,236 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, test, vi } from 'vitest';
+import { ImportPanel } from './import-panel';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function jsonResponse(body: unknown, ok = true) {
+  return {
+    ok,
+    json: async () => body,
+  };
+}
+
+const cashAccount = {
+  id: 'acct-1',
+  name: 'Cash tin',
+  kind: 'cash',
+  currency: 'LKR',
+  balanceMinor: 0,
+};
+
+test('empty books show the import surface without invented figures', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo) => {
+      const url = String(input);
+      if (url === '/api/ledger/accounts') {
+        return jsonResponse({ accounts: [] });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<ImportPanel />);
+
+  expect(
+    await screen.findByRole('heading', { name: 'Imports' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/no accounts yet/i)).toBeInTheDocument();
+  expect(screen.queryByText(/LKR\s*\d/i)).not.toBeInTheDocument();
+});
+
+test('maps and previews a CSV, skips a line, commits, and shows the derived balance', async () => {
+  const user = userEvent.setup();
+  let balanceMinor = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/ledger/accounts') {
+        return jsonResponse({
+          accounts: [{ ...cashAccount, balanceMinor }],
+        });
+      }
+      if (url === '/api/import/preview' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as {
+          mapping: { date: string; amount: string; description: string };
+        };
+        expect(body.mapping).toEqual({
+          date: 'Date',
+          amount: 'Amount',
+          description: 'Description',
+        });
+        return jsonResponse({
+          id: 'batch-1',
+          status: 'preview',
+          warnings: [],
+          lines: [
+            {
+              id: 'line-1',
+              description: 'Market',
+              postedOn: '2026-12-23',
+              amountMinor: -2500,
+              currency: 'LKR',
+              skipped: false,
+              duplicate: false,
+            },
+            {
+              id: 'line-2',
+              description: 'Bus',
+              postedOn: '2026-12-23',
+              amountMinor: -1000,
+              currency: 'LKR',
+              skipped: false,
+              duplicate: false,
+            },
+          ],
+        });
+      }
+      if (
+        url === '/api/import/batches/batch-1/commit' &&
+        init?.method === 'POST'
+      ) {
+        const body = JSON.parse(String(init.body)) as { skipLineIds: string[] };
+        expect(body.skipLineIds).toEqual(['line-2']);
+        balanceMinor = -2500;
+        return jsonResponse({
+          id: 'batch-1',
+          status: 'committed',
+          warnings: [],
+          lines: [
+            {
+              id: 'line-1',
+              description: 'Market',
+              postedOn: '2026-12-23',
+              amountMinor: -2500,
+              currency: 'LKR',
+              skipped: false,
+              duplicate: false,
+            },
+            {
+              id: 'line-2',
+              description: 'Bus',
+              postedOn: '2026-12-23',
+              amountMinor: -1000,
+              currency: 'LKR',
+              skipped: true,
+              duplicate: false,
+            },
+          ],
+        });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<ImportPanel />);
+
+  expect(await screen.findByLabelText('Import account')).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('Import account'), 'acct-1');
+  await user.selectOptions(screen.getByLabelText('Statement format'), 'csv');
+  await user.type(
+    screen.getByLabelText('Statement contents'),
+    'Date,Amount,Description\n2026-12-23,-25.00,Market\n2026-12-23,-10.00,Bus\n',
+  );
+  await user.selectOptions(screen.getByLabelText('Date column'), 'Date');
+  await user.selectOptions(screen.getByLabelText('Amount column'), 'Amount');
+  await user.selectOptions(
+    screen.getByLabelText('Description column'),
+    'Description',
+  );
+  await user.click(screen.getByRole('button', { name: 'Preview statement' }));
+
+  expect(await screen.findByText('Market')).toBeInTheDocument();
+  expect(screen.getByText('Bus')).toBeInTheDocument();
+  await user.click(screen.getByLabelText('Skip Bus'));
+  await user.click(screen.getByRole('button', { name: 'Commit import' }));
+
+  expect(
+    await screen.findByText(/Cash tin · LKR · -25.00/),
+  ).toBeInTheDocument();
+});
+
+test('duplicate preview lines stay visible as skipped and do not change the balance', async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/ledger/accounts') {
+        return jsonResponse({
+          accounts: [{ ...cashAccount, balanceMinor: -2500 }],
+        });
+      }
+      if (url === '/api/import/preview' && init?.method === 'POST') {
+        return jsonResponse({
+          id: 'batch-2',
+          status: 'preview',
+          warnings: [],
+          lines: [
+            {
+              id: 'line-dup',
+              description: 'Market',
+              postedOn: '2026-12-23',
+              amountMinor: -2500,
+              currency: 'LKR',
+              skipped: false,
+              duplicate: true,
+            },
+          ],
+        });
+      }
+      if (
+        url === '/api/import/batches/batch-2/commit' &&
+        init?.method === 'POST'
+      ) {
+        return jsonResponse({
+          id: 'batch-2',
+          status: 'committed',
+          warnings: [],
+          lines: [
+            {
+              id: 'line-dup',
+              description: 'Market',
+              postedOn: '2026-12-23',
+              amountMinor: -2500,
+              currency: 'LKR',
+              skipped: false,
+              duplicate: true,
+            },
+          ],
+        });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<ImportPanel />);
+
+  await user.selectOptions(
+    await screen.findByLabelText('Import account'),
+    'acct-1',
+  );
+  await user.type(
+    screen.getByLabelText('Statement contents'),
+    'Date,Amount,Description\n2026-12-23,-25.00,Market\n',
+  );
+  await user.selectOptions(screen.getByLabelText('Date column'), 'Date');
+  await user.selectOptions(screen.getByLabelText('Amount column'), 'Amount');
+  await user.selectOptions(
+    screen.getByLabelText('Description column'),
+    'Description',
+  );
+  await user.click(screen.getByRole('button', { name: 'Preview statement' }));
+
+  expect(await screen.findByText(/duplicate/i)).toBeInTheDocument();
+  expect(screen.getByLabelText('Skip Market')).toBeChecked();
+  await user.click(screen.getByRole('button', { name: 'Commit import' }));
+  expect(
+    await screen.findByText(/Cash tin · LKR · -25.00/),
+  ).toBeInTheDocument();
+});

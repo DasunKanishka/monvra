@@ -92,8 +92,8 @@ test('signed-in users without TOTP cannot open the workspace and can log out', a
     screen.queryByRole('heading', { name: 'Foundation' }),
   ).not.toBeInTheDocument();
   expect(screen.getByText(/Budgets — unavailable/)).toBeInTheDocument();
-  expect(screen.getByText(/Imports — unavailable/)).toBeInTheDocument();
   expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
+  expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: 'Sign out' }));
   expect(fetchMock).toHaveBeenCalledWith(
@@ -257,8 +257,11 @@ test('the signed-in shell shows no fake finance figures', async () => {
   expect(screen.getByRole('heading', { name: 'Convert' })).toBeInTheDocument();
   expect(screen.getByText(/no rates recorded yet/i)).toBeInTheDocument();
   expect(screen.queryByText(/LKR\s*\d/i)).not.toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'Imports' }),
+  ).toBeInTheDocument();
   expect(screen.getByText(/Budgets — unavailable/)).toBeInTheDocument();
-  expect(screen.getByText(/Imports — unavailable/)).toBeInTheDocument();
   expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
+  expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
   expect(await screen.findByText(/API healthy/)).toBeInTheDocument();
 });
