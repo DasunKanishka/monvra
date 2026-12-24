@@ -503,3 +503,110 @@ test('a failed import commit leaves no partial journal, and a currency mismatch 
   expect(mismatched.status).toBe(400);
   expect(await derivedBalance(app, cookies)).toBe(0);
 });
+
+test('reversing a committed batch restores the previous derived balance and keeps posted history', async () => {
+  const app = createTestApp();
+  const email = `import-reverse-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const preview = await previewCsv(app, cookies, account.id, csv);
+  const committed = await app.request(
+    `/api/import/batches/${preview.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(committed.status).toBe(200);
+  expect(await derivedBalance(app, cookies)).toBe(-2500);
+
+  const reversed = await app.request(
+    `/api/import/batches/${preview.id}/reverse`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(reversed.status).toBe(200);
+  expect(((await reversed.json()) as { status: string }).status).toBe(
+    'reversed',
+  );
+  expect(await derivedBalance(app, cookies)).toBe(0);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const history = await pool.query<{
+    status: string;
+    reversed: boolean;
+    reversedByJournalId: string | null;
+  }>(
+    `SELECT j.status, t.reversed, j."reversedByJournalId"
+       FROM ledger_transaction t
+       JOIN journal_entry j ON j.id = t."journalId"
+      WHERE t."userId" = $1 AND t."importBatchId" = $2`,
+    [user.rows[0]?.id, preview.id],
+  );
+  expect(history.rows).toHaveLength(1);
+  expect(history.rows[0]?.reversed).toBe(true);
+  expect(history.rows[0]?.reversedByJournalId).toBeTruthy();
+
+  const journals = await pool.query<{ count: string }>(
+    'SELECT count(*)::text AS count FROM journal_entry WHERE "userId" = $1',
+    [user.rows[0]?.id],
+  );
+  expect(journals.rows[0]?.count).toBe('2');
+});
+
+test('another user cannot reverse a committed import batch', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `import-reverse-owner-${Date.now()}@example.com`,
+  );
+  const account = await createCashAccount(app, cookies);
+  const preview = await previewCsv(app, cookies, account.id, csv);
+  const committed = await app.request(
+    `/api/import/batches/${preview.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(committed.status).toBe(200);
+
+  const other = await enrolledCookies(
+    app,
+    `import-reverse-other-${Date.now()}@example.com`,
+  );
+  const stolen = await app.request(
+    `/api/import/batches/${preview.id}/reverse`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: other,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(stolen.status).toBe(404);
+  expect(await derivedBalance(app, cookies)).toBe(-2500);
+});

@@ -244,14 +244,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Reversing a committed batch restores the previous derived balances
-- [ ] The original posted journals stay immutable
-- [ ] Another user cannot reverse the batch
+- [x] Reversing a committed batch restores the previous derived balances
+- [x] The original posted journals stay immutable
+- [x] Another user cannot reverse the batch
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: reversed imported transactions remain visible as reversed history
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: reversed imported transactions remain visible as reversed history
 
 **Dependencies:** Task 9
 

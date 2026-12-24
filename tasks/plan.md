@@ -78,7 +78,7 @@ See `tasks/todo.md`.
 
 - [x] Task 8: Add gated statement preview that does not change balances
 - [x] Task 9: Commit a preview batch, skip lines, and skip duplicate fingerprints
-- [ ] Task 10: Reverse a committed import batch without rewriting history
+- [x] Task 10: Reverse a committed import batch without rewriting history
 - [ ] Task 11: Accept OFX, QFX, QIF, CAMT.053, and MT940 uploads on the preview path
 
 ### Checkpoint: Import posting

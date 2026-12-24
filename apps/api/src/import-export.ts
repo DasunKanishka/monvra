@@ -1,7 +1,9 @@
 import {
   buildIncomeExpenseJournal,
+  createPostingLine,
   fingerprintImportLine,
   parseMappedCsv,
+  reverseJournal,
   type CsvColumnMap,
   type ParsedStatementLine,
 } from '@monvra/domain';
@@ -465,6 +467,147 @@ export function registerImportRoutes(
     }
 
     logInfo('import.commit', { batchId, status: 'committed' });
+    const payload = await serializeBatch(database, userId, batchId);
+    if (!payload) {
+      return jsonError('not_found', 'Import batch not found', 404);
+    }
+    return c.json(payload);
+  });
+
+  app.post('/api/import/batches/:id/reverse', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    if (!database) {
+      return jsonError('not_found', 'Import is unavailable', 404);
+    }
+
+    const userId = result.session.user.id;
+    const batchId = c.req.param('id');
+    const batch = await database.query<{ id: string; status: string }>(
+      'SELECT id, status FROM "import_batch" WHERE id = $1 AND "userId" = $2',
+      [batchId, userId],
+    );
+    const committed = batch.rows[0];
+    if (!committed) {
+      return jsonError('not_found', 'Import batch not found', 404);
+    }
+    if (committed.status !== 'committed') {
+      return jsonError('invalid_import', 'Import reverse is invalid', 400);
+    }
+
+    const posted = await database.query<{
+      id: string;
+      journalId: string;
+      financialAccountId: string;
+      payee: string;
+      notes: string;
+      originalAmountMinor: string | number;
+      originalCurrency: string;
+      categoryId: string | null;
+      reversed: boolean;
+    }>(
+      `SELECT id, "journalId", "financialAccountId", payee, notes,
+              "originalAmountMinor", "originalCurrency", "categoryId", reversed
+         FROM "ledger_transaction"
+        WHERE "importBatchId" = $1 AND "userId" = $2
+        ORDER BY id`,
+      [batchId, userId],
+    );
+
+    const client = await database.connect();
+    try {
+      await client.query('BEGIN');
+      for (const transaction of posted.rows) {
+        if (transaction.reversed) {
+          throw new Error('Imported transaction already reversed');
+        }
+        const journalRow = await client.query<{
+          date: string;
+          memo: string;
+          status: string;
+          reversedByJournalId: string | null;
+        }>(
+          'SELECT date::text AS date, memo, status, "reversedByJournalId" FROM "journal_entry" WHERE id = $1 AND "userId" = $2',
+          [transaction.journalId, userId],
+        );
+        const sourceJournal = journalRow.rows[0];
+        if (
+          !sourceJournal ||
+          sourceJournal.status !== 'posted' ||
+          sourceJournal.reversedByJournalId
+        ) {
+          throw new Error('Imported journal cannot be reversed');
+        }
+        const postingRows = await client.query<{
+          ledgerAccountId: string;
+          direction: 'debit' | 'credit';
+          amountMinor: string | number;
+          currency: string;
+        }>(
+          'SELECT "ledgerAccountId", direction, "amountMinor", currency FROM posting WHERE "journalId" = $1',
+          [transaction.journalId],
+        );
+        const reversing = reverseJournal(
+          {
+            date: sourceJournal.date,
+            memo: sourceJournal.memo,
+            lines: postingRows.rows.map((line) =>
+              createPostingLine(
+                line.ledgerAccountId,
+                line.direction,
+                asSafeInteger(line.amountMinor),
+                line.currency,
+              ),
+            ),
+          },
+          sourceJournal.date.slice(0, 10),
+          `Reversal of ${sourceJournal.memo}`.trim(),
+        );
+        const persisted = await persistPostedJournal(client, {
+          userId,
+          journal: reversing,
+          source: 'reversal',
+          transactions: [
+            {
+              financialAccountId: transaction.financialAccountId,
+              payee: transaction.payee,
+              notes: transaction.notes,
+              originalAmountMinor: asSafeInteger(
+                transaction.originalAmountMinor,
+              ),
+              originalCurrency: transaction.originalCurrency,
+              categoryId: transaction.categoryId,
+              transferId: null,
+            },
+          ],
+        });
+        const linked = await client.query(
+          'UPDATE "journal_entry" SET "reversedByJournalId" = $1 WHERE id = $2 AND "userId" = $3 AND "reversedByJournalId" IS NULL',
+          [persisted.journalId, transaction.journalId, userId],
+        );
+        if (linked.rowCount !== 1) {
+          throw new Error('Journal already reversed');
+        }
+        await client.query(
+          'UPDATE "ledger_transaction" SET reversed = true WHERE id = $1 AND "userId" = $2',
+          [transaction.id, userId],
+        );
+      }
+      await client.query(
+        `UPDATE "import_batch" SET status = 'reversed' WHERE id = $1 AND "userId" = $2`,
+        [batchId, userId],
+      );
+      await client.query('COMMIT');
+    } catch {
+      await client.query('ROLLBACK');
+      return jsonError('invalid_import', 'Import reverse is invalid', 400);
+    } finally {
+      client.release();
+    }
+
+    logInfo('import.reverse', { batchId, status: 'reversed' });
     const payload = await serializeBatch(database, userId, batchId);
     if (!payload) {
       return jsonError('not_found', 'Import batch not found', 404);
