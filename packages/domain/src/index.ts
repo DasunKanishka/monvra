@@ -144,4 +144,42 @@ export {
 } from './full-safe-to-spend.js';
 export { classifyReminder, type ReminderKind } from './planning-reminder.js';
 export { convertPlanningAmount } from './planning-fx.js';
+export { QUANTITY_SCALE, parseQuantityDecimal } from './quantity.js';
+export {
+  applySplit,
+  consumeFifoLots,
+  remainingQuantityScale,
+  type HoldingLot,
+} from './holding-lot.js';
+export {
+  buildInvestmentBuyJournal,
+  buildInvestmentDividendJournal,
+  buildInvestmentFeeJournal,
+  buildInvestmentSellJournal,
+} from './investment-posting.js';
+export {
+  allocateHoldings,
+  valueHolding,
+  type HoldingValuation,
+} from './holding-valuation.js';
+export {
+  convertHoldingValue,
+  type ConvertedHoldingValue,
+  type HoldingFxRate,
+} from './investments-fx.js';
+export {
+  compareBenchmark,
+  moneyWeightedReturn,
+  timeWeightedReturn,
+  type BenchmarkPoint,
+  type ReturnPoint,
+  type ReturnResult,
+} from './portfolio-return.js';
+export {
+  parseUnitPriceDecimal,
+  selectSecurityPrice,
+  type DatedSecurityPrice,
+  type SecurityPriceSource,
+  type UnitPriceRatio,
+} from './security-price.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';
