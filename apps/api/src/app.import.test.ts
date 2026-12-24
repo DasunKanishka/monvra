@@ -249,3 +249,257 @@ test('an enrolled user can preview a mapped CSV without changing the derived bal
   });
   expect(stolen.status).toBe(404);
 });
+
+async function previewCsv(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+  accountId: string,
+  contents: string,
+) {
+  const preview = await app.request('/api/import/preview', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      accountId,
+      parser: 'csv',
+      contents,
+      mapping,
+    }),
+  });
+  expect(preview.status).toBe(200);
+  return (await preview.json()) as {
+    id: string;
+    status: string;
+    lines: Array<{
+      id: string;
+      description: string;
+      amountMinor: number;
+      skipped: boolean;
+      duplicate: boolean;
+    }>;
+  };
+}
+
+async function derivedBalance(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+): Promise<number> {
+  const accounts = await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: cookies },
+  });
+  const listed = (await accounts.json()) as {
+    accounts: Array<{ balanceMinor: number }>;
+  };
+  return listed.accounts[0]?.balanceMinor ?? 0;
+}
+
+test('commit posts unskipped lines and a skipped line does not change the balance', async () => {
+  const app = createTestApp();
+  const email = `import-commit-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const preview = await previewCsv(
+    app,
+    cookies,
+    account.id,
+    'Date,Amount,Description\n2026-12-23,-25.00,Market\n2026-12-23,-10.00,Bus\n',
+  );
+  const bus = preview.lines.find((line) => line.description === 'Bus');
+  expect(bus?.id).toBeTruthy();
+
+  const committed = await app.request(
+    `/api/import/batches/${preview.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({ skipLineIds: [bus!.id] }),
+    },
+  );
+  expect(committed.status).toBe(200);
+  const payload = (await committed.json()) as {
+    status: string;
+    lines: Array<{ description: string; skipped: boolean }>;
+  };
+  expect(payload.status).toBe('committed');
+  expect(
+    payload.lines.find((line) => line.description === 'Bus')?.skipped,
+  ).toBe(true);
+  expect(await derivedBalance(app, cookies)).toBe(-2500);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const posted = await pool.query<{
+    rawDescription: string;
+    originalAmountMinor: string;
+    originalCurrency: string;
+    importFingerprint: string | null;
+  }>(
+    `SELECT "rawDescription", "originalAmountMinor", "originalCurrency", "importFingerprint"
+       FROM "ledger_transaction" WHERE "userId" = $1`,
+    [user.rows[0]?.id],
+  );
+  expect(posted.rows).toHaveLength(1);
+  expect(posted.rows[0]).toEqual(
+    expect.objectContaining({
+      rawDescription: 'Market',
+      originalAmountMinor: '2500',
+      originalCurrency: 'LKR',
+    }),
+  );
+  expect(posted.rows[0]?.importFingerprint).toBeTruthy();
+
+  const uncategorised = await pool.query<{ systemKey: string | null }>(
+    `SELECT la."systemKey"
+       FROM posting p
+       JOIN ledger_account la ON la.id = p."ledgerAccountId"
+       JOIN journal_entry j ON j.id = p."journalId"
+      WHERE j."userId" = $1`,
+    [user.rows[0]?.id],
+  );
+  expect(uncategorised.rows.map((row) => row.systemKey)).toContain(
+    'uncategorised_expense',
+  );
+});
+
+test('re-importing a matching fingerprint skips the duplicate and leaves the balance unchanged', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `import-dedupe-${Date.now()}@example.com`,
+  );
+  const account = await createCashAccount(app, cookies);
+  const first = await previewCsv(app, cookies, account.id, csv);
+  const committed = await app.request(
+    `/api/import/batches/${first.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(committed.status).toBe(200);
+  expect(await derivedBalance(app, cookies)).toBe(-2500);
+
+  const second = await previewCsv(app, cookies, account.id, csv);
+  expect(second.lines[0]?.duplicate).toBe(true);
+  const recommit = await app.request(
+    `/api/import/batches/${second.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(recommit.status).toBe(200);
+  expect(await derivedBalance(app, cookies)).toBe(-2500);
+});
+
+test('a failed import commit leaves no partial journal, and a currency mismatch fails closed', async () => {
+  const app = createTestApp();
+  const email = `import-rollback-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const preview = await previewCsv(
+    app,
+    cookies,
+    account.id,
+    'Date,Amount,Description\n2026-12-23,-25.00,Market\n2026-12-22,100.00,Pay\n',
+  );
+
+  await pool.query(`
+    CREATE OR REPLACE FUNCTION fail_import_posting_insert() RETURNS trigger AS $$
+    BEGIN
+      RAISE EXCEPTION 'forced import posting failure';
+    END;
+    $$ LANGUAGE plpgsql;
+  `);
+  await pool.query(
+    'DROP TRIGGER IF EXISTS fail_import_posting_insert ON posting',
+  );
+  await pool.query(`
+    CREATE TRIGGER fail_import_posting_insert
+    BEFORE INSERT ON posting
+    FOR EACH ROW
+    EXECUTE FUNCTION fail_import_posting_insert();
+  `);
+
+  let failedStatus: number | undefined;
+  try {
+    const failed = await app.request(
+      `/api/import/batches/${preview.id}/commit`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin,
+          cookie: cookies,
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    failedStatus = failed.status;
+  } finally {
+    await pool.query(
+      'DROP TRIGGER IF EXISTS fail_import_posting_insert ON posting',
+    );
+    await pool.query('DROP FUNCTION IF EXISTS fail_import_posting_insert()');
+  }
+  expect(failedStatus).toBeGreaterThanOrEqual(400);
+  expect(await derivedBalance(app, cookies)).toBe(0);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const journals = await pool.query<{ count: string }>(
+    'SELECT count(*)::text AS count FROM journal_entry WHERE "userId" = $1',
+    [user.rows[0]?.id],
+  );
+  const postings = await pool.query<{ count: string }>(
+    `SELECT count(*)::text AS count
+       FROM posting p
+       JOIN journal_entry j ON j.id = p."journalId"
+      WHERE j."userId" = $1`,
+    [user.rows[0]?.id],
+  );
+  expect(journals.rows[0]?.count).toBe('0');
+  expect(postings.rows[0]?.count).toBe('0');
+
+  const mismatch = await previewCsv(app, cookies, account.id, csv);
+  await pool.query(
+    `UPDATE "import_line" SET currency = 'USD' WHERE "batchId" = $1`,
+    [mismatch.id],
+  );
+  const mismatched = await app.request(
+    `/api/import/batches/${mismatch.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(mismatched.status).toBe(400);
+  expect(await derivedBalance(app, cookies)).toBe(0);
+});

@@ -624,6 +624,9 @@ export function createApp({
     app.get('/api/import/batches/:id', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
+    app.post('/api/import/batches/:id/commit', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
   }
 
   app.notFound(() => jsonError('not_found', 'Route not found', 404));

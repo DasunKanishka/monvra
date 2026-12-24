@@ -169,11 +169,11 @@ type FinancialAccountRecord = {
   ledgerAccountId: string;
 };
 
-type Queryable = {
+export type Queryable = {
   query: Pool['query'];
 };
 
-type TransactionInsert = {
+export type TransactionInsert = {
   financialAccountId: string;
   payee: string;
   notes: string;
@@ -182,6 +182,9 @@ type TransactionInsert = {
   categoryId: string | null;
   transferId: string | null;
   splits?: Array<{ categoryId: string; amountMinor: number; currency: string }>;
+  importBatchId?: string | null;
+  importFingerprint?: string | null;
+  rawDescription?: string;
 };
 
 function asSafeInteger(value: string | number): number {
@@ -395,7 +398,7 @@ async function resolvePostingRate(
   };
 }
 
-async function persistPostedJournal(
+export async function persistPostedJournal(
   client: Queryable,
   input: {
     userId: string;
@@ -445,7 +448,11 @@ async function persistPostedJournal(
     const transactionId = crypto.randomUUID();
     transactionIds.push(transactionId);
     await client.query(
-      'INSERT INTO "ledger_transaction" (id, "userId", "journalId", "financialAccountId", payee, notes, "originalAmountMinor", "originalCurrency", "categoryId", "transferId") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
+      `INSERT INTO "ledger_transaction"
+        (id, "userId", "journalId", "financialAccountId", payee, notes,
+         "originalAmountMinor", "originalCurrency", "categoryId", "transferId",
+         "importBatchId", "importFingerprint", "rawDescription")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
         transactionId,
         input.userId,
@@ -457,6 +464,9 @@ async function persistPostedJournal(
         transaction.originalCurrency,
         transaction.categoryId,
         transaction.transferId,
+        transaction.importBatchId ?? null,
+        transaction.importFingerprint ?? null,
+        transaction.rawDescription ?? '',
       ],
     );
     for (const split of transaction.splits ?? []) {

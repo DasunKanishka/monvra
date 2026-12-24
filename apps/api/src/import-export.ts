@@ -1,4 +1,5 @@
 import {
+  buildIncomeExpenseJournal,
   fingerprintImportLine,
   parseMappedCsv,
   type CsvColumnMap,
@@ -9,6 +10,7 @@ import type { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { jsonError } from './errors.js';
+import { ensureSystemAccounts, persistPostedJournal } from './ledger.js';
 import { logInfo } from './log.js';
 
 const MAX_STATEMENT_CHARS = 512_000;
@@ -16,6 +18,10 @@ const MAX_STATEMENT_CHARS = 512_000;
 type SessionGate = (
   headers: Headers,
 ) => Promise<{ error: Response } | { session: { user: { id: string } } }>;
+
+const commitSchema = z.object({
+  skipLineIds: z.array(z.string().min(1).max(128)).max(10_000).optional(),
+});
 
 const csvPreviewSchema = z.object({
   accountId: z.string().min(1).max(128),
@@ -70,12 +76,30 @@ async function loadOwnedAccount(
   database: Pool,
   userId: string,
   accountId: string,
-): Promise<{ id: string; currency: string } | undefined> {
-  const account = await database.query<{ id: string; currency: string }>(
-    'SELECT id, currency FROM "financial_account" WHERE id = $1 AND "userId" = $2',
+): Promise<
+  { id: string; currency: string; ledgerAccountId: string } | undefined
+> {
+  const account = await database.query<{
+    id: string;
+    currency: string;
+    ledgerAccountId: string;
+  }>(
+    'SELECT id, currency, "ledgerAccountId" FROM "financial_account" WHERE id = $1 AND "userId" = $2',
     [accountId, userId],
   );
   return account.rows[0];
+}
+
+async function loadSystemAccountId(
+  database: Pool,
+  userId: string,
+  systemKey: string,
+): Promise<string | undefined> {
+  const system = await database.query<{ id: string }>(
+    'SELECT id FROM "ledger_account" WHERE "userId" = $1 AND "systemKey" = $2',
+    [userId, systemKey],
+  );
+  return system.rows[0]?.id;
 }
 
 async function postedFingerprints(
@@ -276,6 +300,172 @@ export function registerImportRoutes(
       result.session.user.id,
       c.req.param('id'),
     );
+    if (!payload) {
+      return jsonError('not_found', 'Import batch not found', 404);
+    }
+    return c.json(payload);
+  });
+
+  app.post('/api/import/batches/:id/commit', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    let body: unknown;
+    try {
+      const text = await c.req.text();
+      body = text ? JSON.parse(text) : {};
+    } catch {
+      return jsonError('invalid_import', 'Import commit is invalid', 400);
+    }
+    const parsed = commitSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError('invalid_import', 'Import commit is invalid', 400);
+    }
+    if (!database) {
+      return jsonError('not_found', 'Import is unavailable', 404);
+    }
+
+    const userId = result.session.user.id;
+    const batchId = c.req.param('id');
+    const batch = await database.query<{
+      id: string;
+      financialAccountId: string;
+      status: string;
+    }>(
+      'SELECT id, "financialAccountId", status FROM "import_batch" WHERE id = $1 AND "userId" = $2',
+      [batchId, userId],
+    );
+    const preview = batch.rows[0];
+    if (!preview) {
+      return jsonError('not_found', 'Import batch not found', 404);
+    }
+    if (preview.status !== 'preview') {
+      return jsonError('invalid_import', 'Import commit is invalid', 400);
+    }
+
+    const account = await loadOwnedAccount(
+      database,
+      userId,
+      preview.financialAccountId,
+    );
+    if (!account) {
+      return jsonError('not_found', 'Account not found', 404);
+    }
+
+    await ensureSystemAccounts(database, userId);
+    const lines = await database.query<{
+      id: string;
+      rawDescription: string;
+      postedOn: string;
+      amountMinor: string | number;
+      currency: string;
+      fingerprint: string;
+      skipped: boolean;
+      duplicate: boolean;
+      categoryId: string | null;
+    }>(
+      `SELECT id, "rawDescription", "postedOn"::text AS "postedOn", "amountMinor",
+              currency, fingerprint, skipped, duplicate, "categoryId"
+         FROM "import_line"
+        WHERE "batchId" = $1 AND "userId" = $2
+        ORDER BY "sourceRow"`,
+      [batchId, userId],
+    );
+    if (lines.rows.some((line) => line.currency !== account.currency)) {
+      return jsonError('invalid_import', 'Import commit is invalid', 400);
+    }
+
+    const skipIds = new Set(parsed.data.skipLineIds ?? []);
+    const client = await database.connect();
+    try {
+      await client.query('BEGIN');
+      const posted = await postedFingerprints(database, userId, account.id);
+      for (const line of lines.rows) {
+        const amountMinor = asSafeInteger(line.amountMinor);
+        const skip = skipIds.has(line.id) || line.skipped;
+        const duplicate = line.duplicate || posted.has(line.fingerprint);
+        if (skip || duplicate) {
+          await client.query(
+            'UPDATE "import_line" SET skipped = $1, duplicate = $2 WHERE id = $3 AND "userId" = $4',
+            [skip || line.skipped, duplicate, line.id, userId],
+          );
+          continue;
+        }
+
+        const kind = amountMinor > 0 ? 'income' : 'expense';
+        const categoryAccountId = line.categoryId
+          ? (
+              await client.query<{ ledgerAccountId: string; kind: string }>(
+                'SELECT "ledgerAccountId", kind FROM "category" WHERE id = $1 AND "userId" = $2',
+                [line.categoryId, userId],
+              )
+            ).rows[0]
+          : undefined;
+        const systemAccountId = await loadSystemAccountId(
+          database,
+          userId,
+          kind === 'income' ? 'uncategorised_income' : 'uncategorised_expense',
+        );
+        const ledgerCategoryId =
+          categoryAccountId && categoryAccountId.kind === kind
+            ? categoryAccountId.ledgerAccountId
+            : systemAccountId;
+        if (!ledgerCategoryId) {
+          throw new Error('Uncategorised account is missing');
+        }
+
+        const journal = buildIncomeExpenseJournal({
+          date: line.postedOn.slice(0, 10),
+          memo: line.rawDescription,
+          kind,
+          accountId: account.ledgerAccountId,
+          categoryAccountId: ledgerCategoryId,
+          amountMinor: Math.abs(amountMinor),
+          currency: account.currency,
+        });
+        const persisted = await persistPostedJournal(client, {
+          userId,
+          journal,
+          source: kind,
+          transactions: [
+            {
+              financialAccountId: account.id,
+              payee: line.rawDescription,
+              notes: '',
+              originalAmountMinor: Math.abs(amountMinor),
+              originalCurrency: account.currency,
+              categoryId:
+                categoryAccountId && categoryAccountId.kind === kind
+                  ? line.categoryId
+                  : null,
+              transferId: null,
+              importBatchId: batchId,
+              importFingerprint: line.fingerprint,
+              rawDescription: line.rawDescription,
+            },
+          ],
+        });
+        await client.query(
+          'UPDATE "import_line" SET "transactionId" = $1, skipped = false, duplicate = false WHERE id = $2 AND "userId" = $3',
+          [persisted.transactionIds[0], line.id, userId],
+        );
+        posted.add(line.fingerprint);
+      }
+      await client.query(
+        `UPDATE "import_batch" SET status = 'committed' WHERE id = $1 AND "userId" = $2`,
+        [batchId, userId],
+      );
+      await client.query('COMMIT');
+    } catch {
+      await client.query('ROLLBACK');
+      return jsonError('invalid_import', 'Import commit is invalid', 400);
+    } finally {
+      client.release();
+    }
+
+    logInfo('import.commit', { batchId, status: 'committed' });
+    const payload = await serializeBatch(database, userId, batchId);
     if (!payload) {
       return jsonError('not_found', 'Import batch not found', 404);
     }

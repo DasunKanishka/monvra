@@ -219,14 +219,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Commit posts balanced journals and changes the derived balance; a skipped line does not post
-- [ ] A matching fingerprint already posted for that account is skipped and does not change the balance
-- [ ] A failed commit leaves no partial journal; uncategorised lines use the system uncategorised accounts; a currency mismatch fails closed
+- [x] Commit posts balanced journals and changes the derived balance; a skipped line does not post
+- [x] A matching fingerprint already posted for that account is skipped and does not change the balance
+- [x] A failed commit leaves no partial journal; uncategorised lines use the system uncategorised accounts; a currency mismatch fails closed
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: PostgreSQL rollback leaves no orphan postings after a forced failure
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: PostgreSQL rollback leaves no orphan postings after a forced failure
 
 **Dependencies:** Task 8
 
