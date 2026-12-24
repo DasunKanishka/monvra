@@ -17,6 +17,28 @@ test('GET /health returns the foundation health payload', async () => {
   });
 });
 
+test('planning requests fail closed without auth', async () => {
+  const app = createApp({
+    env: { MONVRA_ENV: 'test' },
+    persistence: { health: async () => 'up' },
+  });
+
+  const listed = await app.request('/api/planning/bills');
+  const created = await app.request('/api/planning/bills', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Rent',
+      expectedAmountMinor: 25000,
+      cadence: 'monthly',
+      nextDueOn: '2026-12-24',
+    }),
+  });
+
+  expect(listed.status).toBe(401);
+  expect(created.status).toBe(401);
+});
+
 test('budget tag assignment and exclusion fail closed without auth', async () => {
   const app = createApp({
     env: { MONVRA_ENV: 'test' },

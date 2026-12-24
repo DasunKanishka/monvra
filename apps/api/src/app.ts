@@ -31,6 +31,7 @@ import {
   loadOwnerImportExport,
 } from './import-export.js';
 import { loadOwnerBudgetExport, registerBudgetRoutes } from './budgeting.js';
+import { loadOwnerPlanningExport, registerPlanningRoutes } from './planning.js';
 import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
@@ -450,6 +451,7 @@ export function createApp({
       const ledger = await loadOwnerLedgerExport(database, userId);
       const imports = await loadOwnerImportExport(database, userId);
       const budgets = await loadOwnerBudgetExport(database, userId);
+      const planning = await loadOwnerPlanningExport(database, userId);
       const fxSnapshots = await database.query<{
         id: string;
         originalAmountMinor: string | number;
@@ -509,6 +511,7 @@ export function createApp({
         ...ledger,
         ...imports,
         ...budgets,
+        ...planning,
       });
     });
 
@@ -571,6 +574,10 @@ export function createApp({
       requireEnrolledSession,
     });
     registerBudgetRoutes(app, {
+      database,
+      requireEnrolledSession,
+    });
+    registerPlanningRoutes(app, {
       database,
       requireEnrolledSession,
     });
@@ -705,6 +712,48 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/budget/transactions/:id/tags', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/planning/bills', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/planning/bills', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/planning/occurrences/:id/skip', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/planning/occurrences/:id/link', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/planning/goals', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/planning/goals', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/planning/goals/:id/contributions', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/planning/loans', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/planning/loans/:id', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/planning/loans', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/planning/loan-payments/:id/link', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/planning/cash-flow', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/planning/reminders', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/planning/safe-to-spend', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

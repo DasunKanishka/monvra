@@ -66,6 +66,22 @@ test('redacts budget allocation amounts and tag names from log fields', () => {
   });
 });
 
+test('redacts planning commitment names from log fields', () => {
+  expect(
+    redactLogFields({
+      billName: 'Rent',
+      goalName: 'Emergency',
+      loanName: 'Scooter',
+      action: 'planning.bill.create',
+    }),
+  ).toEqual({
+    billName: '[redacted]',
+    goalName: '[redacted]',
+    loanName: '[redacted]',
+    action: 'planning.bill.create',
+  });
+});
+
 test('redacts statement bodies from log fields', () => {
   expect(
     redactLogFields({
