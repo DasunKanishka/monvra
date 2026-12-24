@@ -46,6 +46,7 @@ export {
 } from './cross-currency.js';
 export { parseMappedCsv, type CsvColumnMap } from './csv-statement.js';
 export { parseOfxStatement, type ParsedStatement } from './ofx-statement.js';
+export { parseQifStatement } from './qif-statement.js';
 export {
   fingerprintImportLine,
   normaliseImportDescription,

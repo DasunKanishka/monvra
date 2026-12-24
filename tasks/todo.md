@@ -85,14 +85,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] A synthetic QIF file yields dated lines with integer amounts and descriptions
-- [ ] An unreadable required QIF field fails closed
-- [ ] Amounts stay integer minor units
+- [x] A synthetic QIF file yields dated lines with integer amounts and descriptions
+- [x] An unreadable required QIF field fails closed
+- [x] Amounts stay integer minor units
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: fixtures are synthetic QIF only
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: fixtures are synthetic QIF only
 
 **Dependencies:** Task 1
 
