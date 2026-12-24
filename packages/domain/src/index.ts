@@ -94,4 +94,54 @@ export {
   parseAllocationMajorToMinor,
   type EnvelopeBalanceInput,
 } from './envelope.js';
+export {
+  nextDueDate,
+  occurrenceDatesUntil,
+  parsePlanningDate,
+  type RecurrenceCadence,
+} from './recurrence.js';
+export {
+  linkOccurrence,
+  occurrenceStatus,
+  skipOccurrence,
+  type LinkedTransaction,
+  type LinkedTransactionStatus,
+  type OccurrenceLinkInput,
+  type OccurrenceMutation,
+  type OccurrenceStatus,
+} from './bill-occurrence.js';
+export {
+  goalProgress,
+  type GoalContribution,
+  type GoalContributionStatus,
+  type GoalProgressInput,
+  type GoalProgressResult,
+} from './savings-goal.js';
+export {
+  applyLoanPayment,
+  generateLoanSchedule,
+  type LoanPaymentResult,
+  type LoanScheduleInput,
+  type LoanScheduleRow,
+} from './loan-schedule.js';
+export {
+  projectCashFlow,
+  type CardLiability,
+  type CashFlowAccountKind,
+  type CashFlowBalance,
+  type CashFlowInput,
+  type CashFlowItem,
+  type CashFlowItemKind,
+  type CashFlowMonth,
+  type CashFlowResult,
+} from './cash-flow.js';
+export {
+  fullSafeToSpend,
+  safeToSpendHorizon,
+  type FullSafeToSpendInput,
+  type FullSafeToSpendResult,
+  type SafeToSpendHorizon,
+} from './full-safe-to-spend.js';
+export { classifyReminder, type ReminderKind } from './planning-reminder.js';
+export { convertPlanningAmount } from './planning-fx.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';
