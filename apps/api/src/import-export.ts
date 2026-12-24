@@ -877,4 +877,319 @@ export function registerImportRoutes(
       'content-type': 'text/csv; charset=utf-8',
     });
   });
+
+  app.post('/api/import/restore', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return jsonError('invalid_import', 'Restore is invalid', 400);
+    }
+    if (!database) {
+      return jsonError('not_found', 'Import is unavailable', 404);
+    }
+
+    const userId = result.session.user.id;
+    const existing = await database.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM "financial_account" WHERE "userId" = $1',
+      [userId],
+    );
+    if (existing.rows[0]?.count !== '0') {
+      return jsonError('invalid_import', 'Restore is invalid', 400);
+    }
+
+    const books = body as {
+      ledgerAccounts?: Array<{
+        id: string;
+        name: string;
+        type: string;
+        system: boolean;
+        systemKey: string | null;
+        currency: string | null;
+        archived: boolean;
+      }>;
+      financialAccounts?: Array<{
+        id: string;
+        name: string;
+        kind: string;
+        currency: string;
+        ledgerAccountId: string;
+        archived: boolean;
+      }>;
+      categories?: Array<{
+        id: string;
+        name: string;
+        kind: string;
+        parentId: string | null;
+        ledgerAccountId: string;
+        archived: boolean;
+      }>;
+      journals?: Array<{
+        id: string;
+        date: string;
+        status: string;
+        source: string;
+        memo: string;
+        fxBaseCurrency: string | null;
+        fxQuoteCurrency: string | null;
+        fxNumerator: number | null;
+        fxDenominator: number | null;
+        fxSource: string | null;
+        fxEffectiveOn: string | null;
+        reversedByJournalId: string | null;
+      }>;
+      postings?: Array<{
+        journalId: string;
+        ledgerAccountId: string;
+        direction: string;
+        amountMinor: number;
+        currency: string;
+      }>;
+      transactions?: Array<{
+        id: string;
+        journalId: string;
+        financialAccountId: string;
+        payee: string;
+        notes: string;
+        originalAmountMinor: number;
+        originalCurrency: string;
+        categoryId: string | null;
+        transferId: string | null;
+        cleared: boolean;
+        reversed: boolean;
+      }>;
+      transactionSplits?: Array<{
+        transactionId: string;
+        categoryId: string;
+        amountMinor: number;
+        currency: string;
+      }>;
+    };
+
+    if (
+      !Array.isArray(books.ledgerAccounts) ||
+      !Array.isArray(books.financialAccounts) ||
+      !Array.isArray(books.categories) ||
+      !Array.isArray(books.journals) ||
+      !Array.isArray(books.postings) ||
+      !Array.isArray(books.transactions)
+    ) {
+      return jsonError('invalid_import', 'Restore is invalid', 400);
+    }
+
+    await ensureSystemAccounts(database, userId);
+    const client = await database.connect();
+    try {
+      await client.query('BEGIN');
+      const ledgerMap = new Map<string, string>();
+      const currentSystem = await client.query<{
+        id: string;
+        systemKey: string;
+      }>(
+        'SELECT id, "systemKey" FROM "ledger_account" WHERE "userId" = $1 AND system = true',
+        [userId],
+      );
+      const systemByKey = new Map(
+        currentSystem.rows.map((row) => [row.systemKey, row.id]),
+      );
+      for (const account of books.ledgerAccounts) {
+        if (account.system && account.systemKey) {
+          const currentId = systemByKey.get(account.systemKey);
+          if (!currentId) {
+            throw new Error('System account is missing');
+          }
+          ledgerMap.set(account.id, currentId);
+          continue;
+        }
+        const nextId = crypto.randomUUID();
+        ledgerMap.set(account.id, nextId);
+        await client.query(
+          'INSERT INTO "ledger_account" (id, "userId", name, type, system, "systemKey", currency, archived) VALUES ($1, $2, $3, $4, false, $5, $6, $7)',
+          [
+            nextId,
+            userId,
+            account.name,
+            account.type,
+            account.systemKey,
+            account.currency,
+            account.archived,
+          ],
+        );
+      }
+
+      const financialMap = new Map<string, string>();
+      for (const account of books.financialAccounts) {
+        const ledgerAccountId = ledgerMap.get(account.ledgerAccountId);
+        if (!ledgerAccountId) {
+          throw new Error('Ledger account is missing');
+        }
+        const nextId = crypto.randomUUID();
+        financialMap.set(account.id, nextId);
+        await client.query(
+          'INSERT INTO "financial_account" (id, "userId", name, kind, currency, "ledgerAccountId", archived) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+          [
+            nextId,
+            userId,
+            account.name,
+            account.kind,
+            account.currency,
+            ledgerAccountId,
+            account.archived,
+          ],
+        );
+      }
+
+      const categoryMap = new Map<string, string>();
+      for (const category of books.categories) {
+        categoryMap.set(category.id, crypto.randomUUID());
+      }
+      for (const category of books.categories) {
+        const ledgerAccountId = ledgerMap.get(category.ledgerAccountId);
+        const nextId = categoryMap.get(category.id);
+        if (!ledgerAccountId || !nextId) {
+          throw new Error('Category account is missing');
+        }
+        await client.query(
+          'INSERT INTO "category" (id, "userId", name, kind, "parentId", "ledgerAccountId", archived) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+          [
+            nextId,
+            userId,
+            category.name,
+            category.kind,
+            category.parentId
+              ? (categoryMap.get(category.parentId) ?? null)
+              : null,
+            ledgerAccountId,
+            category.archived,
+          ],
+        );
+      }
+
+      const journalMap = new Map<string, string>();
+      for (const journal of books.journals) {
+        const nextId = crypto.randomUUID();
+        journalMap.set(journal.id, nextId);
+        await client.query(
+          `INSERT INTO "journal_entry"
+            (id, "userId", date, status, source, memo, "fxBaseCurrency", "fxQuoteCurrency",
+             "fxNumerator", "fxDenominator", "fxSource", "fxEffectiveOn")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+          [
+            nextId,
+            userId,
+            journal.date,
+            journal.status,
+            journal.source,
+            journal.memo,
+            journal.fxBaseCurrency,
+            journal.fxQuoteCurrency,
+            journal.fxNumerator,
+            journal.fxDenominator,
+            journal.fxSource,
+            journal.fxEffectiveOn,
+          ],
+        );
+      }
+      for (const journal of books.journals) {
+        if (!journal.reversedByJournalId) {
+          continue;
+        }
+        await client.query(
+          'UPDATE "journal_entry" SET "reversedByJournalId" = $1 WHERE id = $2 AND "userId" = $3',
+          [
+            journalMap.get(journal.reversedByJournalId),
+            journalMap.get(journal.id),
+            userId,
+          ],
+        );
+      }
+
+      for (const posting of books.postings) {
+        const journalId = journalMap.get(posting.journalId);
+        const ledgerAccountId = ledgerMap.get(posting.ledgerAccountId);
+        if (!journalId || !ledgerAccountId) {
+          throw new Error('Posting account is missing');
+        }
+        await client.query(
+          'INSERT INTO "posting" (id, "journalId", "ledgerAccountId", direction, "amountMinor", currency) VALUES ($1, $2, $3, $4, $5, $6)',
+          [
+            crypto.randomUUID(),
+            journalId,
+            ledgerAccountId,
+            posting.direction,
+            posting.amountMinor,
+            posting.currency,
+          ],
+        );
+      }
+
+      const transactionMap = new Map<string, string>();
+      for (const transaction of books.transactions) {
+        const journalId = journalMap.get(transaction.journalId);
+        const financialAccountId = financialMap.get(
+          transaction.financialAccountId,
+        );
+        if (!journalId || !financialAccountId) {
+          throw new Error('Transaction account is missing');
+        }
+        const nextId = crypto.randomUUID();
+        transactionMap.set(transaction.id, nextId);
+        await client.query(
+          `INSERT INTO "ledger_transaction"
+            (id, "userId", "journalId", "financialAccountId", payee, notes,
+             "originalAmountMinor", "originalCurrency", "categoryId", "transferId",
+             cleared, reversed)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+          [
+            nextId,
+            userId,
+            journalId,
+            financialAccountId,
+            transaction.payee,
+            transaction.notes,
+            transaction.originalAmountMinor,
+            transaction.originalCurrency,
+            transaction.categoryId
+              ? (categoryMap.get(transaction.categoryId) ?? null)
+              : null,
+            transaction.transferId,
+            transaction.cleared,
+            transaction.reversed,
+          ],
+        );
+      }
+
+      for (const split of books.transactionSplits ?? []) {
+        const transactionId = transactionMap.get(split.transactionId);
+        const categoryId = categoryMap.get(split.categoryId);
+        if (!transactionId || !categoryId) {
+          throw new Error('Split category is missing');
+        }
+        await client.query(
+          'INSERT INTO "ledger_transaction_split" (id, "transactionId", "categoryId", "amountMinor", currency) VALUES ($1, $2, $3, $4, $5)',
+          [
+            crypto.randomUUID(),
+            transactionId,
+            categoryId,
+            split.amountMinor,
+            split.currency,
+          ],
+        );
+      }
+
+      await client.query('COMMIT');
+    } catch {
+      await client.query('ROLLBACK');
+      return jsonError('invalid_import', 'Restore is invalid', 400);
+    } finally {
+      client.release();
+    }
+
+    logInfo('import.restore', { restored: true });
+    return c.json({ ok: true as const });
+  });
 }

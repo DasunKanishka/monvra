@@ -655,6 +655,9 @@ export function createApp({
     app.get('/api/export/transactions.csv', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
+    app.post('/api/import/restore', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
   }
 
   app.notFound(() => jsonError('not_found', 'Route not found', 404));

@@ -61,6 +61,7 @@ export function ImportPanel() {
   const [descriptionColumn, setDescriptionColumn] = useState('');
   const [batch, setBatch] = useState<ImportBatch | null>(null);
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
+  const [restoreContents, setRestoreContents] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -194,6 +195,35 @@ export function ImportPanel() {
       setBatch((await response.json()) as ImportBatch);
     } catch {
       setError('Could not discard the preview.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onRestore(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setPending(true);
+    try {
+      const response = await fetch('/api/import/restore', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: restoreContents,
+      });
+      if (!response.ok) {
+        setError(
+          'Could not restore books. Restore works only in an empty workspace.',
+        );
+        return;
+      }
+      setRestoreContents('');
+      window.dispatchEvent(new Event('monvra:ledger-changed'));
+      await loadAccounts();
+    } catch {
+      setError(
+        'Could not restore books. Restore works only in an empty workspace.',
+      );
     } finally {
       setPending(false);
     }
@@ -510,6 +540,25 @@ export function ImportPanel() {
           Download CSV
         </Button>
       </div>
+      {accounts && accounts.length === 0 ? (
+        <form className="mt-6 grid max-w-xl gap-4" onSubmit={onRestore}>
+          <label
+            className="flex flex-col gap-2 text-sm text-ink"
+            htmlFor="import-restore"
+          >
+            Monvra books export
+            <textarea
+              id="import-restore"
+              className="min-h-32 rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2 text-ink"
+              value={restoreContents}
+              onChange={(event) => setRestoreContents(event.target.value)}
+            />
+          </label>
+          <Button type="submit" disabled={pending || !restoreContents}>
+            Restore books
+          </Button>
+        </form>
+      ) : null}
     </section>
   );
 }

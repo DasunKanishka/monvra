@@ -816,6 +816,91 @@ test('raw statement files are deleted after commit or discard, and commit and re
   );
 });
 
+test('restore into an empty owner workspace recreates exported accounts and derived balances', async () => {
+  const app = createTestApp();
+  const sourceCookies = await enrolledCookies(
+    app,
+    `import-restore-source-${Date.now()}@example.com`,
+  );
+  const sourceAccount = await createCashAccount(app, sourceCookies);
+  const preview = await previewCsv(app, sourceCookies, sourceAccount.id, csv);
+  const committed = await app.request(
+    `/api/import/batches/${preview.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: sourceCookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(committed.status).toBe(200);
+  const exported = await app.request('/api/account/export', {
+    headers: { origin, cookie: sourceCookies },
+  });
+  expect(exported.status).toBe(200);
+  const books = await exported.json();
+
+  const targetCookies = await enrolledCookies(
+    app,
+    `import-restore-target-${Date.now()}@example.com`,
+  );
+  const restored = await app.request('/api/import/restore', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: targetCookies,
+    },
+    body: JSON.stringify(books),
+  });
+  expect(restored.status).toBe(200);
+  expect(await derivedBalance(app, targetCookies)).toBe(-2500);
+
+  const sourceStill = await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: sourceCookies },
+  });
+  const sourceListed = (await sourceStill.json()) as {
+    accounts: Array<{ id: string; balanceMinor: number }>;
+  };
+  expect(sourceListed.accounts[0]?.id).toBe(sourceAccount.id);
+  expect(sourceListed.accounts[0]?.balanceMinor).toBe(-2500);
+});
+
+test('restore is rejected when the owner already has a financial account', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `import-restore-nonempty-${Date.now()}@example.com`,
+  );
+  const account = await createCashAccount(app, cookies);
+  const exported = await app.request('/api/account/export', {
+    headers: { origin, cookie: cookies },
+  });
+  const books = await exported.json();
+  const restored = await app.request('/api/import/restore', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify(books),
+  });
+  expect(restored.status).toBe(400);
+  const listed = await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: cookies },
+  });
+  const payload = (await listed.json()) as {
+    accounts: Array<{ id: string; balanceMinor: number }>;
+  };
+  expect(payload.accounts).toHaveLength(1);
+  expect(payload.accounts[0]?.id).toBe(account.id);
+  expect(payload.accounts[0]?.balanceMinor).toBe(0);
+});
+
 const ofx = `OFXHEADER:100
 <OFX>
 <BANKMSGSRSV1>

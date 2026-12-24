@@ -351,14 +351,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Restore into an empty owner workspace recreates the exported accounts and derived balances
-- [ ] Restore is rejected when the owner already has a financial account
-- [ ] Restore cannot write another user’s rows and does not insert sample books
+- [x] Restore into an empty owner workspace recreates the exported accounts and derived balances
+- [x] Restore is rejected when the owner already has a financial account
+- [x] Restore cannot write another user’s rows and does not insert sample books
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: a non-empty workspace keeps its existing books after a rejected restore
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: a non-empty workspace keeps its existing books after a rejected restore
 
 **Dependencies:** Task 13
 
@@ -372,9 +372,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Records
 
-- [ ] Raw statement files are gone after commit or discard
-- [ ] CSV and JSON downloads contain only that user’s posted transactions
-- [ ] Restore does not invent sample books or overwrite another user’s rows
+- [x] Raw statement files are gone after commit or discard
+- [x] CSV and JSON downloads contain only that user’s posted transactions
+- [x] Restore does not invent sample books or overwrite another user’s rows
 
 ## Task 15: Add import e2e coverage and keep budgets and reports unavailable
 
