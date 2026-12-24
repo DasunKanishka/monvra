@@ -31,3 +31,6 @@
 - Owner-scoped budget periods, envelopes mapped to expense categories, integer allocations and transfers that do not write journals, spent and remaining derived from posted ledger rows, rollover on period close, tags, watchlists, and in-app overspend or watchlist alerts.
 - Budget records in account export and password-confirmed deletion. Audit events record allocation, transfer, and period close without writing amounts, payees, or tag names into routine logs.
 - Signed-in budget surface with bounded safe-to-spend. Bills, loans, and savings goals wait for planning. Reports remain unavailable. Email alerts, sample budgets, and full safe-to-spend are not included.
+- Owner-scoped recurring bills, unpaid or skipped occurrences, savings goals, loan schedules, 12-month cash-flow projections, in-app due reminders, and full safe-to-spend. Linking a posted payment does not write a journal. Creating a commitment does not change derived account balances.
+- Planning records in account export and password-confirmed deletion. Audit events record bill, goal, loan, link, and skip changes without writing payees, notes, balances, or commitment names into routine logs.
+- Signed-in planning surface. Reports remain unavailable. History detection, auto-posting, email reminders, Monte Carlo simulations, and sample schedules are not included.

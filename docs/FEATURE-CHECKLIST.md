@@ -10,6 +10,7 @@ Legend:
 - `ledger` — present in the ledger module
 - `import-export` — present in the import-export module
 - `budgeting` — present in the budgeting module
+- `planning` — present in the planning module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -51,6 +52,9 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Budget periods, envelopes, allocations, rollover, tags, and watchlists | budgeting |
 | Bounded safe-to-spend without planning commitments | budgeting |
 | Budget records in account export and deletion | budgeting |
+| Recurring bills, occurrences, savings goals, and loans | planning |
+| Twelve-month cash-flow, in-app reminders, and full safe-to-spend | planning |
+| Planning records in account export and deletion | planning |
 
 ## Product brief
 
@@ -58,7 +62,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | --- | --- | --- | --- |
 | A1 | Zero-based / envelope budgeting | FEASIBLE | budgeting |
 | A2 | Category and rollover budgeting | FEASIBLE | budgeting |
-| A3 | Flex and safe-to-spend planning | FEASIBLE | incomplete: V1 safe-to-spend lists terms and does not subtract bills, loans, or savings goals |
+| A3 | Flex and safe-to-spend planning | FEASIBLE | planning |
 | A4 | Watchlists and tags | FEASIBLE | budgeting |
 | A5 | Multi-currency support | CONDITIONAL | fx covers the manual catalogue, user-entered rates, and conversion; ledger posts with stored FX snapshots; automatic reference-rate feeds remain not started |
 | B1 | Automated bank aggregation | FUTURE | excluded |
@@ -67,10 +71,10 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | B4 | Double-entry bookkeeping | FEASIBLE | ledger |
 | B5 | Transaction management | FEASIBLE | ledger |
 | B6 | Rules engine and categorisation | FEASIBLE | not started |
-| C1 | Recurring bills and subscriptions | FEASIBLE | not started |
-| C2 | Short-term cash-flow projections | FEASIBLE | not started |
+| C1 | Recurring bills and subscriptions | FEASIBLE | planning covers user-entered weekly, monthly, and yearly bills; history detection remains deferred |
+| C2 | Short-term cash-flow projections | FEASIBLE | planning |
 | C3 | Long-term planning and simulations | FEASIBLE | not started |
-| C4 | Savings goals and loan tracking | FEASIBLE | not started |
+| C4 | Savings goals and loan tracking | FEASIBLE | planning covers goals, contributions, and each loan's own schedule; snowball and avalanche remain deferred |
 | D1 | General asset and liability tracking | FUTURE | excluded |
 | D2 | Portfolio and investment analytics | CONDITIONAL | not started |
 | D3 | Integrated financial services | FUTURE | excluded |

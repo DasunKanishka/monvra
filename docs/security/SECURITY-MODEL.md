@@ -1,10 +1,10 @@
 # Security model
 
-Status: identity, FX, ledger, import-export, and budgeting draft. This is not a completed production security review.
+Status: identity, FX, ledger, import-export, budgeting, and planning draft. This is not a completed production security review.
 
 ## Assets
 
-Current assets include account credentials, session cookies, TOTP secrets, backup codes, passkey records, preference fields, the owner’s manual FX rates and conversion snapshots, the owner’s ledger books, import batches, temporary raw statement files, and the owner’s budget periods, envelopes, allocations, tags, and watchlists. Future assets include household data. The current build derives balances from posted postings, keeps budget allocations separate from those balances, and does not invent market rates, sample books, or sample budgets.
+Current assets include account credentials, session cookies, TOTP secrets, backup codes, passkey records, preference fields, the owner’s manual FX rates and conversion snapshots, the owner’s ledger books, import batches, temporary raw statement files, the owner’s budget periods, envelopes, allocations, tags, and watchlists, and the owner’s recurring bills, occurrences, savings goals, contributions, loans, and loan payments. Future assets include household data. The current build derives balances from posted postings, keeps budget allocations and planning commitments separate from those balances, and does not invent market rates, sample books, sample budgets, or sample schedules.
 
 ## Trust boundaries
 
@@ -19,21 +19,21 @@ Current assets include account credentials, session cookies, TOTP secrets, backu
 
 - Fail closed on invalid API env, including a missing or short Better Auth secret.
 - Better Auth handles registration, password sign-in, sessions, TOTP, backup codes, and passkeys. Telemetry is off.
-- Workspace, preference, session, export, deletion, currency catalogue, FX, ledger, import, restore, and budget routes require an enrolled session whose second factor has been verified.
+- Workspace, preference, session, export, deletion, currency catalogue, FX, ledger, import, restore, budget, and planning routes require an enrolled session whose second factor has been verified.
 - Password sign-in for an enrolled user starts a TOTP challenge. A passkey sign-in still requires TOTP before workspace access.
 - Auth cookies are HTTP-only. `Secure` follows `MONVRA_ENV === 'production'`.
 - Better Auth database rate limiting covers registration, login, and TOTP. Account lockout after repeated failed second-factor attempts stays enabled.
 - Turnstile is enforced when both keys exist. Absent keys leave a documented bot-protection gap. Rate limiting is not skipped in that case.
-- Account export returns identity, preference, session, passkey metadata, that user’s FX rates and snapshots, that user’s ledger records, that user’s import batches, and that user’s budget records without secrets. Deletion requires password confirmation and removes FX, ledger, import, and budget rows through owner cascade.
-- FX, ledger, import, and budget queries filter by the enrolled user id. One user cannot read another user’s rates, snapshots, books, batches, envelopes, tags, or watchlists. Missing rates fail closed. Allocating or transferring envelope amounts does not post a journal or change derived account balances.
+- Account export returns identity, preference, session, passkey metadata, that user’s FX rates and snapshots, that user’s ledger records, that user’s import batches, that user’s budget records, and that user’s planning records without secrets. Deletion requires password confirmation and removes FX, ledger, import, budget, and planning rows through owner cascade.
+- FX, ledger, import, budget, and planning queries filter by the enrolled user id. One user cannot read another user’s rates, snapshots, books, batches, envelopes, tags, watchlists, bills, goals, or loans. Missing rates fail closed. Allocating or transferring envelope amounts does not post a journal or change derived account balances. Creating, skipping, linking, or projecting a planning commitment does not post a journal by itself.
 - Posted journals stay immutable. Corrections write reversing journals. Reconciliation does not invent a balancing transaction. Import reverse writes reversing journals and leaves posted history in place.
 - Preview stores a batch and may keep the raw statement until commit or discard. Preview does not change derived balances. After commit or discard, the raw statement file is deleted.
 - Duplicate import fingerprints are unique per financial account. Re-import skips those lines and does not change balances.
 - Restore of a Monvra JSON books export is allowed only when the owner has no financial accounts. Restore remaps rows onto the signed-in owner and does not invent sample books.
 - Import does not request or store bank credentials.
-- Ledger audit events record account create, posting, reversal, and reconciliation finish without storing payees, notes, or balances. Import audit events record batch commit and reverse without writing statement bodies, payees, or balances. Budget audit events record envelope allocation, transfer, and period close without writing amounts, payees, or tag names into routine logs.
+- Ledger audit events record account create, posting, reversal, and reconciliation finish without storing payees, notes, or balances. Import audit events record batch commit and reverse without writing statement bodies, payees, or balances. Budget audit events record envelope allocation, transfer, and period close without writing amounts, payees, or tag names into routine logs. Planning audit events record bill, goal, loan, link, and skip changes without writing payees, notes, balances, or commitment names into routine logs.
 - FX rates are manual or user-override only. This build does not scrape CBSL or call a paid FX API.
-- Parameterised SQL is used for Monvra-owned preference, export, session, FX, ledger, import, budget, and operator queries.
+- Parameterised SQL is used for Monvra-owned preference, export, session, FX, ledger, import, budget, planning, and operator queries.
 - React output encoding for shell copy.
 - Security headers on the API and on the Vite preview server, including `script-src 'self'`. Turnstile script and frame origins are added only when a site key is configured.
 - The local Vite development server allows the React Refresh inline preamble and the HMR websocket. That exception is not used by preview or production.
