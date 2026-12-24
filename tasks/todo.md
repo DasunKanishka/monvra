@@ -1,184 +1,158 @@
-# Tasks: planning — V1
+# Tasks: investments — V1
 
-Source spec: `spec/SPEC-planning.md`  
+Source spec: `spec/SPEC-investments.md`  
 Plan: `tasks/plan.md`
 
-## Task 1: Add recurrence dates and unpaid occurrence rules
+## Task 1: Parse quantity millionths and integer price ratios
 
-**Description:** Put host-independent recurrence and occurrence status rules in the domain package. A created, skipped, or projected bill writes no journal.
+**Description:** Put host-independent quantity and price-ratio parsing in the domain package. Quantity is integer millionths. A unit price is a positive integer ratio. No IEEE-754 floats are stored.
 
 **Acceptance criteria:**
 
-- [x] Weekly, monthly, and yearly next-due dates stay on calendar dates in Asia/Colombo, clamping month-end overflow to the last valid day
-- [x] An occurrence stays unpaid until it is linked to a posted, non-reversed transaction or marked skipped
-- [x] A reversed linked row returns the occurrence to unpaid; linking writes no journal
+- [x] A decimal quantity string parses to integer millionths, and a value that cannot be represented at that scale fails closed
+- [x] A decimal unit-price string parses to a positive integer ratio of quote-currency minor units
+- [x] `packages/domain` still has no host imports
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: `packages/domain` still has no host imports
+- [x] Manual check: no floating-point quantity or price persistence helpers
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `packages/domain/src/recurrence.ts`
-- `packages/domain/src/recurrence.test.ts`
-- `packages/domain/src/bill-occurrence.ts`
-- `packages/domain/src/bill-occurrence.test.ts`
+- `packages/domain/src/quantity.ts`
+- `packages/domain/src/quantity.test.ts`
+- `packages/domain/src/security-price.ts`
+- `packages/domain/src/security-price.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 2: Derive savings-goal progress from linked posted contributions
+## Task 2: Consume FIFO lots and apply a split without floating-point cost
 
-**Description:** Compute goal progress from linked posted contributions. Reserving a planned contribution does not move bank money.
+**Description:** Consume oldest remaining lots first on a sell, refuse an oversell, keep leftover cost in integer minor units, and apply a split that multiplies quantity while preserving total cost basis.
 
 **Acceptance criteria:**
 
-- [x] Progress equals the sum of linked posted, non-reversed contribution amounts in integer minor units
-- [x] A reversed linked contribution does not count toward progress
-- [x] A planned contribution amount is returned separately and does not change a derived account balance
+- [x] A sell consumes oldest lots first and leaves remaining cost in integer minor units
+- [x] A sell that exceeds remaining quantity fails closed and changes no lots
+- [x] A split multiplies remaining quantity and preserves total cost basis
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: fixtures are synthetic posted rows only
+- [x] Manual check: no floating-point cost-basis arithmetic
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/domain/src/savings-goal.ts`
-- `packages/domain/src/savings-goal.test.ts`
+- `packages/domain/src/holding-lot.ts`
+- `packages/domain/src/holding-lot.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Small: 1-2 files
 
-## Task 3: Generate integer loan amortisation schedules
+## Task 3: Build balanced buy, sell, dividend, and fee journals
 
-**Description:** Generate a monthly loan schedule from remaining principal, an annual integer-ratio rate, and a payment amount. Put any leftover remainder on the final payment.
+**Description:** Build same-currency journals for a buy, sell, cash dividend, and cash fee against a settlement ledger account and a portfolio investment-asset account. Realised gain or loss uses consumed FIFO cost basis.
 
 **Acceptance criteria:**
 
-- [x] Each scheduled payment splits into integer principal and interest portions from remaining principal
-- [x] Interest uses the annual rate divided by 12 with integer rounding; leftover remainder lands on the final payment
-- [x] Linking a posted payment reduces remaining principal by the scheduled principal portion and writes no journal
+- [x] A buy debits the investment-asset account and credits the settlement account for the cash amount
+- [x] A sell debits settlement for net proceeds, credits the investment-asset account for consumed cost, and posts realised gain or loss for the difference
+- [x] A cash dividend and a cash fee post balanced income or expense journals and do not require a quantity change for the dividend
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: no floating-point currency arithmetic
+- [x] Manual check: every built journal has equal debit and credit totals
 
-**Dependencies:** Task 1
+**Dependencies:** Task 2
 
 **Files likely touched:**
 
-- `packages/domain/src/loan-schedule.ts`
-- `packages/domain/src/loan-schedule.test.ts`
+- `packages/domain/src/investment-posting.ts`
+- `packages/domain/src/investment-posting.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Small: 1-2 files
 
-## Task 4: Project 12-month cash-flow from derived cash and bank balances
+## Task 4: Value holdings from stored prices and convert with FX fail-closed
 
-**Description:** Project cash for up to 12 months from current derived cash and bank balances plus unpaid scheduled items. Keep actual and projected balances distinct.
-
-**Acceptance criteria:**
-
-- [x] The projection starts from current derived cash and bank balances and applies unpaid scheduled items
-- [x] Credit-card liability is listed separately and is not treated as spendable cash
-- [x] A what-if override changes the projection only and does not mutate posted balances
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: projection rows are derived, not stored as posted balances
-
-**Dependencies:** Task 1, Task 3
-
-**Files likely touched:**
-
-- `packages/domain/src/cash-flow.ts`
-- `packages/domain/src/cash-flow.test.ts`
-- `packages/domain/src/index.ts`
-
-**Estimated scope:** Small: 1-2 files
-
-## Task 5: Compute full safe-to-spend without double-counting envelope reserves
-
-**Description:** Extend the budgeting figure so full safe-to-spend lists every term and subtracts only the uncovered remainder of bills, loan payments, and planned goal contributions in the horizon.
+**Description:** Look up the latest price on or before a date, compute market value, unrealised gain, and allocation, and convert a foreign holding only with a stored FX rate. A missing price or rate fails closed.
 
 **Acceptance criteria:**
 
-- [x] Full safe-to-spend lists unallocated, reserved, unpaid bills, loan payments due, goal contributions, covered-by-envelope, and the resulting figure
-- [x] A commitment already covered by a linked envelope's reserved available amount is not subtracted twice
-- [x] The default horizon is the current open budget period, or the current calendar month when no period is open
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: the existing budgeting `safeToSpend` tests still describe the pending figure until the planning read replaces it
-
-**Dependencies:** Task 1, Task 2, Task 3
-
-**Files likely touched:**
-
-- `packages/domain/src/full-safe-to-spend.ts`
-- `packages/domain/src/full-safe-to-spend.test.ts`
-- `packages/domain/src/safe-to-spend.ts`
-- `packages/domain/src/index.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 6: Classify in-app reminders and convert planning figures with FX snapshots
-
-**Description:** Classify due-within-7-days and overdue unpaid occurrences, and convert a posted planning amount into the planning currency only when the journal stored an FX snapshot.
-
-**Acceptance criteria:**
-
-- [x] An unpaid occurrence due within 7 days or already overdue is classified as an in-app reminder
-- [x] A same-currency amount needs no conversion; a foreign-currency amount converts with the stored snapshot
-- [x] A missing snapshot leaves the amount unconverted and does not invent a rate
+- [x] Price lookup uses the latest stored price on or before the requested date
+- [x] A holding with no price on or before the date is unvalued and omitted from the valued total
+- [x] A foreign holding value converts only with a stored rate on or before the valuation date; a missing rate stays unconverted
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
 - [x] Manual check: conversion reuses existing integer FX helpers
 
-**Dependencies:** Task 1
+**Dependencies:** Task 1, Task 2
 
 **Files likely touched:**
 
-- `packages/domain/src/planning-reminder.ts`
-- `packages/domain/src/planning-reminder.test.ts`
-- `packages/domain/src/planning-fx.ts`
-- `packages/domain/src/planning-fx.test.ts`
+- `packages/domain/src/holding-valuation.ts`
+- `packages/domain/src/holding-valuation.test.ts`
+- `packages/domain/src/investments-fx.ts`
+- `packages/domain/src/investments-fx.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 7: Add planning migrations for PostgreSQL and D1
+## Task 5: Compute numeric TWR, MWR, and benchmark comparison
 
-**Description:** Add explicit `0009_planning` migrations for bills, occurrences, goals, contributions, loans, and loan payments. Create no sample schedules.
+**Description:** Compute time-weighted and money-weighted return from dated cash flows and stored valuations. Return unavailable when a required price is missing or MWR does not converge. Compare a user-entered benchmark series as numbers only.
 
 **Acceptance criteria:**
 
-- [x] PostgreSQL and D1 SQL create owner-scoped planning tables with integer minor units
-- [x] Bill, goal, and loan rows belong to a user id
-- [x] Existing migrate tests still forbid sample inserts, and pre-planning SQL still creates no planning tables
+- [x] TWR uses valuations at each external cash-flow date in the requested range
+- [x] MWR returns unavailable when a required valuation is missing or the solver does not converge
+- [x] A user-entered benchmark series can be read as start and end values without drawing a chart
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: money and quantity inputs remain integers
+
+**Dependencies:** Task 4
+
+**Files likely touched:**
+
+- `packages/domain/src/portfolio-return.ts`
+- `packages/domain/src/portfolio-return.test.ts`
+- `packages/domain/src/index.ts`
+
+**Estimated scope:** Small: 1-2 files
+
+## Task 6: Add investments migrations for PostgreSQL and D1
+
+**Description:** Add explicit `0010_investments` migrations for portfolios, securities, prices, investment transactions, lots, and benchmark series. Create no sample portfolios.
+
+**Acceptance criteria:**
+
+- [x] PostgreSQL and D1 SQL create owner-scoped investment tables with integer minor units and integer quantity scale units
+- [x] Portfolio, security, price, transaction, lot, and benchmark rows belong to a user id
+- [x] Existing migrate tests still forbid sample inserts, and pre-investments SQL still creates no investment tables
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/infra-db test`
-- [x] Manual check: Docker PostgreSQL applies `0009_planning`
+- [x] Manual check: Docker PostgreSQL applies `0010_investments`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/infra-db/migrations/0009_planning.postgres.sql`
-- `packages/infra-db/migrations/0009_planning.d1.sql`
+- `packages/infra-db/migrations/0010_investments.postgres.sql`
+- `packages/infra-db/migrations/0010_investments.d1.sql`
 - `packages/infra-db/src/migrate.ts`
 - `packages/infra-db/src/migrate.test.ts`
 
@@ -186,244 +160,244 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Domain and schema
 
-- [x] Occurrences, goals, loans, and projections use integer minor units and imply no journal
-- [x] Cash-flow keeps posted and projected balances distinct and excludes card liability from spendable cash
-- [x] Full safe-to-spend does not double-count a linked envelope reserve; planning migrations insert no sample schedules
+- [x] Quantity, lots, journals, and valuations use integer units and never invent a price
+- [x] A buy, sell, dividend, or fee journal balances; recording a price implies no journal
+- [x] Market value stays distinct from posted cash; investments migrations insert no sample portfolios
 - [x] Review with human before HTTP and UI work
 
-## Task 8: Add gated bill routes that create, skip, and link without posting journals
+## Task 7: Add gated portfolio and security routes
 
-**Description:** Let an enrolled user create a weekly, monthly, or yearly bill, skip an occurrence, and link a posted payment. These writes post no journal.
+**Description:** Let an enrolled user create a portfolio linked to an existing cash or bank account and create a user-defined security. Creating a portfolio also creates its investment-asset ledger account and writes no holdings.
 
 **Acceptance criteria:**
 
 - [x] Unauthenticated requests return 401; a session without verified TOTP returns 403
-- [x] An enrolled user can create a bill with expected integer amount and next due date, including an optional expense category and source account
-- [x] Creating, skipping, or linking a bill does not change a derived account balance; another user cannot read the rows
+- [x] An enrolled user can create a portfolio linked to an existing LKR cash or bank account and create a security with name, optional ticker, and quote currency
+- [x] Another user cannot read the portfolio or security rows; creating them writes no sample holdings
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: unauthenticated bill create returns 401 rather than 404
+- [x] Manual check: unauthenticated portfolio create returns 401 rather than 404
+
+**Dependencies:** Task 6
+
+**Files likely touched:**
+
+- `apps/api/src/app.ts`
+- `apps/api/src/investments.ts`
+- `apps/api/src/app.investments.test.ts`
+- `apps/api/src/app.test.ts`
+- `apps/api/src/log.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 8: Add gated manual price and CSV price routes
+
+**Description:** Let an enrolled user append a manual price and preview-then-commit a CSV of prices for existing securities. Price writes post no journal.
+
+**Acceptance criteria:**
+
+- [x] An enrolled user can enter a manual price with source and effective date
+- [x] CSV preview reports unknown tickers and does not create securities; commit appends prices and skips duplicates
+- [x] Recording or importing a price does not change a derived account balance
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: lookup returns the latest price on or before a requested date
 
 **Dependencies:** Task 1, Task 7
 
 **Files likely touched:**
 
+- `apps/api/src/investments.ts`
+- `apps/api/src/app.investments.test.ts`
 - `apps/api/src/app.ts`
-- `apps/api/src/planning.ts`
-- `apps/api/src/app.planning.test.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 9: Post buys, sells, dividends, fees, and splits atomically
+
+**Description:** Let an enrolled user record a buy, sell, cash dividend, cash fee, or split. Cash-moving events post a balanced journal and update lots in one unit. A failed post changes neither balances nor lots.
+
+**Acceptance criteria:**
+
+- [x] A buy reduces the settlement account's derived balance and opens a FIFO lot
+- [x] A sell consumes oldest lots, posts realised gain or loss, and fails closed on insufficient quantity with no journal
+- [x] A cash dividend posts income without changing quantity; a split changes quantity, preserves cost basis, and writes no journal
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: a failed oversell leaves the settlement balance unchanged
+
+**Dependencies:** Task 2, Task 3, Task 7
+
+**Files likely touched:**
+
+- `apps/api/src/investments.ts`
+- `apps/api/src/app.investments.test.ts`
+- `apps/api/src/ledger.ts`
+- `apps/api/src/app.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 10: Read holdings, valuation, returns, and benchmarks
+
+**Description:** Return owner-scoped holdings with quantity, cost basis, market value, gains, allocation, numeric TWR/MWR, and a user-entered benchmark series. Keep holding value out of cash-flow and safe-to-spend.
+
+**Acceptance criteria:**
+
+- [x] Holdings list remaining quantity and cost basis; a holding with no price is unvalued
+- [x] Market value is distinct from the settlement account's posted cash; safe-to-spend and cash-flow still ignore holding market value
+- [x] TWR and MWR are numeric when every required price exists, otherwise unavailable; a missing FX rate leaves a foreign value unconverted
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: another user cannot read holdings or returns
+
+**Dependencies:** Task 4, Task 5, Task 8, Task 9
+
+**Files likely touched:**
+
+- `apps/api/src/investments.ts`
+- `apps/api/src/app.investments.test.ts`
+- `apps/api/src/app.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 11: Include investment records in export and deletion
+
+**Description:** Include portfolios, securities, prices, investment transactions, lots, and benchmark series in account export, remove them on password-confirmed deletion, and audit portfolio, price, and trade changes.
+
+**Acceptance criteria:**
+
+- [x] Account export includes that user's investment records and no other user's rows
+- [x] Password-confirmed deletion removes those investment records
+- [x] Portfolio, security, price, trade, dividend, fee, and split changes write audit events without security names, tickers, quantities, prices, balances, or notes in routine logs
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: deletion of one user leaves another user's investment rows
+
+**Dependencies:** Task 8, Task 9, Task 10
+
+**Files likely touched:**
+
+- `apps/api/src/app.ts`
+- `apps/api/src/investments.ts`
+- `apps/api/src/app.investments.test.ts`
 - `apps/api/src/log.ts`
+- `apps/api/src/log.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 9: Add gated savings-goal routes and linked contribution progress
+## Checkpoint: Postings and derived figures
 
-**Description:** Let an enrolled user create a savings goal, set a planned contribution, and link a posted contribution. Reserving the planned amount does not move bank money.
+- [x] A cash-moving investment event changes the settlement balance only through its journal
+- [x] Recording a price leaves derived balances unchanged
+- [x] Holdings, gains, and returns read owner-scoped lots and stored prices
 
-**Acceptance criteria:**
+## Task 12: Add the signed-in investments surface for portfolios, securities, buys, and prices
 
-- [x] An enrolled user can create a goal with a target and planned contribution
-- [x] Linking a posted contribution updates progress and leaves derived account balances unchanged by the link itself
-- [x] Another user cannot read the goal rows
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: creating a goal writes no journal
-
-**Dependencies:** Task 2, Task 8
-
-**Files likely touched:**
-
-- `apps/api/src/planning.ts`
-- `apps/api/src/app.planning.test.ts`
-- `apps/api/src/app.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 10: Add gated loan routes, generated schedules, and linked payments
-
-**Description:** Let an enrolled user create a loan, read the generated schedule, and link a posted payment that reduces remaining principal by the principal portion.
+**Description:** Open Investments in the signed-in shell. Let the user create a portfolio and security, record a buy, and enter a price. Empty books stay empty. Reports remain unavailable.
 
 **Acceptance criteria:**
 
-- [x] An enrolled user can create a loan with principal, integer-ratio rate, payment amount, and next due date, and read the generated schedule
-- [x] Linking a posted payment reduces remaining principal by the principal portion and writes no journal
-- [x] Another user cannot read the loan rows
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: remaining principal stays in integer minor units after a linked payment
-
-**Dependencies:** Task 3, Task 8
-
-**Files likely touched:**
-
-- `apps/api/src/planning.ts`
-- `apps/api/src/app.planning.test.ts`
-- `apps/api/src/app.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 11: Read cash-flow, in-app reminders, and full safe-to-spend
-
-**Description:** Return the 12-month projection, due and overdue reminders, and full safe-to-spend from owner-scoped planning rows and posted ledger balances.
-
-**Acceptance criteria:**
-
-- [x] Cash-flow starts from derived cash and bank balances, keeps actual and projected balances distinct, and lists card liability separately
-- [x] Due-within-7-days and overdue unpaid occurrences appear as in-app reminders; no email or push is sent
-- [x] Full safe-to-spend lists every term and does not subtract an amount already reserved in a linked envelope; a missing FX snapshot stays unconverted
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: a what-if query does not change posted balances
-
-**Dependencies:** Task 4, Task 5, Task 6, Task 8, Task 9, Task 10
-
-**Files likely touched:**
-
-- `apps/api/src/planning.ts`
-- `apps/api/src/budgeting.ts`
-- `apps/api/src/app.planning.test.ts`
-- `apps/api/src/app.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 12: Include planning records in export and deletion
-
-**Description:** Include bills, occurrences, goals, contributions, loans, and loan payments in account export, remove them on password-confirmed deletion, and audit bill, goal, loan, link, and skip changes.
-
-**Acceptance criteria:**
-
-- [x] Account export includes that user's planning records and no other user's rows
-- [x] Password-confirmed deletion removes those planning records
-- [x] Bill, goal, loan, link, and skip changes write audit events without payees, notes, balances, or commitment names in routine logs
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: deletion of one user leaves another user's planning rows
-
-**Dependencies:** Task 8, Task 9, Task 10, Task 11
-
-**Files likely touched:**
-
-- `apps/api/src/app.ts`
-- `apps/api/src/planning.ts`
-- `apps/api/src/app.planning.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Checkpoint: Commitments and derived figures
-
-- [x] Creating, skipping, linking, or projecting a commitment leaves derived account balances unchanged
-- [x] An occurrence stays unpaid until linked or skipped, and a reversed linked row returns it to unpaid
-- [x] Cash-flow, reminders, and full safe-to-spend read owner-scoped planning rows
-
-## Task 13: Add the signed-in planning surface for bills and reminders
-
-**Description:** Open Planning in the signed-in shell. Let the user create a bill, see unpaid occurrences, skip or link a posted payment, and see due and overdue reminders. Empty books stay empty. Reports remain unavailable.
-
-**Acceptance criteria:**
-
-- [x] An enrolled user can open Planning, create a monthly bill, and see the unpaid occurrence
-- [x] Due-within-7-days and overdue unpaid occurrences show as in-app reminders
-- [x] Reports remain unavailable; empty books show no fake bills or sample schedules
+- [x] An enrolled user can open Investments, create a portfolio and security, and record a buy
+- [x] Entering a price shows market value distinct from posted cash
+- [x] Reports remain unavailable; empty books show no fake holdings or sample tickers
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: signed-in empty books show no invented planning figures
+- [x] Manual check: signed-in empty books show no invented investment figures
 
-**Dependencies:** Task 8, Task 11
+**Dependencies:** Task 7, Task 8, Task 9
 
 **Files likely touched:**
 
 - `apps/web/src/app/app.tsx`
-- `apps/web/src/components/planning/planning-panel.tsx`
-- `apps/web/src/components/planning/planning-panel.test.tsx`
+- `apps/web/src/components/investments/investments-panel.tsx`
+- `apps/web/src/components/investments/investments-panel.test.tsx`
 - `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 14: Add goals, loans, cash-flow, and full safe-to-spend surfaces
+## Task 13: Add sell, dividend, fee, split, holdings, gains, and returns surfaces
 
-**Description:** Let the signed-in user create a goal and a loan, see goal progress and remaining principal, read the 12-month projection with actual and projected columns, and read full safe-to-spend terms.
+**Description:** Let the signed-in user sell, record a dividend, fee, or split, read holdings, gains, allocation, unvalued rows, numeric returns, and a benchmark series.
 
 **Acceptance criteria:**
 
-- [x] An enrolled user can create a goal and a loan and see progress and remaining principal
-- [x] Cash-flow shows actual and projected columns and does not treat card liability as spendable cash
-- [x] Full safe-to-spend lists every term; the budget screen no longer says those commitments wait for planning
+- [x] An enrolled user can record a sell, dividend, fee, and split and see updated quantity and cost basis
+- [x] Holdings show market value, unrealised gain, and allocation; an unpriced holding is listed as unvalued
+- [x] Numeric TWR and MWR appear when available; reports remain unavailable
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/web test`
 - [x] Manual check: reports remain unavailable
 
-**Dependencies:** Task 9, Task 10, Task 11, Task 13
+**Dependencies:** Task 10, Task 12
 
 **Files likely touched:**
 
-- `apps/web/src/components/planning/planning-panel.tsx`
-- `apps/web/src/components/planning/planning-panel.test.tsx`
-- `apps/web/src/components/budget/budget-panel.tsx`
-- `apps/web/src/components/budget/budget-panel.test.tsx`
+- `apps/web/src/components/investments/investments-panel.tsx`
+- `apps/web/src/components/investments/investments-panel.test.tsx`
 
-**Estimated scope:** Medium: 3-5 files
+**Estimated scope:** Small: 1-2 files
 
 ## Checkpoint: Surfaces
 
-- [x] Empty books show an honest empty planning state
+- [x] Empty books show an honest empty investments state
 - [x] Reports remain unavailable
-- [x] Due and overdue reminders appear in-app
+- [x] Market value is shown separately from posted cash
 
-## Task 15: Add planning e2e coverage and keep reports unavailable
+## Task 14: Add investments e2e coverage and keep reports unavailable
 
-**Description:** Cover the enrolled planning path in Playwright: post a synthetic LKR expense, create a monthly bill, link the posted row, confirm the cash balance changed only because of the posting, and read full safe-to-spend.
+**Description:** Cover the enrolled investments path in Playwright: use an LKR cash or bank account, create a portfolio and security, record a buy, confirm the settlement balance changed because of the posting, enter a price, and see market value distinct from posted cash.
 
 **Acceptance criteria:**
 
-- [x] Enrolled user posts an LKR expense, creates a monthly bill, links the posted row, and sees the occurrence paid
-- [x] The cash balance changed only because of the posting; full safe-to-spend is readable
-- [x] Keyboard can create a bill; reports remain unavailable
-- [x] axe or equivalent runs on the planning screen
+- [x] Enrolled user creates a portfolio and security, records a buy, and sees the settlement balance change because of the posting
+- [x] Entering a price shows market value distinct from posted cash
+- [x] Keyboard can record a buy; reports remain unavailable
+- [x] axe or equivalent runs on the investments screen
 
 **Verification:**
 
 - [x] `pnpm test:e2e`
-- [x] Manual check: mobile viewport still reaches Planning
+- [x] Manual check: mobile viewport still reaches Investments
 
-**Dependencies:** Task 13, Task 14
+**Dependencies:** Task 12, Task 13
 
 **Files likely touched:**
 
-- `apps/web/e2e/planning.spec.ts`
-- `apps/web/e2e/budget.spec.ts`
+- `apps/web/e2e/investments.spec.ts`
 - `apps/web/src/app/shell.test.tsx`
 
-**Estimated scope:** Medium: 3-5 files
+**Estimated scope:** Small: 1-2 files
 
-## Task 16: Update planning docs, security model, privacy draft, and checklist
+## Task 15: Update investments docs, security model, privacy draft, and checklist
 
-**Description:** Document recurring bills, cash-flow, goals, loans, reminders, and full safe-to-spend. Mark A3, C1, C2, and C4 present only after the criteria pass. Leave C3 not started. Do not claim reports.
+**Description:** Document manual portfolios, FIFO lots, stored prices, posted trades, and remaining unavailable reports. Mark D2 present only after the criteria pass, and keep live CSE prices out.
 
 **Acceptance criteria:**
 
-- [x] README, CHANGELOG, security model, and privacy draft describe planning behaviour and the remaining unavailable reports module
-- [x] Feature checklist records A3, C1, C2, and C4 as planning and leaves C3 not started
-- [x] Docs do not claim history detection, auto-post, email reminders, Monte Carlo, reports, production deploy, or sample schedules
+- [x] README, CHANGELOG, security model, and privacy draft describe investments behaviour and the remaining unavailable reports module
+- [x] Feature checklist records D2 as investments and notes that live CSE prices stay out
+- [x] Docs do not claim charts, live quotes, trade execution, business, production deploy, or sample portfolios
 
 **Verification:**
 
-- [x] Manual check: docs do not claim reports, investments, business, or production deploy
+- [x] Manual check: docs do not claim reports, live CSE prices, or production deploy
 - [x] Manual check: checklist still excludes bank aggregation and asset tracking
 
-**Dependencies:** Task 12, Task 15
+**Dependencies:** Task 11, Task 14
 
 **Files likely touched:**
 
@@ -435,28 +409,28 @@ Plan: `tasks/plan.md`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 17: Review planning against the spec
+## Task 16: Review investments against the spec
 
-**Description:** Run the planning success criteria and fix gaps without expanding into C3, reports, email, history detection, auto-post, or sample schedules.
+**Description:** Run the investments success criteria and fix gaps without expanding into live CSE data, charts, reports, trade execution, sample portfolios, or paid services.
 
 **Acceptance criteria:**
 
 - [x] Spec success criteria 1–16 pass
-- [x] No Monte Carlo, report, household, investment, business, sample schedule, or paid service was added
+- [x] No live CSE feed, chart, report, household, business, sample portfolio, or paid service was added
 - [x] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
 - [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
 - [x] `pnpm test:e2e`
-- [x] Docker Compose planning path
+- [x] Docker Compose investments path
 - [x] Manual check: `resources/` remains gitignored
 
-**Dependencies:** Task 16
+**Dependencies:** Task 15
 
 **Files likely touched:**
 
-- Planning files only if a success criterion fails
+- Investments files only if a success criterion fails
 
 **Estimated scope:** Medium: review plus small fixes
 
