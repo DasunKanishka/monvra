@@ -11,6 +11,7 @@ Legend:
 - `import-export` — present in the import-export module
 - `budgeting` — present in the budgeting module
 - `planning` — present in the planning module
+- `investments` — present in the investments module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -55,6 +56,8 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Recurring bills, occurrences, savings goals, and loans | planning |
 | Twelve-month cash-flow, in-app reminders, and full safe-to-spend | planning |
 | Planning records in account export and deletion | planning |
+| Manual portfolios, FIFO lots, stored prices, and posted investment trades | investments |
+| Investment records in account export and deletion | investments |
 
 ## Product brief
 
@@ -76,7 +79,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | C3 | Long-term planning and simulations | FEASIBLE | not started |
 | C4 | Savings goals and loan tracking | FEASIBLE | planning covers goals, contributions, and each loan's own schedule; snowball and avalanche remain deferred |
 | D1 | General asset and liability tracking | FUTURE | excluded |
-| D2 | Portfolio and investment analytics | CONDITIONAL | not started |
+| D2 | Portfolio and investment analytics | CONDITIONAL | investments covers manual portfolios, FIFO lots, dividends, fees, stored prices, realised and unrealised gains, allocation, and numeric TWR/MWR; live CSE prices and charts remain not started |
 | D3 | Integrated financial services | FUTURE | excluded |
 | D4 | Side-hustle and business finance | CONDITIONAL | not started |
 | E1 | Household collaboration | FEASIBLE | not started |

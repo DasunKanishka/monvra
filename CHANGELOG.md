@@ -34,3 +34,6 @@
 - Owner-scoped recurring bills, unpaid or skipped occurrences, savings goals, loan schedules, 12-month cash-flow projections, in-app due reminders, and full safe-to-spend. Linking a posted payment does not write a journal. Creating a commitment does not change derived account balances.
 - Planning records in account export and password-confirmed deletion. Audit events record bill, goal, loan, link, and skip changes without writing payees, notes, balances, or commitment names into routine logs.
 - Signed-in planning surface. Reports remain unavailable. History detection, auto-posting, email reminders, Monte Carlo simulations, and sample schedules are not included.
+- Owner-scoped manual portfolios, user-defined securities, append-only manual and CSV prices, FIFO lots, and buy, sell, cash dividend, cash fee, and split records. Cash-moving investment events post balanced journals. Recording a price writes no journal. Market value stays distinct from posted cash.
+- Investment records in account export and password-confirmed deletion. Audit events record portfolio, price, and trade changes without writing security names, tickers, quantities, prices, balances, or notes into routine logs.
+- Signed-in investments surface. Reports remain unavailable. Live CSE prices, charts, trade execution, and sample portfolios are not included.
