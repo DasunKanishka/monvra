@@ -12,6 +12,7 @@ Legend:
 - `budgeting` — present in the budgeting module
 - `planning` — present in the planning module
 - `investments` — present in the investments module
+- `business` — present in the business module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -58,6 +59,8 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Planning records in account export and deletion | planning |
 | Manual portfolios, FIFO lots, stored prices, and posted investment trades | investments |
 | Investment records in account export and deletion | investments |
+| Business profiles, dedicated account links, clients, cash-basis invoices, and mileage | business |
+| Business records in account export and deletion | business |
 
 ## Product brief
 
@@ -81,7 +84,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | D1 | General asset and liability tracking | FUTURE | excluded |
 | D2 | Portfolio and investment analytics | CONDITIONAL | investments covers manual portfolios, FIFO lots, dividends, fees, stored prices, realised and unrealised gains, allocation, and numeric TWR/MWR; live CSE prices and charts remain not started |
 | D3 | Integrated financial services | FUTURE | excluded |
-| D4 | Side-hustle and business finance | CONDITIONAL | not started |
+| D4 | Side-hustle and business finance | CONDITIONAL | business covers profiles, dedicated linked accounts, clients, cash-basis invoices, mileage, numeric P&L, and labelled tax estimates; tax estimates stay CONDITIONAL on sourced rates |
 | E1 | Household collaboration | FEASIBLE | not started |
 | E2 | Conversational assistant | CONDITIONAL | not started |
 | E3 | Financial health score | FEASIBLE | not started |
