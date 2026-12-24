@@ -1,57 +1,58 @@
-# Implementation Plan: budgeting — V1
+# Implementation Plan: planning — V1
 
-Source spec: `spec/SPEC-budgeting.md`
+Source spec: `spec/SPEC-planning.md`
 
 ## Overview
 
-Add owner-scoped envelopes on top of the ledger: budget periods, category-mapped envelopes, integer allocations and transfers that do not post journals, spent and remaining derived from posted rows, rollover, tags, watchlists, in-app alerts, and a bounded safe-to-spend figure. Dogfood on local/Docker PostgreSQL. Do not invent sample budgets, subtract unpaid bills, or open reports.
+Add owner-scoped planning on top of the ledger and budgeting: user-entered recurring bills, unpaid/paid/skipped occurrences, savings goals with linked posted contributions, loan schedules with remaining principal, a 12-month cash-flow projection that stays distinct from posted balances, in-app due reminders, and full safe-to-spend that subtracts uncovered commitments without posting journals. Dogfood on local/Docker PostgreSQL. Do not detect subscriptions from history, auto-post due bills, send email, run Monte Carlo, or open reports.
 
 ## Architecture Decisions
 
-These follow the approved budgeting spec, the data model, ADR-003, and ADR-004.
+These follow the approved planning spec, the data model, ADR-003, and ADR-004.
 
-- Domain owns period bounds, envelope available amounts, spent and income derivation, FX conversion of budget figures, rollover, tag and watchlist matching, and safe-to-spend terms. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
-- Budget records belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
-- A budget period has one currency, defaulting to the user's primary-currency preference. Periods for one user do not overlap. Monthly periods use the user's timezone, default Asia/Colombo. Custom inclusive start and end dates are allowed.
-- An envelope may map to one expense posting category. A mapped envelope is that category's period limit. Unmapped envelopes are allowed. Income categories are not budgeted.
-- Allocating, transferring, or rolling envelope amounts writes no journal and does not change a derived account balance.
-- Spent for a mapped envelope is posted, non-reversed expense in that category during the period, minus refunds, using split lines when present. Transfers, card payments, and `excludedFromBudget` rows are omitted. Uncategorised expense is shown separately and still reduces available funds.
-- Foreign-currency posted amounts convert into the budget currency only with the FX snapshot stored on the journal. A missing snapshot leaves the amount unconverted and visible. The app does not invent 1:1 or today's rate.
-- Funds available to allocate equal posted, non-excluded income in the period, converted into the budget currency, minus allocations. The app does not invent income.
-- Rollover is per envelope: `none`, `positive`, or `positive_and_negative`. Default is `none`. Closing a period stores rollover for the next period. A closed period stays reconstructable.
-- V1 safe-to-spend lists every term and does not subtract bills, loans, or savings goals. The UI states that those commitments wait for `planning`.
-- Tags are many-to-many with posted transactions. Watchlists filter by tag, category, or raw payee. Optional tag or watchlist period amounts can raise an in-app alert. Email alerts stay out.
-- The signed-in transaction surface can set `excludedFromBudget`. The ledger flag already exists.
-- Budget schema lands through Monvra migration `0008_budgeting` for PostgreSQL and D1. Existing migrate tests that inspect pre-budget SQL keep forbidding sample inserts.
-- Budget endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403.
-- Account export includes budget periods, envelopes, allocations, transfers, tags, and watchlists. Password-confirmed deletion removes those rows.
-- The signed-in shell opens Budgets. Reports stay unavailable.
+- Domain owns recurrence dates, occurrence status, goal progress, integer loan amortisation, cash-flow projection, reminder windows, planning FX conversion, and full safe-to-spend. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
+- Planning records belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
+- A new workspace starts with no bills, goals, loans, or forecast assumptions. Migrations insert no sample schedules.
+- Money stays integer minor units. Planning figures use one planning currency, defaulting to the user's primary-currency preference. Posted amounts convert only with the FX snapshot stored on the journal. A missing snapshot fails closed for that amount.
+- V1 recurrence is weekly, monthly, or yearly. Monthly due dates that fall past the last day of a short month clamp to that last day. Yearly 29 February clamps to 28 February in a non-leap year. Dates are calendar dates in the user's timezone, default Asia/Colombo.
+- Creating a bill generates unpaid occurrences from the next due date through the 12-month cash-flow horizon. An occurrence stays unpaid until the user links a posted, non-reversed transaction or marks it skipped. Linking writes no journal. A reversed linked row returns the occurrence to unpaid.
+- Paying a bill, funding a goal, or paying a loan is an ordinary ledger post or a link to an already posted row. Transfers and credit-card payments are not bill payments unless the user explicitly links that posted row.
+- Savings-goal progress is the sum of linked posted contributions. Reserving a planned contribution does not move bank money.
+- A V1 loan uses a monthly payment cadence. The stored rate is an annual integer ratio. Each payment period uses that annual rate divided by 12, with integer minor-unit rounding and any leftover remainder on the final payment. Changing a loan rate after payments exist stays ask-first and is out of this build. Snowball, avalanche, and extra-payment planners stay deferred.
+- Cash-flow covers up to 12 months from today. It starts from current derived cash and bank balances, then applies unpaid scheduled items. Credit-card liability is shown separately and is not spendable cash. Actual posted balances and projected balances stay distinct. A what-if change is a request-time projection override and does not persist into posted books.
+- Full safe-to-spend extends the budgeting figure. The default horizon is the current open budget period, or the current calendar month when no period is open. A commitment already covered by a linked envelope's reserved available amount is not subtracted twice; only the uncovered remainder is subtracted. Budgeting's current `safeToSpend` stays until the planning read replaces the pending placeholder with this calculation.
+- Reminders are in-app only: due within 7 days, and overdue unpaid occurrences. Email and push stay out.
+- Planning schema lands through Monvra migration `0009_planning` for PostgreSQL and D1. Existing migrate tests that inspect pre-planning SQL keep forbidding sample inserts.
+- Planning endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403. When auth is not configured, every planning route still stubs 401 rather than 404.
+- Account export includes this user's bills, occurrences, goals, contributions, loans, and loan payments. Password-confirmed deletion removes them.
+- The signed-in shell opens Planning. Reports stay unavailable. Investments and business stay unopened.
+- Routine logs redact payees, notes, balances, bill names, goal names, and loan names.
 - Work stays on `develop`. `master` stays protected.
 
 ## Dependency Graph
 
 ```
-period, envelope, allocation domain
+recurrence and occurrence domain
         │
-        ├── spent and income from posted rows
-        ├── FX conversion of budget figures
-        ├── rollover and safe-to-spend
-        └── tag and watchlist matching
+        ├── goal progress
+        ├── loan amortisation
+        ├── cash-flow projection
+        ├── full safe-to-spend
+        └── reminder windows and planning FX
                 │
                 ▼
-        budgeting migrations
+        planning migrations
                 │
                 ▼
-        period and envelope API
+        bill, occurrence, skip, and link API
                 │
-                ├── allocate and transfer
-                ├── spent, remaining, available, unconverted
-                ├── close period and rollover
-                ├── tags, watchlists, excluded-from-budget
+                ├── savings goal API
+                ├── loan schedule and payment API
+                ├── cash-flow, reminders, and full safe-to-spend reads
                 └── export and deletion
                         │
-                        ├── budget UI
-                        └── tags, watchlists, excluded toggle
+                        ├── planning UI: bills and reminders
+                        └── goals, loans, cash-flow, and full safe-to-spend UI
                                 │
                                 ▼
                           e2e, docs, spec review
@@ -63,77 +64,80 @@ See `tasks/todo.md`.
 
 ### Phase 1: Domain and schema
 
-- [x] Task 1: Add period bounds, envelope available amounts, and allocation math
-- [x] Task 2: Derive spent and income from posted ledger activity
-- [x] Task 3: Convert budget figures with stored FX snapshots
-- [x] Task 4: Apply rollover modes and compute safe-to-spend terms
-- [x] Task 5: Match tags and watchlists
-- [x] Task 6: Add budgeting migrations for PostgreSQL and D1
+- [x] Task 1: Add recurrence dates and unpaid occurrence rules
+- [x] Task 2: Derive savings-goal progress from linked posted contributions
+- [x] Task 3: Generate integer loan amortisation schedules
+- [x] Task 4: Project 12-month cash-flow from derived cash and bank balances
+- [x] Task 5: Compute full safe-to-spend without double-counting envelope reserves
+- [x] Task 6: Classify in-app reminders and convert planning figures with FX snapshots
+- [x] Task 7: Add planning migrations for PostgreSQL and D1
 
 ### Checkpoint: Domain and schema
 
-- [x] Allocations keep integer minor units and do not imply a journal
-- [x] Spent omits transfers, card payments, reversed rows, and excluded rows
-- [x] Missing FX snapshots fail closed; budget migrations insert no sample budgets
-- [ ] Review with human before HTTP and UI work
+- [x] Occurrences, goals, loans, and projections use integer minor units and imply no journal
+- [x] Cash-flow keeps posted and projected balances distinct and excludes card liability from spendable cash
+- [x] Full safe-to-spend does not double-count a linked envelope reserve; planning migrations insert no sample schedules
+- [x] Review with human before HTTP and UI work
 
-### Phase 2: Budget API
+### Phase 2: Planning API
 
-- [x] Task 7: Add gated period and envelope routes that do not change balances
-- [x] Task 8: Allocate and transfer envelope amounts without posting journals
-- [x] Task 9: Read spent, remaining, available-to-allocate, and unconverted amounts
-- [x] Task 10: Close a period and carry rollover into the next period
-- [x] Task 11: Add tags, watchlists, excluded-from-budget, and in-app alerts
-- [x] Task 12: Include budget records in export and deletion
+- [x] Task 8: Add gated bill routes that create, skip, and link without posting journals
+- [x] Task 9: Add gated savings-goal routes and linked contribution progress
+- [x] Task 10: Add gated loan routes, generated schedules, and linked payments
+- [x] Task 11: Read cash-flow, in-app reminders, and full safe-to-spend
+- [x] Task 12: Include planning records in export and deletion
 
-### Checkpoint: Allocations and derived figures
+### Checkpoint: Commitments and derived figures
 
-- [x] Allocate and transfer leave derived account balances unchanged
-- [x] Spent and remaining follow posted ledger rows
-- [x] Closing a period stores reconstructable rollover
+- [x] Creating, skipping, linking, or projecting a commitment leaves derived account balances unchanged
+- [x] An occurrence stays unpaid until linked or skipped, and a reversed linked row returns it to unpaid
+- [x] Cash-flow, reminders, and full safe-to-spend read owner-scoped planning rows
 
 ### Phase 3: UI
 
-- [x] Task 13: Add the signed-in budget surface
-- [x] Task 14: Add tag, watchlist, and excluded-from-budget controls
+- [x] Task 13: Add the signed-in planning surface for bills and reminders
+- [x] Task 14: Add goals, loans, cash-flow, and full safe-to-spend surfaces
 
 ### Checkpoint: Surfaces
 
-- [x] Empty books show an honest empty budget state
+- [x] Empty books show an honest empty planning state
 - [x] Reports remain unavailable
-- [x] Overspend and watchlist breaches show in-app alerts
+- [x] Due and overdue reminders appear in-app
 
 ### Phase 4: Verification and docs
 
-- [x] Task 15: Add budget e2e coverage and keep reports unavailable
-- [x] Task 16: Update budgeting docs, security model, privacy draft, and checklist
-- [x] Task 17: Review budgeting against the spec
+- [x] Task 15: Add planning e2e coverage and keep reports unavailable
+- [x] Task 16: Update planning docs, security model, privacy draft, and checklist
+- [x] Task 17: Review planning against the spec
 
 ### Checkpoint: Complete
 
-- [x] Spec success criteria 1–15 are met
-- [x] No sample budgets, planning commitments, reports, or paid service were added
+- [x] Spec success criteria 1–16 are met
+- [x] No history detection, auto-post, email, Monte Carlo, reports, or paid service were added
 - [x] Ready for review
 
 ## Parallelization Opportunities
 
-- Tasks 2 through 5 can proceed after Task 1 if they do not share one source file.
-- Task 6 can start after Task 1 if table names are already chosen.
-- Task 13 depends on Tasks 7–11. Task 14 can start after Task 11.
+- Tasks 2 through 6 can proceed after Task 1 if they do not share one source file.
+- Task 7 can start after Task 1 if table names are already chosen.
+- Tasks 9 and 10 depend on Task 7 and Task 8's enrolled-session route pattern. They can proceed in parallel after that pattern exists if they do not edit the same files.
+- Task 13 depends on Tasks 8 and 11. Task 14 depends on Tasks 9, 10, 11, and 13.
 - Do not parallelize migration work with API mount changes in the same files.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Allocation writes a journal or changes a bank balance | High | Domain and API tests assert derived balances stay unchanged after allocate and transfer |
-| Spent counts transfers or reversed rows | High | Spent derivation tests cover transfer, card payment, refund, reverse, split, and `excludedFromBudget` |
-| Foreign spend uses today's rate or 1:1 | High | Convert only with the journal snapshot; missing snapshot stays unconverted and visible |
-| Closed period is rewritten when the next period opens | High | Store period rows and rollover; reconstruction tests read the closed period after the next opens |
-| Safe-to-spend double-counts reserved envelope money | High | Domain function lists every term; tests fail if a posted expense is subtracted twice |
-| Overlapping periods mix spent figures | Medium | Reject a new period that overlaps an existing owner period |
-| Sample envelopes appear in an empty workspace | Medium | Migrations insert no sample rows; empty-state tests and e2e cover a new workspace |
+| A due bill writes a journal or changes a bank balance | High | Domain and API tests assert derived balances stay unchanged after create, skip, link, and project |
+| Linking counts a reversed row as paid | High | Occurrence tests return a reversed linked row to unpaid |
+| Cash-flow mixes projected balances into posted balances or treats card liability as cash | High | Projection tests keep actual and projected columns distinct and list card liability separately |
+| Full safe-to-spend subtracts a linked envelope reserve and the same bill twice | High | Domain function subtracts only the uncovered remainder; tests fail if the same amount is taken twice |
+| Loan amortisation uses floating-point interest | High | Integer minor units and integer ratio; remainder lands on the last payment |
+| Foreign posted amount uses today's rate or 1:1 | High | Convert only with the journal snapshot; missing snapshot stays unconverted and visible |
+| Sample bills, goals, or loans appear in an empty workspace | Medium | Migrations insert no sample rows; empty-state tests and e2e cover a new workspace |
+| Unauthenticated planning routes return 404 | Medium | Unauthenticated stubs return 401 for every planning path, matching the budgeting fail-closed pattern |
+| Monthly due dates overflow a short month | Medium | Domain recurrence clamps to the last valid calendar day in Asia/Colombo |
 
 ## Open Questions
 
-None blocking. The approved spec already settled budget currency, unified envelopes, rollover default, bounded safe-to-spend, and in-app tags and alerts.
+None blocking if these plan assumptions are accepted with the spec: monthly loan payments, annual integer-ratio rate applied as rate/12 per payment, month-end clamping, request-time what-if overrides, and C3 deferred. Correct the loan-rate or cadence assumption now if it is wrong.
