@@ -36,11 +36,11 @@ test('exports account data and deletes the account after password confirmation',
 
   expect(
     screen.getByText(
-      /includes identity, preference, FX, ledger, and import records/i,
+      /includes identity, preference, FX, ledger, import, budget, planning, and investment records/i,
     ),
   ).toBeInTheDocument();
   expect(
-    screen.getByText(/FX rate and conversion records/i),
+    screen.getByText(/does not include password hashes/i),
   ).toBeInTheDocument();
   expect(screen.getByText(/local operator path/i)).toBeInTheDocument();
 

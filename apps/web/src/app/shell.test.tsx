@@ -93,6 +93,7 @@ test('signed-in users without TOTP cannot open the workspace and can log out', a
   ).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Budgets' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Planning' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Investments' })).toBeInTheDocument();
   expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Budgets — unavailable/)).not.toBeInTheDocument();
@@ -275,6 +276,15 @@ test('the signed-in shell shows no fake finance figures', async () => {
           safeToSpendMinor: 0,
         });
       }
+      if (url === '/api/investments/portfolios') {
+        return jsonResponse({ portfolios: [] });
+      }
+      if (url === '/api/investments/securities') {
+        return jsonResponse({ securities: [] });
+      }
+      if (url === '/api/investments/benchmarks') {
+        return jsonResponse({ benchmarks: [] });
+      }
       return jsonResponse({}, false);
     }),
   );
@@ -306,6 +316,7 @@ test('the signed-in shell shows no fake finance figures', async () => {
   ).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Budgets' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Planning' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Investments' })).toBeInTheDocument();
   expect(
     await screen.findByRole('heading', { name: 'Budgets' }),
   ).toBeInTheDocument();
@@ -315,6 +326,12 @@ test('the signed-in shell shows no fake finance figures', async () => {
   ).toBeInTheDocument();
   expect(
     screen.getByText(/no bills, goals, or loans yet/i),
+  ).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'Investments' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/no portfolios or securities yet/i),
   ).toBeInTheDocument();
   expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();

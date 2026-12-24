@@ -3,6 +3,7 @@ import { ConvertForm } from '../components/fx/convert-form';
 import { RateBook } from '../components/fx/rate-book';
 import { BudgetPanel } from '../components/budget/budget-panel';
 import { PlanningPanel } from '../components/planning/planning-panel';
+import { InvestmentsPanel } from '../components/investments/investments-panel';
 import { ImportPanel } from '../components/import/import-panel';
 import { AccountList } from '../components/ledger/account-list';
 import { Reconciliation } from '../components/ledger/reconciliation';
@@ -105,6 +106,9 @@ export function App() {
             <a href="#planning" className="pl-3 text-sm text-ink">
               Planning
             </a>
+            <a href="#investments" className="pl-3 text-sm text-ink">
+              Investments
+            </a>
             <a href="#rate-book" className="pl-3 text-sm text-ink">
               FX rates
             </a>
@@ -177,6 +181,7 @@ export function App() {
                 <ImportPanel />
                 <BudgetPanel />
                 <PlanningPanel />
+                <InvestmentsPanel />
                 <div id="rate-book">
                   <RateBook />
                 </div>

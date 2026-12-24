@@ -121,7 +121,7 @@ test('enrolled user creates cash, posts an expense, and keeps later modules unav
   await transactions.getByRole('button', { name: 'Post transaction' }).focus();
   await page.keyboard.press('Enter');
 
-  await expect(page.getByText('Market')).toBeVisible();
+  await expect(page.getByText('Market', { exact: true })).toBeVisible();
   await expect(page.getByText(/25\.00 LKR/)).toBeVisible();
   await expect(page.getByText(/Cash tin · LKR · -25.00/)).toBeVisible();
 
