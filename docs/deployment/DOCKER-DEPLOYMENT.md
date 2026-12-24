@@ -23,9 +23,11 @@ PORT=8787
 DATABASE_URL=postgres://monvra:monvra@db:5432/monvra
 ```
 
+Compose also loads gitignored `.env.local` when that file exists, then overrides `DATABASE_URL` so the API reaches PostgreSQL as `db`. `BETTER_AUTH_SECRET` must be the same value for the Compose API and the local Node API. Better Auth encrypts TOTP secrets and backup codes with that secret. Switching between Compose and local Node with two different secrets makes authenticator and backup-code verification fail.
+
 Turnstile keys are optional. When `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY` are absent, registration and login stay rate-limited and the UI records that the bot check is not configured. Creating a Cloudflare or Turnstile account remains ask-first.
 
-Those database credentials are local development defaults from `docker-compose.yml`. Change them before using Compose on a shared host. Compose does not read `.env.local`.
+Those database credentials are local development defaults from `docker-compose.yml`. Change them before using Compose on a shared host.
 
 Foundation migrations create `schema_migrations`. Identity migrations add Better Auth tables. FX migrations add the catalogue, rates, and snapshots. Ledger migrations add owner-scoped books and insert no sample data.
 

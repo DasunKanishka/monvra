@@ -26,7 +26,7 @@ Copy `.env.example` to a gitignored local file and fill in values on this machin
 cp .env.example .env.local
 ```
 
-`.env.example` contains keys only. Do not put values in it. The Node API loads `.env.development` and then `.env.local`. Existing process environment variables win. Docker Compose injects its own environment and does not read those local files.
+`.env.example` contains keys only. Do not put values in it. The Node API loads `.env.development` and then `.env.local`. Existing process environment variables win. Docker Compose loads `.env.local` when that file exists, then overrides `DATABASE_URL` so the API reaches PostgreSQL as `db`. Keep one `BETTER_AUTH_SECRET` for both runtimes.
 
 Example local values:
 
