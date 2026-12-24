@@ -6,13 +6,13 @@ Legal review is required before inviting anyone beyond the product owner. Resear
 
 ## Current processing
 
-The local and Docker path stores account name, email, password hash, TOTP enrollment state, backup codes, passkey metadata, session metadata, locale, timezone, and currency preferences, plus the signed-in user’s manual FX rates, conversion snapshots, ledger books, and import batches.
+The local and Docker path stores account name, email, password hash, TOTP enrollment state, backup codes, passkey metadata, session metadata, locale, timezone, and currency preferences, plus the signed-in user’s manual FX rates, conversion snapshots, ledger books, import batches, budget periods, envelopes, allocations, tags, and watchlists.
 
 The health endpoint reports API and persistence status only. Sample financial data and automatic market-rate feeds are not collected. A statement file is accepted only from the enrolled owner, kept only until preview commit or discard, then deleted. Import does not request bank credentials.
 
 The web app stores the selected theme in `localStorage` under `monvra-theme`. Unposted transaction drafts stay on the device under `monvra-ledger-drafts` until the user posts them. Those values are not session credentials. Session tokens stay in HTTP-only cookies.
 
-The signed-in user can export identity, preference, FX, ledger, and import data and delete the account after password confirmation. Deletion removes identity records and that user’s FX, ledger, and import rows. Posted transactions can also be downloaded as CSV or JSON. A Monvra JSON books export can be restored only into an empty workspace of that owner. Changing primary currency does not rewrite stored conversion snapshots or posted amounts.
+The signed-in user can export identity, preference, FX, ledger, import, and budget data and delete the account after password confirmation. Deletion removes identity records and that user’s FX, ledger, import, and budget rows. Posted transactions can also be downloaded as CSV or JSON. A Monvra JSON books export can be restored only into an empty workspace of that owner. Changing primary currency does not rewrite stored conversion snapshots or posted amounts. Budget allocations stay separate from account balances.
 
 No advertising or third-party behavioural tracking is present. Optional Turnstile, when keys exist, sends a challenge token to Cloudflare for bot checking. Creating a Turnstile widget remains ask-first.
 

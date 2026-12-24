@@ -1,8 +1,8 @@
 # Monvra
 
-Monvra is a personal financial intelligence platform for Sri Lanka. This repository currently contains the approved research baseline, the runnable foundation, the identity module, a manual FX module, a ledger module, and an import-export module: currency catalogue, per-user rate history, conversion snapshots, owner-scoped accounts and journals, statement import, CSV and JSON downloads, Monvra JSON restore, registration, login, TOTP, passkeys, sessions, preferences, export, deletion, and local operator recovery.
+Monvra is a personal financial intelligence platform for Sri Lanka. This repository currently contains the approved research baseline, the runnable foundation, the identity module, a manual FX module, a ledger module, an import-export module, and a budgeting module: currency catalogue, per-user rate history, conversion snapshots, owner-scoped accounts and journals, statement import, CSV and JSON downloads, Monvra JSON restore, budget periods, envelopes, allocations, tags, watchlists, registration, login, TOTP, passkeys, sessions, preferences, export, deletion, and local operator recovery.
 
-The signed-in shell can open accounts, transactions, reconciliation, imports, the FX rate book, and the conversion form. Budgets and reports stay unavailable. The UI does not invent balances, transactions, charts, or market rates. Automatic FX feeds, including CBSL ingestion, are not part of this build. PDF and spreadsheet import are not part of this build.
+The signed-in shell can open accounts, transactions, reconciliation, imports, budgets, the FX rate book, and the conversion form. Reports stay unavailable. Envelope allocations do not change account balances. Spent and remaining follow posted ledger rows. V1 safe-to-spend lists its terms and does not subtract bills, loans, or savings goals. The UI does not invent balances, transactions, charts, market rates, or sample budgets. Automatic FX feeds, including CBSL ingestion, are not part of this build. PDF and spreadsheet import are not part of this build.
 
 Licence: `AGPL-3.0-or-later`. Network users can obtain the Corresponding Source from the running app and from this repository.
 

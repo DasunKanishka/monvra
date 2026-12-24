@@ -9,6 +9,7 @@ Legend:
 - `fx` — present in the FX module
 - `ledger` — present in the ledger module
 - `import-export` — present in the import-export module
+- `budgeting` — present in the budgeting module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -47,15 +48,18 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | CSV and JSON downloads of posted transactions | import-export |
 | Monvra JSON restore into an empty owner workspace | import-export |
 | Import records in account export and deletion | import-export |
+| Budget periods, envelopes, allocations, rollover, tags, and watchlists | budgeting |
+| Bounded safe-to-spend without planning commitments | budgeting |
+| Budget records in account export and deletion | budgeting |
 
 ## Product brief
 
 | Id | Feature | Research | Implementation |
 | --- | --- | --- | --- |
-| A1 | Zero-based / envelope budgeting | FEASIBLE | not started |
-| A2 | Category and rollover budgeting | FEASIBLE | not started |
-| A3 | Flex and safe-to-spend planning | FEASIBLE | not started |
-| A4 | Watchlists and tags | FEASIBLE | not started |
+| A1 | Zero-based / envelope budgeting | FEASIBLE | budgeting |
+| A2 | Category and rollover budgeting | FEASIBLE | budgeting |
+| A3 | Flex and safe-to-spend planning | FEASIBLE | incomplete: V1 safe-to-spend lists terms and does not subtract bills, loans, or savings goals |
+| A4 | Watchlists and tags | FEASIBLE | budgeting |
 | A5 | Multi-currency support | CONDITIONAL | fx covers the manual catalogue, user-entered rates, and conversion; ledger posts with stored FX snapshots; automatic reference-rate feeds remain not started |
 | B1 | Automated bank aggregation | FUTURE | excluded |
 | B2 | File imports and exports | FEASIBLE | import-export covers CSV mapping, OFX, QFX, QIF, CAMT.053, MT940, and CSV or JSON download; PDF and spreadsheet import remain deferred |

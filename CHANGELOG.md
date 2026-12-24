@@ -28,3 +28,6 @@
 - CSV and JSON downloads of posted transactions, account export of import batches, password-confirmed deletion of those records, and deletion of raw statement files after commit or discard.
 - Monvra JSON restore into an empty owner workspace. Restore does not invent sample books or overwrite a workspace that already has accounts.
 - Signed-in import surface. Budgets and reports remain unavailable. PDF import, spreadsheet import, bank aggregation, and Actual or Firefly migration are not included.
+- Owner-scoped budget periods, envelopes mapped to expense categories, integer allocations and transfers that do not write journals, spent and remaining derived from posted ledger rows, rollover on period close, tags, watchlists, and in-app overspend or watchlist alerts.
+- Budget records in account export and password-confirmed deletion. Audit events record allocation, transfer, and period close without writing amounts, payees, or tag names into routine logs.
+- Signed-in budget surface with bounded safe-to-spend. Bills, loans, and savings goals wait for planning. Reports remain unavailable. Email alerts, sample budgets, and full safe-to-spend are not included.
