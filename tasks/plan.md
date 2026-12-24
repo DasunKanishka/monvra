@@ -61,7 +61,7 @@ See `tasks/todo.md`.
 
 - [x] Task 1: Add statement lines, integer amount parsing, and fingerprints
 - [x] Task 2: Parse mapped CSV statements
-- [ ] Task 3: Parse OFX and QFX statements
+- [x] Task 3: Parse OFX and QFX statements
 - [ ] Task 4: Parse QIF statements
 - [ ] Task 5: Parse CAMT.053 statements
 - [ ] Task 6: Parse MT940 statements

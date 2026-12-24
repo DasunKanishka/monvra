@@ -60,14 +60,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] A synthetic OFX file yields dated lines with integer amounts and descriptions
-- [ ] A QFX file uses the same parser and reports unread extensions instead of dropping them silently
-- [ ] A missing required OFX field fails closed
+- [x] A synthetic OFX file yields dated lines with integer amounts and descriptions
+- [x] A QFX file uses the same parser and reports unread extensions instead of dropping them silently
+- [x] A missing required OFX field fails closed
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: fixtures are synthetic OFX/QFX only
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: fixtures are synthetic OFX/QFX only
 
 **Dependencies:** Task 1
 
