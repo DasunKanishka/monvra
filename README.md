@@ -1,8 +1,8 @@
 # Monvra
 
-Monvra is a personal financial intelligence platform for Sri Lanka. This repository currently contains the approved research baseline, the runnable foundation, the identity module, a manual FX module, and a ledger module: currency catalogue, per-user rate history, conversion snapshots, owner-scoped accounts and journals, registration, login, TOTP, passkeys, sessions, preferences, export, deletion, and local operator recovery.
+Monvra is a personal financial intelligence platform for Sri Lanka. This repository currently contains the approved research baseline, the runnable foundation, the identity module, a manual FX module, a ledger module, and an import-export module: currency catalogue, per-user rate history, conversion snapshots, owner-scoped accounts and journals, statement import, CSV and JSON downloads, Monvra JSON restore, registration, login, TOTP, passkeys, sessions, preferences, export, deletion, and local operator recovery.
 
-The signed-in shell can open accounts, transactions, reconciliation, the FX rate book, and the conversion form. Imports, budgets, and reports stay unavailable. The UI does not invent balances, transactions, charts, or market rates. Automatic FX feeds, including CBSL ingestion, are not part of this build.
+The signed-in shell can open accounts, transactions, reconciliation, imports, the FX rate book, and the conversion form. Budgets and reports stay unavailable. The UI does not invent balances, transactions, charts, or market rates. Automatic FX feeds, including CBSL ingestion, are not part of this build. PDF and spreadsheet import are not part of this build.
 
 Licence: `AGPL-3.0-or-later`. Network users can obtain the Corresponding Source from the running app and from this repository.
 
@@ -66,20 +66,20 @@ The Vite preview server keeps `script-src 'self'`, and adds Cloudflare Turnstile
 
 ## Commands
 
-| Command                         | Purpose                                |
-| ------------------------------- | -------------------------------------- |
-| `pnpm install`                  | Install workspace dependencies         |
-| `pnpm dev`                      | Start the local web app and API        |
-| `pnpm --filter @monvra/web dev` | Start the Vite app                     |
-| `pnpm --filter @monvra/api dev` | Start the Node API                     |
-| `pnpm build`                    | Typecheck and build workspace packages |
-| `pnpm lint`                     | ESLint                                 |
-| `pnpm format:check`             | Prettier check                         |
-| `pnpm typecheck`                | TypeScript                             |
-| `pnpm test`                     | Unit and component tests               |
-| `pnpm test:e2e`                 | Playwright shell, FX, and ledger tests |
-| `docker compose up --build`     | API and PostgreSQL                     |
-| `docker compose down`           | Stop Compose                           |
+| Command                         | Purpose                                        |
+| ------------------------------- | ---------------------------------------------- |
+| `pnpm install`                  | Install workspace dependencies                 |
+| `pnpm dev`                      | Start the local web app and API                |
+| `pnpm --filter @monvra/web dev` | Start the Vite app                             |
+| `pnpm --filter @monvra/api dev` | Start the Node API                             |
+| `pnpm build`                    | Typecheck and build workspace packages         |
+| `pnpm lint`                     | ESLint                                         |
+| `pnpm format:check`             | Prettier check                                 |
+| `pnpm typecheck`                | TypeScript                                     |
+| `pnpm test`                     | Unit and component tests                       |
+| `pnpm test:e2e`                 | Playwright shell, FX, ledger, and import tests |
+| `docker compose up --build`     | API and PostgreSQL                             |
+| `docker compose down`           | Stop Compose                                   |
 
 Local operator recovery, when email cannot be sent, is documented in `docs/deployment/DOCKER-DEPLOYMENT.md`.
 
@@ -88,19 +88,21 @@ Local operator recovery, when email cannot be sent, is documented in `docs/deplo
 - `apps/web` — React, Vite, Tailwind CSS v4, PWA shell
 - `apps/api` — Hono API for Node and Cloudflare Workers
 - `packages/domain` — host-independent money, currency catalogue, integer FX ratios, and conversion
-- `packages/infra-db` — PostgreSQL and D1 adapters, foundation, identity, FX, and ledger migrations
+- `packages/infra-db` — PostgreSQL and D1 adapters, foundation, identity, FX, ledger, and import-export migrations
 - `packages/infra-files` — filesystem and R2 adapters
 - `packages/config` — shared TypeScript config
 
 `packages/domain` must not import Cloudflare, D1, R2, Hono, or React.
 
-Identity migrations add Better Auth tables, including TOTP, passkeys, sessions, and rate-limit storage. FX migrations add the ISO catalogue, per-user rate history, and conversion snapshots. Ledger migrations add owner-scoped accounts, categories, journals, postings, transactions, reconciliation sessions, and audit events. No sample books are inserted.
+Identity migrations add Better Auth tables, including TOTP, passkeys, sessions, and rate-limit storage. FX migrations add the ISO catalogue, per-user rate history, and conversion snapshots. Ledger migrations add owner-scoped accounts, categories, journals, postings, transactions, reconciliation sessions, and audit events. Import-export migrations add owner-scoped batches and lines. No sample books are inserted.
 
 Default locale is International English. Default timezone is `Asia/Colombo`. Default currency is `LKR`. Preference writes accept catalogue codes only. Changing primary currency stores a preference only. It does not convert or rewrite stored FX snapshots.
 
 FX rates are entered by the signed-in user. History is append-only. Conversion keeps the original amount, stores an integer ratio, and fails closed when no usable rate exists.
 
-Ledger books belong to the signed-in user. Account balances are derived from posted postings. Posted journals stay immutable; corrections reverse them. Refunds restore the original expense effect without rewriting history. Cross-currency posting stores the FX snapshot and fails closed when no usable rate exists. Reconciliation matches a statement balance and does not invent a balancing transaction. Unposted drafts stay on the device and do not change posted balances. Account export includes that user’s FX rates, snapshots, and ledger records. Password-confirmed deletion removes those rows.
+Ledger books belong to the signed-in user. Account balances are derived from posted postings. Posted journals stay immutable; corrections reverse them. Refunds restore the original expense effect without rewriting history. Cross-currency posting stores the FX snapshot and fails closed when no usable rate exists. Reconciliation matches a statement balance and does not invent a balancing transaction. Unposted drafts stay on the device and do not change posted balances. Account export includes that user’s FX rates, snapshots, ledger records, and import batches. Password-confirmed deletion removes those rows.
+
+Statement import accepts CSV with a per-file column map, plus OFX, QFX, QIF, CAMT.053, and MT940. Preview does not change balances. Commit posts same-currency income or expense journals. Duplicate fingerprints on that account are skipped. A committed batch reverses with reversing journals. Raw statement files are deleted after commit or discard. Posted transactions can be downloaded as CSV or JSON. A Monvra JSON books export can be restored only into an empty owner workspace. This path does not request bank credentials, import PDF or spreadsheets, or invent sample books.
 
 Passwords are hashed with Better Auth `scrypt`. That cost is not weakened to fit the Workers Free 10 ms CPU cap. Docker and local Node remain the dogfood runtime if a future Worker cannot verify `scrypt` honestly.
 

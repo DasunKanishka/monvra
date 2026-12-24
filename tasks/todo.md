@@ -408,14 +408,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] README, CHANGELOG, security model, and privacy draft describe import-export behaviour and raw-file deletion
-- [ ] Feature checklist records B2 as import-export and leaves B3 incomplete
-- [ ] Docs do not claim PDF import, bank aggregation, production deploy, or sample books
+- [x] README, CHANGELOG, security model, and privacy draft describe import-export behaviour and raw-file deletion
+- [x] Feature checklist records B2 as import-export and leaves B3 incomplete
+- [x] Docs do not claim PDF import, bank aggregation, production deploy, or sample books
 
 **Verification:**
 
-- [ ] Manual check: docs do not claim PDF import, Actual/Firefly migration, or production deploy
-- [ ] Manual check: checklist still excludes bank aggregation and asset tracking
+- [x] Manual check: docs do not claim PDF import, Actual/Firefly migration, or production deploy
+- [x] Manual check: checklist still excludes bank aggregation and asset tracking
 
 **Dependencies:** Task 13, Task 15
 

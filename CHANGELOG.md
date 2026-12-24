@@ -24,3 +24,7 @@
 - Owner-scoped ledger: financial accounts, posting categories, balanced journals, derived balances, transfers, splits, card payments, opening balances, refunds, reversals, cross-currency posting with stored FX snapshots, and reconciliation that does not invent entries.
 - Ledger audit events for account create, posting, reversal, and reconciliation finish. Account export includes the owner’s books. Password-confirmed deletion removes those ledger rows.
 - Signed-in accounts, transactions, and reconciliation surfaces, plus local unposted drafts that do not change posted balances. Imports, budgets, and reports remain unavailable.
+- Statement import for CSV with per-file column mapping, plus OFX, QFX, QIF, CAMT.053, and MT940. Preview does not change balances. Commit posts same-currency income or expense journals. Duplicate fingerprints are skipped. A committed batch reverses with reversing journals.
+- CSV and JSON downloads of posted transactions, account export of import batches, password-confirmed deletion of those records, and deletion of raw statement files after commit or discard.
+- Monvra JSON restore into an empty owner workspace. Restore does not invent sample books or overwrite a workspace that already has accounts.
+- Signed-in import surface. Budgets and reports remain unavailable. PDF import, spreadsheet import, bank aggregation, and Actual or Firefly migration are not included.

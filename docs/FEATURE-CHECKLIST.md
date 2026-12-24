@@ -8,6 +8,7 @@ Legend:
 - `identity` — present in the identity module
 - `fx` — present in the FX module
 - `ledger` — present in the ledger module
+- `import-export` — present in the import-export module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -41,6 +42,11 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Transaction posting, reversal, and reconciliation | ledger |
 | Ledger records in account export and deletion | ledger |
 | Local unposted transaction drafts | ledger |
+| CSV mapping, OFX, QFX, QIF, CAMT.053, and MT940 import | import-export |
+| Preview, commit, duplicate skip, and reversible import batches | import-export |
+| CSV and JSON downloads of posted transactions | import-export |
+| Monvra JSON restore into an empty owner workspace | import-export |
+| Import records in account export and deletion | import-export |
 
 ## Product brief
 
@@ -52,8 +58,8 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | A4 | Watchlists and tags | FEASIBLE | not started |
 | A5 | Multi-currency support | CONDITIONAL | fx covers the manual catalogue, user-entered rates, and conversion; ledger posts with stored FX snapshots; automatic reference-rate feeds remain not started |
 | B1 | Automated bank aggregation | FUTURE | excluded |
-| B2 | File imports and exports | FEASIBLE | not started |
-| B3 | Migration tools | FEASIBLE | not started |
+| B2 | File imports and exports | FEASIBLE | import-export covers CSV mapping, OFX, QFX, QIF, CAMT.053, MT940, and CSV or JSON download; PDF and spreadsheet import remain deferred |
+| B3 | Migration tools | FEASIBLE | incomplete: Monvra JSON restore into an empty workspace is present; Actual and Firefly migration remain deferred |
 | B4 | Double-entry bookkeeping | FEASIBLE | ledger |
 | B5 | Transaction management | FEASIBLE | ledger |
 | B6 | Rules engine and categorisation | FEASIBLE | not started |
