@@ -102,7 +102,7 @@ test('enrolled user records a rate, converts an amount, and sees empty books', a
   await expect(page.getByText('USD/LKR 305.25')).toBeVisible();
   await expect(page.getByText('manual · 2026-12-20')).toBeVisible();
 
-  await page.getByLabel('Amount').fill('100.00');
+  await page.getByLabel('Amount', { exact: true }).fill('100.00');
   await page.getByLabel('Effective date').nth(1).fill('2026-12-20');
   await page.getByRole('button', { name: 'Convert' }).click();
 

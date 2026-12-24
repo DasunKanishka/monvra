@@ -42,6 +42,19 @@ test('empty books show the budget surface without invented figures', async () =>
       if (url === '/api/budget/tags') {
         return jsonResponse({ tags: [] });
       }
+      if (url === '/api/planning/safe-to-spend') {
+        return jsonResponse({
+          unallocatedMinor: 0,
+          reservedMinor: 0,
+          unpaidBillsMinor: 0,
+          loanPaymentsDueMinor: 0,
+          goalContributionsMinor: 0,
+          coveredByEnvelopeMinor: 0,
+          planningCommitmentsMinor: 0,
+          planningPending: false,
+          safeToSpendMinor: 0,
+        });
+      }
       return jsonResponse({}, false);
     }),
   );
@@ -209,7 +222,7 @@ test('creates a period, maps an envelope, allocates, and shows spent remaining a
   ).toBeGreaterThan(0);
   expect(screen.getByText(/unallocated 100\.00 LKR/i)).toBeInTheDocument();
   expect(
-    screen.getByText(/bills, loans, and savings wait for planning/i),
+    screen.getByText(/full safe-to-spend subtracts unpaid bills/i),
   ).toBeInTheDocument();
 });
 

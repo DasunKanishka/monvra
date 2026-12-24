@@ -189,7 +189,7 @@ test('enrolled user budgets an LKR expense and keeps reports unavailable', async
     ),
   ).toBeVisible();
   await expect(
-    budgets.getByText(/bills, loans, and savings wait for planning/i),
+    budgets.getByText(/full safe-to-spend subtracts unpaid bills/i),
   ).toBeVisible();
 
   await budgets

@@ -92,9 +92,11 @@ test('signed-in users without TOTP cannot open the workspace and can log out', a
     screen.queryByRole('heading', { name: 'Foundation' }),
   ).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Budgets' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Planning' })).toBeInTheDocument();
   expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Budgets — unavailable/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Planning — unavailable/)).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: 'Sign out' }));
   expect(fetchMock).toHaveBeenCalledWith(
@@ -241,6 +243,38 @@ test('the signed-in shell shows no fake finance figures', async () => {
       if (url === '/api/budget/tags') {
         return jsonResponse({ tags: [] });
       }
+      if (url === '/api/planning/bills') {
+        return jsonResponse({ bills: [] });
+      }
+      if (url === '/api/planning/goals') {
+        return jsonResponse({ goals: [] });
+      }
+      if (url === '/api/planning/loans') {
+        return jsonResponse({ loans: [] });
+      }
+      if (url === '/api/planning/reminders') {
+        return jsonResponse({ reminders: [] });
+      }
+      if (url === '/api/planning/cash-flow') {
+        return jsonResponse({
+          startingSpendableMinor: 0,
+          cardLiabilityMinor: 0,
+          months: [],
+        });
+      }
+      if (url === '/api/planning/safe-to-spend') {
+        return jsonResponse({
+          unallocatedMinor: 0,
+          reservedMinor: 0,
+          unpaidBillsMinor: 0,
+          loanPaymentsDueMinor: 0,
+          goalContributionsMinor: 0,
+          coveredByEnvelopeMinor: 0,
+          planningCommitmentsMinor: 0,
+          planningPending: false,
+          safeToSpendMinor: 0,
+        });
+      }
       return jsonResponse({}, false);
     }),
   );
@@ -271,12 +305,20 @@ test('the signed-in shell shows no fake finance figures', async () => {
     await screen.findByRole('heading', { name: 'Imports' }),
   ).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Budgets' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Planning' })).toBeInTheDocument();
   expect(
     await screen.findByRole('heading', { name: 'Budgets' }),
   ).toBeInTheDocument();
   expect(screen.getByText(/no budget periods yet/i)).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'Planning' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/no bills, goals, or loans yet/i),
+  ).toBeInTheDocument();
   expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Budgets — unavailable/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Planning — unavailable/)).not.toBeInTheDocument();
   expect(await screen.findByText(/API healthy/)).toBeInTheDocument();
 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ConvertForm } from '../components/fx/convert-form';
 import { RateBook } from '../components/fx/rate-book';
 import { BudgetPanel } from '../components/budget/budget-panel';
+import { PlanningPanel } from '../components/planning/planning-panel';
 import { ImportPanel } from '../components/import/import-panel';
 import { AccountList } from '../components/ledger/account-list';
 import { Reconciliation } from '../components/ledger/reconciliation';
@@ -101,6 +102,9 @@ export function App() {
             <a href="#budgets" className="pl-3 text-sm text-ink">
               Budgets
             </a>
+            <a href="#planning" className="pl-3 text-sm text-ink">
+              Planning
+            </a>
             <a href="#rate-book" className="pl-3 text-sm text-ink">
               FX rates
             </a>
@@ -172,6 +176,7 @@ export function App() {
                 <Reconciliation />
                 <ImportPanel />
                 <BudgetPanel />
+                <PlanningPanel />
                 <div id="rate-book">
                   <RateBook />
                 </div>

@@ -49,6 +49,10 @@ type SafeToSpend = {
   planningCommitmentsMinor: number;
   planningPending: boolean;
   safeToSpendMinor: number;
+  unpaidBillsMinor?: number;
+  loanPaymentsDueMinor?: number;
+  goalContributionsMinor?: number;
+  coveredByEnvelopeMinor?: number;
 };
 
 type BudgetTag = {
@@ -112,6 +116,9 @@ export function BudgetPanel() {
   const [tags, setTags] = useState<BudgetTag[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState('');
   const [summary, setSummary] = useState<PeriodSummary | null>(null);
+  const [fullSafeToSpend, setFullSafeToSpend] = useState<SafeToSpend | null>(
+    null,
+  );
   const [primaryCurrency, setPrimaryCurrency] = useState('LKR');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -139,6 +146,7 @@ export function BudgetPanel() {
       currencyResponse,
       preferenceResponse,
       tagResponse,
+      planningSafeResponse,
     ] = await Promise.all([
       fetch('/api/budget/periods', { credentials: 'include' }),
       fetch('/api/budget/envelopes', { credentials: 'include' }),
@@ -146,6 +154,7 @@ export function BudgetPanel() {
       fetch('/api/currencies', { credentials: 'include' }),
       fetch('/api/preferences', { credentials: 'include' }),
       fetch('/api/budget/tags', { credentials: 'include' }),
+      fetch('/api/planning/safe-to-spend', { credentials: 'include' }),
     ]);
     if (
       !periodResponse.ok ||
@@ -174,6 +183,11 @@ export function BudgetPanel() {
       primaryCurrency: string;
     };
     const tagPayload = (await tagResponse.json()) as { tags: BudgetTag[] };
+    if (planningSafeResponse.ok) {
+      setFullSafeToSpend((await planningSafeResponse.json()) as SafeToSpend);
+    } else {
+      setFullSafeToSpend(null);
+    }
     setPeriods(periodPayload.periods);
     setEnvelopes(envelopePayload.envelopes);
     setCategories(categoryPayload.categories);
@@ -865,23 +879,34 @@ export function BudgetPanel() {
                 )}
               </li>
               <li>
+                Unpaid bills{' '}
+                {money(
+                  fullSafeToSpend?.unpaidBillsMinor ??
+                    summary.safeToSpend.planningCommitmentsMinor,
+                  selectedPeriod.currency,
+                )}
+              </li>
+              <li>
                 Planning commitments{' '}
                 {money(
-                  summary.safeToSpend.planningCommitmentsMinor,
+                  fullSafeToSpend?.planningCommitmentsMinor ??
+                    summary.safeToSpend.planningCommitmentsMinor,
                   selectedPeriod.currency,
                 )}
               </li>
               <li>
                 Safe to spend{' '}
                 {money(
-                  summary.safeToSpend.safeToSpendMinor,
+                  fullSafeToSpend?.safeToSpendMinor ??
+                    summary.safeToSpend.safeToSpendMinor,
                   selectedPeriod.currency,
                 )}
               </li>
             </ul>
             <p className="mt-3 max-w-xl text-sm text-muted">
-              Bills, loans, and savings wait for planning. This figure does not
-              subtract those commitments.
+              Full safe-to-spend subtracts unpaid bills, loan payments, and
+              planned goal contributions that are not already reserved in a
+              linked envelope.
             </p>
           </section>
           {selectedPeriod.status === 'open' ? (
