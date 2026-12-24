@@ -44,4 +44,11 @@ export {
   type CrossCurrencyPosting,
   type CrossCurrencyTransferInput,
 } from './cross-currency.js';
+export {
+  fingerprintImportLine,
+  normaliseImportDescription,
+  parseSignedMajorToMinor,
+  parseStatementDate,
+  type ParsedStatementLine,
+} from './import-line.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';

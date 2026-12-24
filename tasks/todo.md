@@ -9,14 +9,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] A decimal amount string becomes signed integer minor units using the currency exponent; a float or leftover fractional digit is rejected
-- [ ] A fingerprint is stable for the same account, date, amount, currency, and normalised description
-- [ ] An unreadable date or amount fails closed
+- [x] A decimal amount string becomes signed integer minor units using the currency exponent; a float or leftover fractional digit is rejected
+- [x] A fingerprint is stable for the same account, date, amount, currency, and normalised description
+- [x] An unreadable date or amount fails closed
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: `packages/domain` still has no host imports
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: `packages/domain` still has no host imports
 
 **Dependencies:** None
 
