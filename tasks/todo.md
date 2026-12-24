@@ -160,14 +160,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] PostgreSQL and D1 SQL create owner-scoped import tables with a unique fingerprint per financial account
-- [ ] `ledger_transaction` can record an import origin
-- [ ] Existing migrate tests still forbid sample inserts, and pre-import SQL still creates no import tables
+- [x] PostgreSQL and D1 SQL create owner-scoped import tables with a unique fingerprint per financial account
+- [x] `ledger_transaction` can record an import origin
+- [x] Existing migrate tests still forbid sample inserts, and pre-import SQL still creates no import tables
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/infra-db test`
-- [ ] Manual check: Docker PostgreSQL applies `0007_import_export`
+- [x] `pnpm --filter @monvra/infra-db test`
+- [x] Manual check: Docker PostgreSQL applies `0007_import_export`
 
 **Dependencies:** Task 1
 
@@ -182,10 +182,10 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Domain and schema
 
-- [ ] Parsers keep integer minor units and fail closed on unreadable required fields
-- [ ] Fingerprints are stable for the same account, date, amount, currency, and description
-- [ ] Import migrations apply on PostgreSQL and insert no sample books
-- [ ] Review with human before HTTP and UI work
+- [x] Parsers keep integer minor units and fail closed on unreadable required fields
+- [x] Fingerprints are stable for the same account, date, amount, currency, and description
+- [x] Import migrations apply on PostgreSQL and insert no sample books
+- [x] Review with human before HTTP and UI work
 
 ## Task 8: Add gated statement preview that does not change balances
 

@@ -65,14 +65,14 @@ See `tasks/todo.md`.
 - [x] Task 4: Parse QIF statements
 - [x] Task 5: Parse CAMT.053 statements
 - [x] Task 6: Parse MT940 statements
-- [ ] Task 7: Add import-export migrations for PostgreSQL and D1
+- [x] Task 7: Add import-export migrations for PostgreSQL and D1
 
 ### Checkpoint: Domain and schema
 
-- [ ] Parsers keep integer minor units and fail closed on unreadable required fields
-- [ ] Fingerprints are stable for the same account, date, amount, currency, and description
-- [ ] Import migrations apply on PostgreSQL and insert no sample books
-- [ ] Review with human before HTTP and UI work
+- [x] Parsers keep integer minor units and fail closed on unreadable required fields
+- [x] Fingerprints are stable for the same account, date, amount, currency, and description
+- [x] Import migrations apply on PostgreSQL and insert no sample books
+- [x] Review with human before HTTP and UI work
 
 ### Phase 2: Preview and commit
 
