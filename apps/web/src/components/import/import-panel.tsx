@@ -174,6 +174,53 @@ export function ImportPanel() {
     }
   }
 
+  async function onDiscard() {
+    if (!batch) {
+      return;
+    }
+    setError(null);
+    setPending(true);
+    try {
+      const response = await fetch(`/api/import/batches/${batch.id}/discard`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      if (!response.ok) {
+        setError('Could not discard the preview.');
+        return;
+      }
+      setBatch((await response.json()) as ImportBatch);
+    } catch {
+      setError('Could not discard the preview.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function download(format: 'csv' | 'json') {
+    setError(null);
+    try {
+      const response = await fetch(`/api/export/transactions.${format}`, {
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        setError('Could not download posted transactions.');
+        return;
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `monvra-transactions.${format}`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Could not download posted transactions.');
+    }
+  }
+
   async function onReverse() {
     if (!batch) {
       return;
@@ -433,6 +480,16 @@ export function ImportPanel() {
               Commit import
             </Button>
           ) : null}
+          {batch.status === 'preview' ? (
+            <Button
+              className="mt-4"
+              variant="outline"
+              disabled={pending}
+              onClick={() => void onDiscard()}
+            >
+              Discard preview
+            </Button>
+          ) : null}
           {batch.status === 'committed' ? (
             <Button
               className="mt-4"
@@ -445,6 +502,14 @@ export function ImportPanel() {
           ) : null}
         </div>
       ) : null}
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button variant="outline" onClick={() => void download('json')}>
+          Download JSON
+        </Button>
+        <Button variant="outline" onClick={() => void download('csv')}>
+          Download CSV
+        </Button>
+      </div>
     </section>
   );
 }

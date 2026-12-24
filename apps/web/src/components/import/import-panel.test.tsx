@@ -234,3 +234,47 @@ test('duplicate preview lines stay visible as skipped and do not change the bala
     await screen.findByText(/Cash tin · LKR · -25.00/),
   ).toBeInTheDocument();
 });
+
+test('downloads posted transactions as CSV and JSON', async () => {
+  const user = userEvent.setup();
+  const fetchMock = vi.fn(async (input: RequestInfo) => {
+    const url = String(input);
+    if (url === '/api/ledger/accounts') {
+      return jsonResponse({ accounts: [cashAccount] });
+    }
+    if (url === '/api/export/transactions.json') {
+      return {
+        ok: true,
+        blob: async () => new Blob(['{"transactions":[]}']),
+        json: async () => ({ transactions: [] }),
+      };
+    }
+    if (url === '/api/export/transactions.csv') {
+      return {
+        ok: true,
+        blob: async () => new Blob(['id,date\n']),
+        json: async () => ({}),
+      };
+    }
+    return jsonResponse({}, false);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('URL', {
+    createObjectURL: vi.fn(() => 'blob:export'),
+    revokeObjectURL: vi.fn(),
+  });
+
+  render(<ImportPanel />);
+
+  await screen.findByRole('heading', { name: 'Imports' });
+  await user.click(screen.getByRole('button', { name: 'Download JSON' }));
+  await user.click(screen.getByRole('button', { name: 'Download CSV' }));
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/export/transactions.json',
+    expect.objectContaining({ credentials: 'include' }),
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/export/transactions.csv',
+    expect.objectContaining({ credentials: 'include' }),
+  );
+});

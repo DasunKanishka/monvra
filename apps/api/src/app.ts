@@ -25,6 +25,11 @@ import {
   createMemoryFileStore,
   registerImportRoutes,
 } from './import-export.js';
+import {
+  deleteOwnerStatementFiles,
+  listOwnerImportBatchIds,
+  loadOwnerImportExport,
+} from './import-export.js';
 import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
@@ -47,6 +52,7 @@ export function createApp({
   turnstileSiteKey,
 }: CreateAppOptions) {
   const app = new Hono();
+  const fileStore = files ?? createMemoryFileStore();
 
   app.use(
     '*',
@@ -441,6 +447,7 @@ export function createApp({
         [userId],
       );
       const ledger = await loadOwnerLedgerExport(database, userId);
+      const imports = await loadOwnerImportExport(database, userId);
       const fxSnapshots = await database.query<{
         id: string;
         originalAmountMinor: string | number;
@@ -498,6 +505,7 @@ export function createApp({
           rateId: snapshot.rateId,
         })),
         ...ledger,
+        ...imports,
       });
     });
 
@@ -523,6 +531,9 @@ export function createApp({
           400,
         );
       }
+      const batchIds = database
+        ? await listOwnerImportBatchIds(database, result.session.user.id)
+        : [];
       const headers = new Headers(c.req.raw.headers);
       headers.set('content-type', 'application/json');
       const deleted = await authApi.handler(
@@ -539,6 +550,11 @@ export function createApp({
           deleted.status === 401 ? 401 : 400,
         );
       }
+      await deleteOwnerStatementFiles(
+        fileStore,
+        result.session.user.id,
+        batchIds,
+      );
       return deleted;
     });
 
@@ -548,7 +564,7 @@ export function createApp({
     });
     registerImportRoutes(app, {
       database,
-      files: files ?? createMemoryFileStore(),
+      files: fileStore,
       requireEnrolledSession,
     });
   } else {
@@ -628,6 +644,15 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/import/batches/:id/reverse', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/import/batches/:id/discard', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/export/transactions.json', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/export/transactions.csv', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

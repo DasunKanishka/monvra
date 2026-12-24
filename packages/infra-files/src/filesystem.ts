@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
 import type { FileStore } from './store.js';
 
@@ -19,6 +19,15 @@ export function createFilesystemStore(root: string): FileStore {
     },
     async get(key) {
       return readFile(resolveSafePath(root, key), 'utf8');
+    },
+    async delete(key) {
+      try {
+        await unlink(resolveSafePath(root, key));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw error;
+        }
+      }
     },
   };
 }

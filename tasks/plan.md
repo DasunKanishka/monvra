@@ -90,7 +90,7 @@ See `tasks/todo.md`.
 ### Phase 3: UI, export, restore
 
 - [x] Task 12: Add the signed-in import surface
-- [ ] Task 13: Download posted transactions and include import records in export and deletion
+- [x] Task 13: Download posted transactions and include import records in export and deletion
 - [ ] Task 14: Restore a Monvra JSON books export into an empty owner workspace
 
 ### Checkpoint: Records

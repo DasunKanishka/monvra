@@ -21,7 +21,29 @@ afterAll(async () => {
   await pool.end();
 });
 
-function createTestApp() {
+function createMemoryFiles() {
+  const files = new Map<string, string>();
+  return {
+    files,
+    store: {
+      async put(key: string, contents: string) {
+        files.set(key, contents);
+      },
+      async get(key: string) {
+        const value = files.get(key);
+        if (value === undefined) {
+          throw new Error('File not found');
+        }
+        return value;
+      },
+      async delete(key: string) {
+        files.delete(key);
+      },
+    },
+  };
+}
+
+function createTestApp(files?: ReturnType<typeof createMemoryFiles>['store']) {
   const auth = createAuth({
     database: pool,
     secret,
@@ -34,6 +56,7 @@ function createTestApp() {
     persistence: { health: async () => 'up' },
     auth,
     database: pool,
+    ...(files ? { files } : {}),
   });
 }
 
@@ -609,6 +632,188 @@ test('another user cannot reverse a committed import batch', async () => {
   );
   expect(stolen.status).toBe(404);
   expect(await derivedBalance(app, cookies)).toBe(-2500);
+});
+
+test('CSV and JSON downloads contain only that user’s posted transactions', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `import-download-${Date.now()}@example.com`,
+  );
+  const account = await createCashAccount(app, cookies);
+  const preview = await previewCsv(app, cookies, account.id, csv);
+  const committed = await app.request(
+    `/api/import/batches/${preview.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(committed.status).toBe(200);
+
+  const json = await app.request('/api/export/transactions.json', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(json.status).toBe(200);
+  const payload = (await json.json()) as {
+    transactions: Array<{ rawDescription: string; payee: string }>;
+  };
+  expect(payload.transactions).toEqual([
+    expect.objectContaining({ rawDescription: 'Market' }),
+  ]);
+
+  const csvDownload = await app.request('/api/export/transactions.csv', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(csvDownload.status).toBe(200);
+  const csvBody = await csvDownload.text();
+  expect(csvBody).toContain('Market');
+  expect(csvBody).toContain('2500');
+
+  const other = await enrolledCookies(
+    app,
+    `import-download-other-${Date.now()}@example.com`,
+  );
+  const stolenJson = await app.request('/api/export/transactions.json', {
+    headers: { origin, cookie: other },
+  });
+  expect(stolenJson.status).toBe(200);
+  expect(
+    ((await stolenJson.json()) as { transactions: unknown[] }).transactions,
+  ).toEqual([]);
+  const stolenCsv = await app.request('/api/export/transactions.csv', {
+    headers: { origin, cookie: other },
+  });
+  expect(await stolenCsv.text()).not.toContain('Market');
+});
+
+test('account export includes import batches and deletion removes those records', async () => {
+  const app = createTestApp();
+  const email = `import-export-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const preview = await previewCsv(app, cookies, account.id, csv);
+  const committed = await app.request(
+    `/api/import/batches/${preview.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(committed.status).toBe(200);
+
+  const exported = await app.request('/api/account/export', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(exported.status).toBe(200);
+  const payload = (await exported.json()) as {
+    importBatches?: Array<{ id: string; status: string }>;
+  };
+  expect(payload.importBatches).toEqual([
+    expect.objectContaining({ id: preview.id, status: 'committed' }),
+  ]);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const userId = user.rows[0]?.id;
+  const deleted = await app.request('/api/account/delete', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ password }),
+  });
+  expect(deleted.status).toBe(200);
+  const remaining = await pool.query<{ count: string }>(
+    `SELECT (
+        (SELECT count(*) FROM import_batch WHERE "userId" = $1) +
+        (SELECT count(*) FROM import_line WHERE "userId" = $1)
+      )::text AS count`,
+    [userId],
+  );
+  expect(remaining.rows[0]?.count).toBe('0');
+});
+
+test('raw statement files are deleted after commit or discard, and commit and reverse write audit events', async () => {
+  const memory = createMemoryFiles();
+  const app = createTestApp(memory.store);
+  const email = `import-files-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const account = await createCashAccount(app, cookies);
+  const preview = await previewCsv(app, cookies, account.id, csv);
+  expect(memory.files.size).toBe(1);
+
+  const committed = await app.request(
+    `/api/import/batches/${preview.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(committed.status).toBe(200);
+  expect(memory.files.size).toBe(0);
+
+  const reversed = await app.request(
+    `/api/import/batches/${preview.id}/reverse`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(reversed.status).toBe(200);
+
+  const discardedPreview = await previewCsv(app, cookies, account.id, csv);
+  expect(memory.files.size).toBe(1);
+  const discarded = await app.request(
+    `/api/import/batches/${discardedPreview.id}/discard`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(discarded.status).toBe(200);
+  expect(memory.files.size).toBe(0);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const audit = await pool.query<{ action: string }>(
+    'SELECT action FROM "audit_event" WHERE "userId" = $1 ORDER BY "createdAt", id',
+    [user.rows[0]?.id],
+  );
+  expect(audit.rows.map((row) => row.action)).toEqual(
+    expect.arrayContaining(['import.commit', 'import.reverse']),
+  );
 });
 
 const ofx = `OFXHEADER:100

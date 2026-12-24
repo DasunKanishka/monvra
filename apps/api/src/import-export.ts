@@ -56,7 +56,128 @@ export function createMemoryFileStore(): FileStore {
       }
       return value;
     },
+    async delete(key) {
+      files.delete(key);
+    },
   };
+}
+
+function csvCell(value: string): string {
+  if (/[",\n]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+export async function loadOwnerImportExport(database: Pool, userId: string) {
+  const batches = await database.query<{
+    id: string;
+    financialAccountId: string;
+    fileHash: string;
+    parser: string;
+    status: string;
+    warnings: string;
+    createdAt: Date | string;
+  }>(
+    `SELECT id, "financialAccountId", "fileHash", parser, status, warnings, "createdAt"
+       FROM "import_batch" WHERE "userId" = $1 ORDER BY "createdAt", id`,
+    [userId],
+  );
+  const lines = await database.query<{
+    id: string;
+    batchId: string;
+    sourceRow: number;
+    rawDescription: string;
+    postedOn: string;
+    amountMinor: string | number;
+    currency: string;
+    fingerprint: string;
+    skipped: boolean;
+    duplicate: boolean;
+    transactionId: string | null;
+  }>(
+    `SELECT id, "batchId", "sourceRow", "rawDescription", "postedOn"::text AS "postedOn",
+            "amountMinor", currency, fingerprint, skipped, duplicate, "transactionId"
+       FROM "import_line" WHERE "userId" = $1 ORDER BY "batchId", "sourceRow"`,
+    [userId],
+  );
+  return {
+    importBatches: batches.rows.map((row) => ({
+      id: row.id,
+      accountId: row.financialAccountId,
+      fileHash: row.fileHash,
+      parser: row.parser,
+      status: row.status,
+      warnings: row.warnings ? row.warnings.split('\n').filter(Boolean) : [],
+      createdAt: row.createdAt,
+    })),
+    importLines: lines.rows.map((row) => ({
+      id: row.id,
+      batchId: row.batchId,
+      sourceRow: row.sourceRow,
+      rawDescription: row.rawDescription,
+      postedOn: row.postedOn.slice(0, 10),
+      amountMinor: asSafeInteger(row.amountMinor),
+      currency: row.currency,
+      fingerprint: row.fingerprint,
+      skipped: row.skipped,
+      duplicate: row.duplicate,
+      transactionId: row.transactionId,
+    })),
+  };
+}
+
+export async function listOwnerImportBatchIds(
+  database: Pool,
+  userId: string,
+): Promise<string[]> {
+  const batches = await database.query<{ id: string }>(
+    'SELECT id FROM "import_batch" WHERE "userId" = $1',
+    [userId],
+  );
+  return batches.rows.map((batch) => batch.id);
+}
+
+export async function deleteOwnerStatementFiles(
+  files: FileStore,
+  userId: string,
+  batchIds: string[],
+): Promise<void> {
+  for (const batchId of batchIds) {
+    await files.delete(statementKey(userId, batchId));
+  }
+}
+
+async function loadPostedTransactions(database: Pool, userId: string) {
+  const rows = await database.query<{
+    id: string;
+    date: string;
+    accountName: string;
+    payee: string;
+    rawDescription: string;
+    originalAmountMinor: string | number;
+    originalCurrency: string;
+    reversed: boolean;
+  }>(
+    `SELECT t.id, j.date::text AS date, fa.name AS "accountName", t.payee,
+            t."rawDescription", t."originalAmountMinor", t."originalCurrency", t.reversed
+       FROM "ledger_transaction" t
+       JOIN "journal_entry" j ON j.id = t."journalId"
+       JOIN "financial_account" fa ON fa.id = t."financialAccountId"
+      WHERE t."userId" = $1
+      ORDER BY j.date, t."createdAt", t.id`,
+    [userId],
+  );
+  return rows.rows.map((row) => ({
+    id: row.id,
+    date: row.date,
+    accountName: row.accountName,
+    payee: row.payee,
+    rawDescription: row.rawDescription,
+    originalAmountMinor: asSafeInteger(row.originalAmountMinor),
+    originalCurrency: row.originalCurrency,
+    reversed: row.reversed,
+  }));
 }
 
 function asSafeInteger(value: string | number): number {
@@ -498,6 +619,17 @@ export function registerImportRoutes(
         `UPDATE "import_batch" SET status = 'committed' WHERE id = $1 AND "userId" = $2`,
         [batchId, userId],
       );
+      await client.query(
+        'INSERT INTO "audit_event" (id, "userId", actor, action, "entityType", "entityId") VALUES ($1, $2, $3, $4, $5, $6)',
+        [
+          crypto.randomUUID(),
+          userId,
+          userId,
+          'import.commit',
+          'import_batch',
+          batchId,
+        ],
+      );
       await client.query('COMMIT');
     } catch {
       await client.query('ROLLBACK');
@@ -506,6 +638,7 @@ export function registerImportRoutes(
       client.release();
     }
 
+    await files.delete(statementKey(userId, batchId));
     logInfo('import.commit', { batchId, status: 'committed' });
     const payload = await serializeBatch(database, userId, batchId);
     if (!payload) {
@@ -639,6 +772,17 @@ export function registerImportRoutes(
         `UPDATE "import_batch" SET status = 'reversed' WHERE id = $1 AND "userId" = $2`,
         [batchId, userId],
       );
+      await client.query(
+        'INSERT INTO "audit_event" (id, "userId", actor, action, "entityType", "entityId") VALUES ($1, $2, $3, $4, $5, $6)',
+        [
+          crypto.randomUUID(),
+          userId,
+          userId,
+          'import.reverse',
+          'import_batch',
+          batchId,
+        ],
+      );
       await client.query('COMMIT');
     } catch {
       await client.query('ROLLBACK');
@@ -653,5 +797,84 @@ export function registerImportRoutes(
       return jsonError('not_found', 'Import batch not found', 404);
     }
     return c.json(payload);
+  });
+
+  app.post('/api/import/batches/:id/discard', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    if (!database) {
+      return jsonError('not_found', 'Import is unavailable', 404);
+    }
+    const userId = result.session.user.id;
+    const batchId = c.req.param('id');
+    const batch = await database.query<{ status: string }>(
+      'SELECT status FROM "import_batch" WHERE id = $1 AND "userId" = $2',
+      [batchId, userId],
+    );
+    if (!batch.rows[0]) {
+      return jsonError('not_found', 'Import batch not found', 404);
+    }
+    if (batch.rows[0].status !== 'preview') {
+      return jsonError('invalid_import', 'Import discard is invalid', 400);
+    }
+    await database.query(
+      `UPDATE "import_batch" SET status = 'discarded' WHERE id = $1 AND "userId" = $2`,
+      [batchId, userId],
+    );
+    await files.delete(statementKey(userId, batchId));
+    const payload = await serializeBatch(database, userId, batchId);
+    if (!payload) {
+      return jsonError('not_found', 'Import batch not found', 404);
+    }
+    return c.json(payload);
+  });
+
+  app.get('/api/export/transactions.json', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    if (!database) {
+      return jsonError('not_found', 'Export is unavailable', 404);
+    }
+    return c.json({
+      transactions: await loadPostedTransactions(
+        database,
+        result.session.user.id,
+      ),
+    });
+  });
+
+  app.get('/api/export/transactions.csv', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    if (!database) {
+      return jsonError('not_found', 'Export is unavailable', 404);
+    }
+    const transactions = await loadPostedTransactions(
+      database,
+      result.session.user.id,
+    );
+    const header =
+      'id,date,accountName,payee,rawDescription,originalAmountMinor,originalCurrency,reversed';
+    const lines = transactions.map((row) =>
+      [
+        csvCell(row.id),
+        csvCell(row.date),
+        csvCell(row.accountName),
+        csvCell(row.payee),
+        csvCell(row.rawDescription),
+        String(row.originalAmountMinor),
+        csvCell(row.originalCurrency),
+        row.reversed ? 'true' : 'false',
+      ].join(','),
+    );
+    return c.text([header, ...lines].join('\n'), 200, {
+      'content-type': 'text/csv; charset=utf-8',
+    });
   });
 }

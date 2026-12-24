@@ -324,14 +324,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] CSV and JSON downloads contain that user’s posted transactions and no other user’s rows
-- [ ] Account export includes import batches; password-confirmed deletion removes those records
-- [ ] Raw statement files are gone after commit or discard; commit and reverse write audit events without statement bodies in routine logs
+- [x] CSV and JSON downloads contain that user’s posted transactions and no other user’s rows
+- [x] Account export includes import batches; password-confirmed deletion removes those records
+- [x] Raw statement files are gone after commit or discard; commit and reverse write audit events without statement bodies in routine logs
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] `pnpm --filter @monvra/web test`
+- [x] `pnpm --filter @monvra/api test`
+- [x] `pnpm --filter @monvra/web test`
 
 **Dependencies:** Task 9, Task 10, Task 12
 
