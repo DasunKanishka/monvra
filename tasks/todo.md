@@ -35,14 +35,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] A mapped CSV yields statement lines with integer amounts and original descriptions
-- [ ] A missing map, missing column, or unreadable cell fails closed
-- [ ] Two different column layouts can be imported when each has its own map
+- [x] A mapped CSV yields statement lines with integer amounts and original descriptions
+- [x] A missing map, missing column, or unreadable cell fails closed
+- [x] Two different column layouts can be imported when each has its own map
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/domain test`
-- [ ] Manual check: fixtures are synthetic CSV only
+- [x] `pnpm --filter @monvra/domain test`
+- [x] Manual check: fixtures are synthetic CSV only
 
 **Dependencies:** Task 1
 

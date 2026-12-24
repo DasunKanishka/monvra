@@ -60,7 +60,7 @@ See `tasks/todo.md`.
 ### Phase 1: Domain and schema
 
 - [x] Task 1: Add statement lines, integer amount parsing, and fingerprints
-- [ ] Task 2: Parse mapped CSV statements
+- [x] Task 2: Parse mapped CSV statements
 - [ ] Task 3: Parse OFX and QFX statements
 - [ ] Task 4: Parse QIF statements
 - [ ] Task 5: Parse CAMT.053 statements

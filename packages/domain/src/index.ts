@@ -44,6 +44,7 @@ export {
   type CrossCurrencyPosting,
   type CrossCurrencyTransferInput,
 } from './cross-currency.js';
+export { parseMappedCsv, type CsvColumnMap } from './csv-statement.js';
 export {
   fingerprintImportLine,
   normaliseImportDescription,
