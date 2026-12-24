@@ -32,6 +32,10 @@ import {
 } from './import-export.js';
 import { loadOwnerBudgetExport, registerBudgetRoutes } from './budgeting.js';
 import { loadOwnerPlanningExport, registerPlanningRoutes } from './planning.js';
+import {
+  loadOwnerInvestmentsExport,
+  registerInvestmentsRoutes,
+} from './investments.js';
 import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
@@ -452,6 +456,7 @@ export function createApp({
       const imports = await loadOwnerImportExport(database, userId);
       const budgets = await loadOwnerBudgetExport(database, userId);
       const planning = await loadOwnerPlanningExport(database, userId);
+      const investments = await loadOwnerInvestmentsExport(database, userId);
       const fxSnapshots = await database.query<{
         id: string;
         originalAmountMinor: string | number;
@@ -512,6 +517,7 @@ export function createApp({
         ...imports,
         ...budgets,
         ...planning,
+        ...investments,
       });
     });
 
@@ -578,6 +584,10 @@ export function createApp({
       requireEnrolledSession,
     });
     registerPlanningRoutes(app, {
+      database,
+      requireEnrolledSession,
+    });
+    registerInvestmentsRoutes(app, {
       database,
       requireEnrolledSession,
     });
@@ -754,6 +764,42 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.get('/api/planning/safe-to-spend', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/investments/portfolios', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/investments/portfolios', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/investments/securities', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/investments/securities', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/investments/prices', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/investments/prices/preview', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/investments/prices/commit', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/investments/trades', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/investments/holdings', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/investments/returns', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/investments/benchmarks', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/investments/benchmarks', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

@@ -17,6 +17,26 @@ test('GET /health returns the foundation health payload', async () => {
   });
 });
 
+test('investment requests fail closed without auth', async () => {
+  const app = createApp({
+    env: { MONVRA_ENV: 'test' },
+    persistence: { health: async () => 'up' },
+  });
+
+  const listed = await app.request('/api/investments/portfolios');
+  const created = await app.request('/api/investments/portfolios', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Brokerage',
+      settlementAccountId: 'cash-1',
+    }),
+  });
+
+  expect(listed.status).toBe(401);
+  expect(created.status).toBe(401);
+});
+
 test('planning requests fail closed without auth', async () => {
   const app = createApp({
     env: { MONVRA_ENV: 'test' },

@@ -82,6 +82,24 @@ test('redacts planning commitment names from log fields', () => {
   });
 });
 
+test('redacts investment names, tickers, quantities, and prices from log fields', () => {
+  expect(
+    redactLogFields({
+      securityName: 'Example share',
+      ticker: 'EXPL',
+      quantityScale: 1000000,
+      price: '10.50',
+      action: 'investments.buy',
+    }),
+  ).toEqual({
+    securityName: '[redacted]',
+    ticker: '[redacted]',
+    quantityScale: '[redacted]',
+    price: '[redacted]',
+    action: 'investments.buy',
+  });
+});
+
 test('redacts statement bodies from log fields', () => {
   expect(
     redactLogFields({

@@ -403,7 +403,7 @@ async function loadSystemAccountId(
   return system.rows[0]?.id;
 }
 
-async function resolvePostingRate(
+export async function resolvePostingRate(
   database: Pool,
   userId: string,
   fromCurrency: string,
