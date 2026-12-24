@@ -268,14 +268,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] An enrolled user can preview synthetic OFX or QFX, QIF, CAMT.053, and MT940 files
-- [ ] Unreadable required fields fail closed and are reported on the batch
-- [ ] Preview of those formats still does not change derived balances
+- [x] An enrolled user can preview synthetic OFX or QFX, QIF, CAMT.053, and MT940 files
+- [x] Unreadable required fields fail closed and are reported on the batch
+- [x] Preview of those formats still does not change derived balances
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: a broken synthetic file returns an error and posts nothing
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: a broken synthetic file returns an error and posts nothing
 
 **Dependencies:** Task 3, Task 4, Task 5, Task 6, Task 8
 
@@ -288,9 +288,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Import posting
 
-- [ ] Preview leaves derived balances unchanged
-- [ ] Commit posts balanced journals; a failed commit leaves no partial journal
-- [ ] Re-import skips duplicates; reverse restores the previous derived balances
+- [x] Preview leaves derived balances unchanged
+- [x] Commit posts balanced journals; a failed commit leaves no partial journal
+- [x] Re-import skips duplicates; reverse restores the previous derived balances
 
 ## Task 12: Add the signed-in import surface
 

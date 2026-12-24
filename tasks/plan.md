@@ -79,13 +79,13 @@ See `tasks/todo.md`.
 - [x] Task 8: Add gated statement preview that does not change balances
 - [x] Task 9: Commit a preview batch, skip lines, and skip duplicate fingerprints
 - [x] Task 10: Reverse a committed import batch without rewriting history
-- [ ] Task 11: Accept OFX, QFX, QIF, CAMT.053, and MT940 uploads on the preview path
+- [x] Task 11: Accept OFX, QFX, QIF, CAMT.053, and MT940 uploads on the preview path
 
 ### Checkpoint: Import posting
 
-- [ ] Preview leaves derived balances unchanged
-- [ ] Commit posts balanced journals; a failed commit leaves no partial journal
-- [ ] Re-import skips duplicates; reverse restores the previous derived balances
+- [x] Preview leaves derived balances unchanged
+- [x] Commit posts balanced journals; a failed commit leaves no partial journal
+- [x] Re-import skips duplicates; reverse restores the previous derived balances
 
 ### Phase 3: UI, export, restore
 

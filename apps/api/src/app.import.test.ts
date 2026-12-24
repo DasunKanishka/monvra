@@ -610,3 +610,143 @@ test('another user cannot reverse a committed import batch', async () => {
   expect(stolen.status).toBe(404);
   expect(await derivedBalance(app, cookies)).toBe(-2500);
 });
+
+const ofx = `OFXHEADER:100
+<OFX>
+<BANKMSGSRSV1>
+<STMTTRNRS>
+<STMTRS>
+<CURDEF>LKR
+<BANKTRANLIST>
+<STMTTRN>
+<TRNTYPE>DEBIT
+<DTPOSTED>20261223
+<TRNAMT>-25.00
+<FITID>1001
+<NAME>Market
+</STMTTRN>
+</BANKTRANLIST>
+</STMTRS>
+</STMTTRNRS>
+</BANKMSGSRSV1>
+</OFX>
+`;
+
+const qif = `!Type:Bank
+D2026-12-23
+T-25.00
+PMarket
+^
+`;
+
+const camt = `<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
+  <BkToCstmrStmt>
+    <Stmt>
+      <Ntry>
+        <Amt Ccy="LKR">25.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <BookgDt><Dt>2026-12-23</Dt></BookgDt>
+        <NtryDtls>
+          <TxDtls>
+            <RmtInf><Ustrd>Market</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>
+`;
+
+const mt940 = `:20:START
+:25:123456
+:28C:1/1
+:60F:C261223LKR0,00
+:61:2612231223D25,00NMSCNONREF
+:86:Market
+:62F:C261223LKR-25,00
+`;
+
+async function previewStatement(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+  body: Record<string, unknown>,
+) {
+  return app.request('/api/import/preview', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+test('an enrolled user can preview OFX, QFX, QIF, CAMT.053, and MT940 without changing balances', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `import-parsers-${Date.now()}@example.com`,
+  );
+  const account = await createCashAccount(app, cookies);
+  const cases = [
+    { parser: 'ofx', contents: ofx },
+    {
+      parser: 'qfx',
+      contents: ofx.replace('<NAME>Market', '<NAME>Market\n<INTU.BID>12345'),
+      warnings: ['Unread QFX extension: INTU.BID'],
+    },
+    { parser: 'qif', contents: qif },
+    { parser: 'camt053', contents: camt },
+    { parser: 'mt940', contents: mt940 },
+  ] as const;
+
+  for (const item of cases) {
+    const preview = await previewStatement(app, cookies, {
+      accountId: account.id,
+      parser: item.parser,
+      contents: item.contents,
+    });
+    expect(preview.status).toBe(200);
+    const payload = (await preview.json()) as {
+      status: string;
+      warnings: string[];
+      lines: Array<{ description: string; amountMinor: number }>;
+    };
+    expect(payload.status).toBe('preview');
+    expect(payload.lines[0]).toEqual(
+      expect.objectContaining({
+        description: 'Market',
+        amountMinor: -2500,
+      }),
+    );
+    if ('warnings' in item) {
+      expect(payload.warnings).toEqual(item.warnings);
+    }
+  }
+
+  expect(await derivedBalance(app, cookies)).toBe(0);
+});
+
+test('an unreadable required statement field fails closed and posts nothing', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `import-broken-${Date.now()}@example.com`,
+  );
+  const account = await createCashAccount(app, cookies);
+  const preview = await previewStatement(app, cookies, {
+    accountId: account.id,
+    parser: 'ofx',
+    contents: ofx.replace('<TRNAMT>-25.00\n', ''),
+  });
+  expect(preview.status).toBe(400);
+  expect(await preview.json()).toEqual({
+    error: {
+      code: 'invalid_import',
+      message: 'Statement is invalid',
+    },
+  });
+  expect(await derivedBalance(app, cookies)).toBe(0);
+});

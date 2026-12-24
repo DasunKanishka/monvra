@@ -2,9 +2,14 @@ import {
   buildIncomeExpenseJournal,
   createPostingLine,
   fingerprintImportLine,
+  parseCamtStatement,
   parseMappedCsv,
+  parseMt940Statement,
+  parseOfxStatement,
+  parseQifStatement,
   reverseJournal,
   type CsvColumnMap,
+  type ParsedStatement,
   type ParsedStatementLine,
 } from '@monvra/domain';
 import type { FileStore } from '@monvra/infra-files';
@@ -25,15 +30,17 @@ const commitSchema = z.object({
   skipLineIds: z.array(z.string().min(1).max(128)).max(10_000).optional(),
 });
 
-const csvPreviewSchema = z.object({
+const csvMappingSchema = z.object({
+  date: z.string().min(1).max(128),
+  amount: z.string().min(1).max(128),
+  description: z.string().min(1).max(128),
+});
+
+const previewSchema = z.object({
   accountId: z.string().min(1).max(128),
-  parser: z.literal('csv'),
+  parser: z.enum(['csv', 'ofx', 'qfx', 'qif', 'camt053', 'mt940']),
   contents: z.string().min(1).max(MAX_STATEMENT_CHARS),
-  mapping: z.object({
-    date: z.string().min(1).max(128),
-    amount: z.string().min(1).max(128),
-    description: z.string().min(1).max(128),
-  }),
+  mapping: csvMappingSchema.optional(),
 });
 
 export function createMemoryFileStore(): FileStore {
@@ -171,12 +178,31 @@ async function serializeBatch(database: Pool, userId: string, batchId: string) {
   };
 }
 
-async function parseCsvPreview(
+function parseStatementPreview(
+  parser: z.infer<typeof previewSchema>['parser'],
   contents: string,
-  mapping: CsvColumnMap,
   currency: string,
-): Promise<ParsedStatementLine[]> {
-  return parseMappedCsv(contents, mapping, currency);
+  mapping: CsvColumnMap | undefined,
+): ParsedStatement {
+  if (parser === 'csv') {
+    if (!mapping) {
+      throw new Error('CSV column map is incomplete');
+    }
+    return {
+      lines: parseMappedCsv(contents, mapping, currency),
+      warnings: [],
+    };
+  }
+  if (parser === 'ofx' || parser === 'qfx') {
+    return parseOfxStatement(contents);
+  }
+  if (parser === 'qif') {
+    return { lines: parseQifStatement(contents, currency), warnings: [] };
+  }
+  if (parser === 'camt053') {
+    return { lines: parseCamtStatement(contents), warnings: [] };
+  }
+  return { lines: parseMt940Statement(contents), warnings: [] };
 }
 
 export function registerImportRoutes(
@@ -200,7 +226,7 @@ export function registerImportRoutes(
     } catch {
       return jsonError('invalid_import', 'Statement is invalid', 400);
     }
-    const parsed = csvPreviewSchema.safeParse(body);
+    const parsed = previewSchema.safeParse(body);
     if (!parsed.success) {
       return jsonError('invalid_import', 'Statement is invalid', 400);
     }
@@ -219,12 +245,19 @@ export function registerImportRoutes(
     }
 
     let lines: ParsedStatementLine[];
+    let warnings: string[];
     try {
-      lines = await parseCsvPreview(
+      const statement = parseStatementPreview(
+        parsed.data.parser,
         parsed.data.contents,
-        parsed.data.mapping,
         account.currency,
+        parsed.data.mapping,
       );
+      lines = statement.lines;
+      warnings = statement.warnings;
+      if (lines.some((line) => line.currency !== account.currency)) {
+        throw new Error('Statement currency does not match the account');
+      }
     } catch {
       return jsonError('invalid_import', 'Statement is invalid', 400);
     }
@@ -238,8 +271,15 @@ export function registerImportRoutes(
       await client.query(
         `INSERT INTO "import_batch"
           (id, "userId", "financialAccountId", "fileHash", parser, status, warnings)
-         VALUES ($1, $2, $3, $4, $5, 'preview', '')`,
-        [batchId, userId, account.id, fileHash, parsed.data.parser],
+         VALUES ($1, $2, $3, $4, $5, 'preview', $6)`,
+        [
+          batchId,
+          userId,
+          account.id,
+          fileHash,
+          parsed.data.parser,
+          warnings.join('\n'),
+        ],
       );
       for (const line of lines) {
         const fingerprint = await fingerprintImportLine({
