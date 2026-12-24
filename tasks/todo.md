@@ -1,17 +1,17 @@
-# Tasks: import-export — V1
+# Tasks: budgeting — V1
 
-Source spec: `spec/SPEC-import-export.md`  
+Source spec: `spec/SPEC-budgeting.md`  
 Plan: `tasks/plan.md`
 
-## Task 1: Add statement lines, integer amount parsing, and fingerprints
+## Task 1: Add period bounds, envelope available amounts, and allocation math
 
-**Description:** Put host-independent import primitives in the domain package: a parsed statement line, decimal-string amount parsing into signed minor units, date parsing, and a stable fingerprint.
+**Description:** Put host-independent budget primitives in the domain package: period date bounds, envelope available amount, and integer allocation arithmetic.
 
 **Acceptance criteria:**
 
-- [x] A decimal amount string becomes signed integer minor units using the currency exponent; a float or leftover fractional digit is rejected
-- [x] A fingerprint is stable for the same account, date, amount, currency, and normalised description
-- [x] An unreadable date or amount fails closed
+- [x] Available amount equals allocated plus rollover minus spent, in integer minor units
+- [x] A float allocation or leftover fractional digit is rejected
+- [x] Overlapping period bounds for the same owner are rejected
 
 **Verification:**
 
@@ -22,159 +22,137 @@ Plan: `tasks/plan.md`
 
 **Files likely touched:**
 
-- `packages/domain/src/import-line.ts`
-- `packages/domain/src/import-line.test.ts`
+- `packages/domain/src/budget-period.ts`
+- `packages/domain/src/budget-period.test.ts`
+- `packages/domain/src/envelope.ts`
+- `packages/domain/src/envelope.test.ts`
 - `packages/domain/src/index.ts`
-- `packages/domain/src/boundary.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 2: Parse mapped CSV statements
+## Task 2: Derive spent and income from posted ledger activity
 
-**Description:** Parse a CSV statement using an explicit column map for date, amount, and description. Do not hardcode one bank schema.
+**Description:** Derive envelope spent, uncategorised spend, and funds available to allocate from posted activity. Do not count transfers or card payments as spend.
 
 **Acceptance criteria:**
 
-- [x] A mapped CSV yields statement lines with integer amounts and original descriptions
-- [x] A missing map, missing column, or unreadable cell fails closed
-- [x] Two different column layouts can be imported when each has its own map
+- [x] A posted expense in a mapped category increases spent; a refund reduces it; split lines count against their categories
+- [x] A transfer, card payment, reversed row, or `excludedFromBudget` row does not count as spent
+- [x] Posted non-excluded income increases funds available to allocate; uncategorised expense is reported separately
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: fixtures are synthetic CSV only
+- [x] Manual check: fixtures are synthetic posted rows only
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/domain/src/csv-statement.ts`
-- `packages/domain/src/csv-statement.test.ts`
+- `packages/domain/src/budget-activity.ts`
+- `packages/domain/src/budget-activity.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 3: Parse OFX and QFX statements
+## Task 3: Convert budget figures with stored FX snapshots
 
-**Description:** Parse OFX-family statements, treating QFX as OFX with extensions that are reported when unread.
+**Description:** Convert a posted amount into the budget currency only when the journal stored an FX snapshot. A missing snapshot fails closed for that amount.
 
 **Acceptance criteria:**
 
-- [x] A synthetic OFX file yields dated lines with integer amounts and descriptions
-- [x] A QFX file uses the same parser and reports unread extensions instead of dropping them silently
-- [x] A missing required OFX field fails closed
+- [x] A same-currency amount needs no conversion
+- [x] A foreign-currency amount converts with the stored snapshot and integer rounding
+- [x] A missing snapshot leaves the amount unconverted and does not invent a rate
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: fixtures are synthetic OFX/QFX only
+- [x] Manual check: conversion uses existing integer FX helpers
 
-**Dependencies:** Task 1
+**Dependencies:** Task 2
 
 **Files likely touched:**
 
-- `packages/domain/src/ofx-statement.ts`
-- `packages/domain/src/ofx-statement.test.ts`
+- `packages/domain/src/budget-fx.ts`
+- `packages/domain/src/budget-fx.test.ts`
 - `packages/domain/src/index.ts`
 
-**Estimated scope:** Medium: 3-5 files
+**Estimated scope:** Small: 1-2 files
 
-## Task 4: Parse QIF statements
+## Task 4: Apply rollover modes and compute safe-to-spend terms
 
-**Description:** Parse widely used QIF record layouts into statement lines without claiming a single official QIF specification.
+**Description:** Compute rollover from a closed period and a V1 safe-to-spend figure that lists every term without subtracting planning commitments.
 
 **Acceptance criteria:**
 
-- [x] A synthetic QIF file yields dated lines with integer amounts and descriptions
-- [x] An unreadable required QIF field fails closed
-- [x] Amounts stay integer minor units
+- [x] Rollover `none`, `positive`, and `positive_and_negative` produce the specified carry amounts
+- [x] Safe-to-spend lists income, allocations, reserved envelope amounts, and spent without double-counting a posted expense
+- [x] The safe-to-spend result does not subtract bills, loans, or savings goals
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: fixtures are synthetic QIF only
+- [x] Manual check: default rollover mode is `none`
 
-**Dependencies:** Task 1
+**Dependencies:** Task 1, Task 2
 
 **Files likely touched:**
 
-- `packages/domain/src/qif-statement.ts`
-- `packages/domain/src/qif-statement.test.ts`
+- `packages/domain/src/budget-rollover.ts`
+- `packages/domain/src/budget-rollover.test.ts`
+- `packages/domain/src/safe-to-spend.ts`
+- `packages/domain/src/safe-to-spend.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 5: Parse CAMT.053 statements
+## Task 5: Match tags and watchlists
 
-**Description:** Parse ISO 20022 CAMT.053 statement entries into statement lines.
+**Description:** Match posted transactions to tags and watchlists by tag, category, or raw payee, and detect an in-app breach when an optional period amount is exceeded.
 
 **Acceptance criteria:**
 
-- [x] A synthetic CAMT.053 file yields dated lines with integer amounts, currency, and descriptions
-- [x] A currency or required field that cannot be read fails closed
-- [x] Amounts stay integer minor units
+- [x] A watchlist matches posted rows by tag, category, or raw payee string
+- [x] A period total uses integer minor units
+- [x] An optional amount breach is reported; merchant normalisation is not required
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: fixtures are synthetic CAMT.053 only
+- [x] Manual check: matching does not import intelligence or reporting code
 
-**Dependencies:** Task 1
-
-**Files likely touched:**
-
-- `packages/domain/src/camt-statement.ts`
-- `packages/domain/src/camt-statement.test.ts`
-- `packages/domain/src/index.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 6: Parse MT940 statements
-
-**Description:** Parse documented MT940 statement lines into statement lines and report unread required fields.
-
-**Acceptance criteria:**
-
-- [x] A synthetic MT940 file yields dated lines with integer amounts and descriptions
-- [x] An unreadable required MT940 field fails closed and is reported
-- [x] Amounts stay integer minor units
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: fixtures are synthetic MT940 only
-
-**Dependencies:** Task 1
+**Dependencies:** Task 2
 
 **Files likely touched:**
 
-- `packages/domain/src/mt940-statement.ts`
-- `packages/domain/src/mt940-statement.test.ts`
+- `packages/domain/src/watchlist.ts`
+- `packages/domain/src/watchlist.test.ts`
 - `packages/domain/src/index.ts`
 
-**Estimated scope:** Medium: 3-5 files
+**Estimated scope:** Small: 1-2 files
 
-## Task 7: Add import-export migrations for PostgreSQL and D1
+## Task 6: Add budgeting migrations for PostgreSQL and D1
 
-**Description:** Add explicit `0007_import_export` migrations for batches, lines, optional saved CSV maps, and an import origin on ledger transactions. Create no sample books.
+**Description:** Add explicit `0008_budgeting` migrations for periods, envelopes, allocations, transfers, tags, and watchlists. Create no sample budgets.
 
 **Acceptance criteria:**
 
-- [x] PostgreSQL and D1 SQL create owner-scoped import tables with a unique fingerprint per financial account
-- [x] `ledger_transaction` can record an import origin
-- [x] Existing migrate tests still forbid sample inserts, and pre-import SQL still creates no import tables
+- [x] PostgreSQL and D1 SQL create owner-scoped budget tables with integer minor units
+- [x] Envelope, tag, and watchlist rows belong to a user id
+- [x] Existing migrate tests still forbid sample inserts, and pre-budget SQL still creates no budget tables
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/infra-db test`
-- [x] Manual check: Docker PostgreSQL applies `0007_import_export`
+- [x] Manual check: Docker PostgreSQL applies `0008_budgeting`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/infra-db/migrations/0007_import_export.postgres.sql`
-- `packages/infra-db/migrations/0007_import_export.d1.sql`
+- `packages/infra-db/migrations/0008_budgeting.postgres.sql`
+- `packages/infra-db/migrations/0008_budgeting.d1.sql`
 - `packages/infra-db/src/migrate.ts`
 - `packages/infra-db/src/migrate.test.ts`
 
@@ -182,242 +160,265 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Domain and schema
 
-- [x] Parsers keep integer minor units and fail closed on unreadable required fields
-- [x] Fingerprints are stable for the same account, date, amount, currency, and description
-- [x] Import migrations apply on PostgreSQL and insert no sample books
-- [x] Review with human before HTTP and UI work
+- [x] Allocations keep integer minor units and do not imply a journal
+- [x] Spent omits transfers, card payments, reversed rows, and excluded rows
+- [x] Missing FX snapshots fail closed; budget migrations insert no sample budgets
+- [ ] Review with human before HTTP and UI work
 
-## Task 8: Add gated statement preview that does not change balances
+## Task 7: Add gated period and envelope routes that do not change balances
 
-**Description:** Let an enrolled user upload a statement for an existing account, store a preview batch, and review lines. Preview writes no journals.
+**Description:** Let an enrolled user create a period and envelopes, including a category-mapped envelope. Creating them writes no journal.
 
 **Acceptance criteria:**
 
 - [x] Unauthenticated requests return 401; a session without verified TOTP returns 403
-- [x] An enrolled user can preview a mapped CSV against an existing account
-- [x] Preview does not change the derived account balance; another user cannot read the batch
+- [x] An enrolled user can create a monthly or custom period and a mapped envelope
+- [x] Creating a period or envelope does not change a derived account balance; another user cannot read the rows
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: unauthenticated preview returns 401
+- [x] Manual check: unauthenticated period create returns 401
 
-**Dependencies:** Task 2, Task 7
+**Dependencies:** Task 1, Task 6
 
 **Files likely touched:**
 
 - `apps/api/src/app.ts`
-- `apps/api/src/import-export.ts`
-- `apps/api/src/app.import.test.ts`
+- `apps/api/src/budgeting.ts`
+- `apps/api/src/app.budget.test.ts`
 - `apps/api/src/log.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 9: Commit a preview batch, skip lines, and skip duplicate fingerprints
+## Task 8: Allocate and transfer envelope amounts without posting journals
 
-**Description:** Commit unskipped preview lines as same-currency income or expense journals. Skip duplicates and user-skipped lines. Keep original amount, currency, and raw description.
+**Description:** Let an enrolled user allocate integer amounts to envelopes and move amounts between envelopes in the same period. These writes post no journal.
 
 **Acceptance criteria:**
 
-- [x] Commit posts balanced journals and changes the derived balance; a skipped line does not post
-- [x] A matching fingerprint already posted for that account is skipped and does not change the balance
-- [x] A failed commit leaves no partial journal; uncategorised lines use the system uncategorised accounts; a currency mismatch fails closed
+- [x] An allocation uses integer minor units in the period currency
+- [x] An envelope transfer changes available amounts and leaves derived account balances unchanged
+- [x] A failed allocate or transfer leaves no partial budget write
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: PostgreSQL rollback leaves no orphan postings after a forced failure
+- [x] Manual check: PostgreSQL rollback leaves no orphan allocation after a forced failure
 
-**Dependencies:** Task 8
+**Dependencies:** Task 7
 
 **Files likely touched:**
 
-- `apps/api/src/import-export.ts`
-- `apps/api/src/app.import.test.ts`
+- `apps/api/src/budgeting.ts`
+- `apps/api/src/app.budget.test.ts`
+
+**Estimated scope:** Small: 1-2 files
+
+## Task 9: Read spent, remaining, available-to-allocate, and unconverted amounts
+
+**Description:** Return derived budget figures from posted ledger rows, including unconverted foreign amounts when a snapshot is missing.
+
+**Acceptance criteria:**
+
+- [x] Spent, remaining, and available-to-allocate match posted activity for the period
+- [x] A foreign-currency amount with a stored snapshot converts into the budget currency
+- [x] A missing snapshot is listed as unconverted and does not invent a rate
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: a transfer does not change envelope spent
+
+**Dependencies:** Task 2, Task 3, Task 8
+
+**Files likely touched:**
+
+- `apps/api/src/budgeting.ts`
+- `apps/api/src/app.budget.test.ts`
+
+**Estimated scope:** Small: 1-2 files
+
+## Task 10: Close a period and carry rollover into the next period
+
+**Description:** Close an open period, store rollover by envelope mode, and keep the closed period reconstructable after the next period opens.
+
+**Acceptance criteria:**
+
+- [x] Closing a period stores rollover according to each envelope mode
+- [x] The next period can open without overlapping the closed period
+- [x] Reading the closed period still returns its stored allocations and rollover
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: default rollover remains `none` unless the envelope chose otherwise
+
+**Dependencies:** Task 4, Task 9
+
+**Files likely touched:**
+
+- `apps/api/src/budgeting.ts`
+- `apps/api/src/app.budget.test.ts`
+
+**Estimated scope:** Small: 1-2 files
+
+## Task 11: Add tags, watchlists, excluded-from-budget, and in-app alerts
+
+**Description:** Let an enrolled user tag posted transactions, save watchlists, mark a posted transaction excluded from budget, and read in-app overspend or watchlist alerts.
+
+**Acceptance criteria:**
+
+- [x] An enrolled user can tag a posted transaction and create a watchlist over a tag or category
+- [x] Marking `excludedFromBudget` omits that row from spent
+- [x] Negative envelope remaining or a watchlist breach appears as an in-app alert; another user cannot read these rows
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: excluding a posted expense restores envelope remaining without changing the account balance
+
+**Dependencies:** Task 5, Task 9
+
+**Files likely touched:**
+
+- `apps/api/src/budgeting.ts`
 - `apps/api/src/ledger.ts`
+- `apps/api/src/app.budget.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 10: Reverse a committed import batch without rewriting history
+## Task 12: Include budget records in export and deletion
 
-**Description:** Reverse every transaction a committed batch posted by writing reversing journals. Keep the original posted rows.
+**Description:** Include budget, tag, and watchlist records in account export, remove them on password-confirmed deletion, and audit allocation, transfer, and period close.
 
 **Acceptance criteria:**
 
-- [x] Reversing a committed batch restores the previous derived balances
-- [x] The original posted journals stay immutable
-- [x] Another user cannot reverse the batch
+- [x] Account export includes that user's budget periods, envelopes, allocations, tags, and watchlists and no other user's rows
+- [x] Password-confirmed deletion removes those budget records
+- [x] Allocation, transfer, and period close write audit events without amounts, payees, or tag names in routine logs
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: reversed imported transactions remain visible as reversed history
+- [x] Manual check: deletion of one user leaves another user's budget rows
 
-**Dependencies:** Task 9
-
-**Files likely touched:**
-
-- `apps/api/src/import-export.ts`
-- `apps/api/src/app.import.test.ts`
-
-**Estimated scope:** Small: 1-2 files
-
-## Task 11: Accept OFX, QFX, QIF, CAMT.053, and MT940 uploads on the preview path
-
-**Description:** Extend preview so the remaining V1 parsers can create a batch for an existing account. Unreadable required fields fail closed and are reported.
-
-**Acceptance criteria:**
-
-- [x] An enrolled user can preview synthetic OFX or QFX, QIF, CAMT.053, and MT940 files
-- [x] Unreadable required fields fail closed and are reported on the batch
-- [x] Preview of those formats still does not change derived balances
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: a broken synthetic file returns an error and posts nothing
-
-**Dependencies:** Task 3, Task 4, Task 5, Task 6, Task 8
+**Dependencies:** Task 8, Task 10, Task 11
 
 **Files likely touched:**
 
-- `apps/api/src/import-export.ts`
-- `apps/api/src/app.import.test.ts`
+- `apps/api/src/app.ts`
+- `apps/api/src/budgeting.ts`
+- `apps/api/src/app.budget.test.ts`
 
-**Estimated scope:** Small: 1-2 files
+**Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: Import posting
+## Checkpoint: Allocations and derived figures
 
-- [x] Preview leaves derived balances unchanged
-- [x] Commit posts balanced journals; a failed commit leaves no partial journal
-- [x] Re-import skips duplicates; reverse restores the previous derived balances
+- [x] Allocate and transfer leave derived account balances unchanged
+- [x] Spent and remaining follow posted ledger rows
+- [x] Closing a period stores reconstructable rollover
 
-## Task 12: Add the signed-in import surface
+## Task 13: Add the signed-in budget surface
 
-**Description:** Replace the unavailable Imports state with upload, CSV mapping, preview, skip, commit, and reverse. Empty books stay empty. Budgets and reports remain unavailable.
+**Description:** Replace the unavailable Budgets state with period create, envelope allocate, spent, remaining, available-to-allocate, and safe-to-spend terms. Empty books stay empty. Reports remain unavailable.
 
 **Acceptance criteria:**
 
-- [x] An enrolled user can map and preview a CSV, skip a line, commit, and see the derived balance
-- [x] Duplicate lines stay visible as skipped and do not change the balance
-- [x] Budgets and reports remain unavailable; empty books show no fake figures
+- [x] An enrolled user can create a period, map an envelope, allocate an amount, and see spent and remaining
+- [x] Safe-to-spend lists every term and states that bills, loans, and savings wait for planning
+- [x] Reports remain unavailable; empty books show no fake envelopes or figures
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: signed-in empty books show no invented figures before import
+- [x] Manual check: signed-in empty books show no invented budget figures
 
 **Dependencies:** Task 9, Task 10, Task 11
 
 **Files likely touched:**
 
 - `apps/web/src/app/app.tsx`
-- `apps/web/src/components/import/import-panel.tsx`
-- `apps/web/src/components/import/import-panel.test.tsx`
+- `apps/web/src/components/budget/budget-panel.tsx`
+- `apps/web/src/components/budget/budget-panel.test.tsx`
 - `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 13: Download posted transactions and include import records in export and deletion
+## Task 14: Add tag, watchlist, and excluded-from-budget controls
 
-**Description:** Let an enrolled user download posted transactions as CSV and JSON. Include import batches in account export, remove them on deletion, delete raw statement files after commit or discard, and audit commit and reverse.
+**Description:** Let the signed-in user tag a posted transaction, open a watchlist, see an in-app alert, and mark a transaction excluded from budget.
 
 **Acceptance criteria:**
 
-- [x] CSV and JSON downloads contain that user’s posted transactions and no other user’s rows
-- [x] Account export includes import batches; password-confirmed deletion removes those records
-- [x] Raw statement files are gone after commit or discard; commit and reverse write audit events without statement bodies in routine logs
+- [x] An enrolled user can assign a tag and open a matching watchlist
+- [x] An overspend or watchlist breach is visible in the UI
+- [x] Marking a posted transaction excluded from budget updates remaining and leaves the account balance unchanged
 
 **Verification:**
 
-- [x] `pnpm --filter @monvra/api test`
 - [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: reports remain unavailable
 
-**Dependencies:** Task 9, Task 10, Task 12
-
-**Files likely touched:**
-
-- `apps/api/src/import-export.ts`
-- `apps/api/src/app.ts`
-- `apps/api/src/app.import.test.ts`
-- `apps/web/src/components/import/import-panel.tsx`
-- `apps/web/src/components/auth/account-data.tsx`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 14: Restore a Monvra JSON books export into an empty owner workspace
-
-**Description:** Let an enrolled user restore a previous Monvra JSON books export only when they have no financial accounts. Recreate accounts, categories, and posted books. Do not invent sample data.
-
-**Acceptance criteria:**
-
-- [x] Restore into an empty owner workspace recreates the exported accounts and derived balances
-- [x] Restore is rejected when the owner already has a financial account
-- [x] Restore cannot write another user’s rows and does not insert sample books
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: a non-empty workspace keeps its existing books after a rejected restore
-
-**Dependencies:** Task 13
+**Dependencies:** Task 11, Task 13
 
 **Files likely touched:**
 
-- `apps/api/src/import-export.ts`
-- `apps/api/src/app.import.test.ts`
-- `apps/web/src/components/import/import-panel.tsx`
+- `apps/web/src/components/budget/budget-panel.tsx`
+- `apps/web/src/components/ledger/transaction-list.tsx`
+- `apps/web/src/components/ledger/transaction-list.test.tsx`
+- `apps/web/src/components/budget/budget-panel.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: Records
+## Checkpoint: Surfaces
 
-- [x] Raw statement files are gone after commit or discard
-- [x] CSV and JSON downloads contain only that user’s posted transactions
-- [x] Restore does not invent sample books or overwrite another user’s rows
+- [x] Empty books show an honest empty budget state
+- [x] Reports remain unavailable
+- [x] Overspend and watchlist breaches show in-app alerts
 
-## Task 15: Add import e2e coverage and keep budgets and reports unavailable
+## Task 15: Add budget e2e coverage and keep reports unavailable
 
-**Description:** Cover the enrolled import path in Playwright: map a synthetic LKR CSV, commit, see the derived balance, re-import without doubling, and reverse the batch.
+**Description:** Cover the enrolled budget path in Playwright: post a synthetic LKR expense, allocate a mapped envelope, move an amount, confirm the cash balance is unchanged, and keep reports unavailable.
 
 **Acceptance criteria:**
 
-- [x] Enrolled user imports a synthetic LKR CSV into a cash account and sees the derived balance
-- [x] Re-import does not double the balance; reverse restores the previous balance
-- [x] Keyboard can complete mapping and commit; budgets and reports remain unavailable
-- [x] axe or equivalent runs on the import screen
+- [x] Enrolled user posts an LKR expense, allocates a mapped envelope, and sees spent and remaining
+- [x] Moving an envelope amount leaves the cash balance unchanged
+- [x] Keyboard can complete allocation; reports remain unavailable
+- [x] axe or equivalent runs on the budget screen
 
 **Verification:**
 
 - [x] `pnpm test:e2e`
-- [x] Manual check: mobile viewport still reaches Imports
+- [x] Manual check: mobile viewport still reaches Budgets
 
-**Dependencies:** Task 12, Task 13, Task 14
+**Dependencies:** Task 13, Task 14
 
 **Files likely touched:**
 
-- `apps/web/e2e/import.spec.ts`
+- `apps/web/e2e/budget.spec.ts`
 - `apps/web/e2e/ledger.spec.ts`
 - `apps/web/src/app/shell.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 16: Update import-export docs, security model, privacy draft, and checklist
+## Task 16: Update budgeting docs, security model, privacy draft, and checklist
 
-**Description:** Document statement import, mapping, dedupe, reversible batches, downloads, and restore. Mark B2 present only as file import/export. Leave B3 incomplete while third-party migration remains deferred. Do not claim PDF import.
+**Description:** Document envelopes, allocations, rollover, tags, watchlists, and bounded safe-to-spend. Mark A1, A2, and A4 present only after the criteria pass. Leave A3 incomplete while planning commitments remain absent. Do not claim reports.
 
 **Acceptance criteria:**
 
-- [x] README, CHANGELOG, security model, and privacy draft describe import-export behaviour and raw-file deletion
-- [x] Feature checklist records B2 as import-export and leaves B3 incomplete
-- [x] Docs do not claim PDF import, bank aggregation, production deploy, or sample books
+- [x] README, CHANGELOG, security model, and privacy draft describe budgeting behaviour and the remaining unavailable reports module
+- [x] Feature checklist records A1, A2, and A4 as budgeting and leaves A3 incomplete
+- [x] Docs do not claim full safe-to-spend, email alerts, reports, production deploy, or sample budgets
 
 **Verification:**
 
-- [x] Manual check: docs do not claim PDF import, Actual/Firefly migration, or production deploy
+- [x] Manual check: docs do not claim reports, planning commitments, or production deploy
 - [x] Manual check: checklist still excludes bank aggregation and asset tracking
 
-**Dependencies:** Task 13, Task 15
+**Dependencies:** Task 12, Task 15
 
 **Files likely touched:**
 
@@ -429,28 +430,28 @@ Plan: `tasks/plan.md`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 17: Review import-export against the spec
+## Task 17: Review budgeting against the spec
 
-**Description:** Run the import-export success criteria and fix gaps without expanding into PDF import, spreadsheets, transfer matching, budgets, or third-party migration.
+**Description:** Run the budgeting success criteria and fix gaps without expanding into planning, reports, email alerts, or sample budgets.
 
 **Acceptance criteria:**
 
 - [x] Spec success criteria 1–15 pass
-- [x] No PDF import, spreadsheet parser, bank credentials, transfer matching, budget, tag, household, sample books, or paid service was added
+- [x] No recurring bill, loan, savings goal, report, household, sample budget, or paid service was added
 - [x] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
 - [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
 - [x] `pnpm test:e2e`
-- [x] Docker Compose import path
+- [x] Docker Compose budget path
 - [x] Manual check: `resources/` remains gitignored
 
 **Dependencies:** Task 16
 
 **Files likely touched:**
 
-- Import-export files only if a success criterion fails
+- Budgeting files only if a success criterion fails
 
 **Estimated scope:** Medium: review plus small fixes
 
