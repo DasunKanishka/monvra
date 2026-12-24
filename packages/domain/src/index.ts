@@ -182,4 +182,23 @@ export {
   type SecurityPriceSource,
   type UnitPriceRatio,
 } from './security-price.js';
+export {
+  invoicePaymentMatches,
+  invoiceTotalMinor,
+  type InvoiceLine,
+  type InvoicePaymentMatchInput,
+} from './invoice.js';
+export { estimateMileageMinor, parseKilometresToMetres } from './mileage.js';
+export {
+  businessProfitAndLoss,
+  type BusinessPostedRow,
+  type BusinessProfitAndLoss,
+} from './business-pnl.js';
+export {
+  estimateTax,
+  yearOfAssessmentRange,
+  type TaxBand,
+  type TaxEstimateResult,
+  type TaxRateTable,
+} from './tax-estimate.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';
