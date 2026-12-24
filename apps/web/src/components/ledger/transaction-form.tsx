@@ -8,7 +8,11 @@ import {
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { formatMinor, parseMajorToMinor } from './money';
-import { TransactionList, type ListedTransaction } from './transaction-list';
+import {
+  TransactionList,
+  type ListedTransaction,
+  type TransactionTag,
+} from './transaction-list';
 
 type CurrencyOption = {
   code: string;
@@ -53,6 +57,7 @@ export function TransactionForm() {
   const [transactions, setTransactions] = useState<ListedTransaction[] | null>(
     null,
   );
+  const [tags, setTags] = useState<TransactionTag[]>([]);
   const [kind, setKind] = useState<TransactionKind>('expense');
   const [accountId, setAccountId] = useState('');
   const [fromAccountId, setFromAccountId] = useState('');
@@ -87,11 +92,13 @@ export function TransactionForm() {
       categoryResponse,
       transactionResponse,
       currencyResponse,
+      tagResponse,
     ] = await Promise.all([
       fetch('/api/ledger/accounts', { credentials: 'include' }),
       fetch('/api/ledger/categories', { credentials: 'include' }),
       fetch('/api/ledger/transactions', { credentials: 'include' }),
       fetch('/api/currencies', { credentials: 'include' }),
+      fetch('/api/budget/tags', { credentials: 'include' }),
     ]);
     if (
       !accountResponse.ok ||
@@ -118,6 +125,14 @@ export function TransactionForm() {
     setCategories(categoryPayload.categories);
     setTransactions(transactionPayload.transactions);
     setCurrencies(currencyPayload.currencies);
+    if (tagResponse.ok) {
+      const tagPayload = (await tagResponse.json()) as {
+        tags: TransactionTag[];
+      };
+      setTags(tagPayload.tags);
+    } else {
+      setTags([]);
+    }
     setAccountId((current) => current || accountPayload.accounts[0]?.id || '');
     setFromAccountId(
       (current) => current || accountPayload.accounts[0]?.id || '',
@@ -381,6 +396,55 @@ export function TransactionForm() {
       await load();
     } catch {
       setError('Could not reverse the transaction.');
+    }
+  }
+
+  async function onAssignTag(transactionId: string, tagId: string) {
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/budget/transactions/${transactionId}/tags`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ tagId }),
+        },
+      );
+      if (!response.ok) {
+        setError('Could not assign that tag.');
+        return;
+      }
+      window.dispatchEvent(new Event('monvra:ledger-changed'));
+      await load();
+    } catch {
+      setError('Could not assign that tag.');
+    }
+  }
+
+  async function onToggleBudget(
+    transactionId: string,
+    excludedFromBudget: boolean,
+  ) {
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/ledger/transactions/${transactionId}/budget`,
+        {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ excludedFromBudget }),
+        },
+      );
+      if (!response.ok) {
+        setError('Could not update the budget exclusion.');
+        return;
+      }
+      window.dispatchEvent(new Event('monvra:ledger-changed'));
+      await load();
+    } catch {
+      setError('Could not update the budget exclusion.');
     }
   }
 
@@ -707,6 +771,9 @@ export function TransactionForm() {
             transactions={transactions}
             minorUnits={minorUnits}
             onReverse={(id) => void onReverse(id)}
+            tags={tags}
+            onAssignTag={(id, tagId) => void onAssignTag(id, tagId)}
+            onToggleBudget={(id, excluded) => void onToggleBudget(id, excluded)}
           />
         </>
       ) : error ? null : (

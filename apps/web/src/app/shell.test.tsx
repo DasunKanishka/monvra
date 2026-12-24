@@ -91,9 +91,10 @@ test('signed-in users without TOTP cannot open the workspace and can log out', a
   expect(
     screen.queryByRole('heading', { name: 'Foundation' }),
   ).not.toBeInTheDocument();
-  expect(screen.getByText(/Budgets — unavailable/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Budgets' })).toBeInTheDocument();
   expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Budgets — unavailable/)).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: 'Sign out' }));
   expect(fetchMock).toHaveBeenCalledWith(
@@ -231,6 +232,15 @@ test('the signed-in shell shows no fake finance figures', async () => {
       if (url === '/api/ledger/transactions') {
         return jsonResponse({ transactions: [] });
       }
+      if (url === '/api/budget/periods') {
+        return jsonResponse({ periods: [] });
+      }
+      if (url === '/api/budget/envelopes') {
+        return jsonResponse({ envelopes: [] });
+      }
+      if (url === '/api/budget/tags') {
+        return jsonResponse({ tags: [] });
+      }
       return jsonResponse({}, false);
     }),
   );
@@ -260,8 +270,13 @@ test('the signed-in shell shows no fake finance figures', async () => {
   expect(
     await screen.findByRole('heading', { name: 'Imports' }),
   ).toBeInTheDocument();
-  expect(screen.getByText(/Budgets — unavailable/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Budgets' })).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'Budgets' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/no budget periods yet/i)).toBeInTheDocument();
   expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Budgets — unavailable/)).not.toBeInTheDocument();
   expect(await screen.findByText(/API healthy/)).toBeInTheDocument();
 });

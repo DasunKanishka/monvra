@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ConvertForm } from '../components/fx/convert-form';
 import { RateBook } from '../components/fx/rate-book';
+import { BudgetPanel } from '../components/budget/budget-panel';
 import { ImportPanel } from '../components/import/import-panel';
 import { AccountList } from '../components/ledger/account-list';
 import { Reconciliation } from '../components/ledger/reconciliation';
@@ -22,7 +23,7 @@ import { getSession, signOut, type AuthSession } from '../lib/auth';
 import { ThemeProvider } from '../theme/theme-provider';
 import { ThemeToggle } from '../theme/theme-toggle';
 
-const unavailableModules = ['Budgets', 'Reports'];
+const unavailableModules = ['Reports'];
 
 export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -97,6 +98,9 @@ export function App() {
             <a href="#imports" className="pl-3 text-sm text-ink">
               Imports
             </a>
+            <a href="#budgets" className="pl-3 text-sm text-ink">
+              Budgets
+            </a>
             <a href="#rate-book" className="pl-3 text-sm text-ink">
               FX rates
             </a>
@@ -167,6 +171,7 @@ export function App() {
                 <TransactionForm />
                 <Reconciliation />
                 <ImportPanel />
+                <BudgetPanel />
                 <div id="rate-book">
                   <RateBook />
                 </div>
