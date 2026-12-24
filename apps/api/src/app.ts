@@ -36,6 +36,7 @@ import {
   loadOwnerInvestmentsExport,
   registerInvestmentsRoutes,
 } from './investments.js';
+import { loadOwnerBusinessExport, registerBusinessRoutes } from './business.js';
 import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
@@ -457,6 +458,7 @@ export function createApp({
       const budgets = await loadOwnerBudgetExport(database, userId);
       const planning = await loadOwnerPlanningExport(database, userId);
       const investments = await loadOwnerInvestmentsExport(database, userId);
+      const business = await loadOwnerBusinessExport(database, userId);
       const fxSnapshots = await database.query<{
         id: string;
         originalAmountMinor: string | number;
@@ -518,6 +520,7 @@ export function createApp({
         ...budgets,
         ...planning,
         ...investments,
+        ...business,
       });
     });
 
@@ -588,6 +591,10 @@ export function createApp({
       requireEnrolledSession,
     });
     registerInvestmentsRoutes(app, {
+      database,
+      requireEnrolledSession,
+    });
+    registerBusinessRoutes(app, {
       database,
       requireEnrolledSession,
     });
@@ -800,6 +807,57 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/investments/benchmarks', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/business/profiles', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/business/profiles', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/business/profiles/:id/accounts', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/business/clients', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/business/clients', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/business/invoices', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/business/invoices', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/business/invoices/:id/send', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/business/invoices/:id/void', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/business/invoices/:id/link', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/business/mileage', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/business/mileage', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/business/mileage/:id/link', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/business/pnl', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/business/cash', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/business/tax-tables', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/business/tax-estimate', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

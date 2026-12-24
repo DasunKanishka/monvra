@@ -100,6 +100,26 @@ test('redacts investment names, tickers, quantities, and prices from log fields'
   });
 });
 
+test('redacts business names, client names, and mileage purposes from log fields', () => {
+  expect(
+    redactLogFields({
+      businessName: 'Studio',
+      clientName: 'Acme',
+      invoiceNote: 'December work',
+      mileagePurpose: 'Client visit',
+      contactNote: 'accounts@example.com',
+      action: 'business.invoice.create',
+    }),
+  ).toEqual({
+    businessName: '[redacted]',
+    clientName: '[redacted]',
+    invoiceNote: '[redacted]',
+    mileagePurpose: '[redacted]',
+    contactNote: '[redacted]',
+    action: 'business.invoice.create',
+  });
+});
+
 test('redacts statement bodies from log fields', () => {
   expect(
     redactLogFields({
