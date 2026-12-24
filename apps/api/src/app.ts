@@ -20,6 +20,11 @@ import {
   toDatedRate,
   type RateRow,
 } from './fx.js';
+import type { FileStore } from '@monvra/infra-files';
+import {
+  createMemoryFileStore,
+  registerImportRoutes,
+} from './import-export.js';
 import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
@@ -30,6 +35,7 @@ type CreateAppOptions = {
   persistence: PersistencePort;
   auth?: AuthInstance | undefined;
   database?: Pool | undefined;
+  files?: FileStore | undefined;
   turnstileSiteKey?: string | undefined;
 };
 
@@ -37,6 +43,7 @@ export function createApp({
   persistence,
   auth,
   database,
+  files,
   turnstileSiteKey,
 }: CreateAppOptions) {
   const app = new Hono();
@@ -539,6 +546,11 @@ export function createApp({
       database,
       requireEnrolledSession,
     });
+    registerImportRoutes(app, {
+      database,
+      files: files ?? createMemoryFileStore(),
+      requireEnrolledSession,
+    });
   } else {
     app.get('/api/workspace', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
@@ -604,6 +616,12 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/ledger/reconciliations/:id/finish', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/import/preview', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/import/batches/:id', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

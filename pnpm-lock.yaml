@@ -50,6 +50,9 @@ importers:
       '@monvra/infra-db':
         specifier: workspace:*
         version: link:../../packages/infra-db
+      '@monvra/infra-files':
+        specifier: workspace:*
+        version: link:../../packages/infra-files
       better-auth:
         specifier: 1.7.31
         version: 1.7.31(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)))

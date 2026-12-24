@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { createPostgresPersistence, migratePostgres } from '@monvra/infra-db';
+import { createFilesystemStore } from '@monvra/infra-files';
 import { Pool } from 'pg';
 import { createApp } from './app.js';
 import { createAuth } from './auth.js';
@@ -40,6 +41,10 @@ const app = pool
         turnstileSecret: env.TURNSTILE_SECRET_KEY,
       }),
       database: pool,
+      files: createFilesystemStore(
+        process.env.MONVRA_FILES_DIR ??
+          fileURLToPath(new URL('../../../data', import.meta.url)),
+      ),
       turnstileSiteKey: env.TURNSTILE_SITE_KEY,
     })
   : createApp({

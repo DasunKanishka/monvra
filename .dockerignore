@@ -3,6 +3,7 @@ node_modules
 **/dist
 .git
 resources
+data
 coverage
 .pnpm-store
 .env

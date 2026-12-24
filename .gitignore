@@ -19,6 +19,9 @@ test-results/
 .env.*
 !.env.example
 
+# Temporary statement files for local dogfood
+data/
+
 # OS and editor noise
 .DS_Store
 *.log

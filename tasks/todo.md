@@ -193,14 +193,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Unauthenticated requests return 401; a session without verified TOTP returns 403
-- [ ] An enrolled user can preview a mapped CSV against an existing account
-- [ ] Preview does not change the derived account balance; another user cannot read the batch
+- [x] Unauthenticated requests return 401; a session without verified TOTP returns 403
+- [x] An enrolled user can preview a mapped CSV against an existing account
+- [x] Preview does not change the derived account balance; another user cannot read the batch
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test`
-- [ ] Manual check: unauthenticated preview returns 401
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: unauthenticated preview returns 401
 
 **Dependencies:** Task 2, Task 7
 

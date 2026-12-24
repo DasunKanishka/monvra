@@ -49,3 +49,19 @@ test('redacts payees, notes, balances, and posting amounts from log fields', () 
     action: 'transaction.post',
   });
 });
+
+test('redacts statement bodies from log fields', () => {
+  expect(
+    redactLogFields({
+      contents: 'Date,Amount,Description\n2026-12-23,-25.00,Market',
+      statement: 'OFXHEADER',
+      rawDescription: 'Market',
+      batchId: 'batch-1',
+    }),
+  ).toEqual({
+    contents: '[redacted]',
+    statement: '[redacted]',
+    rawDescription: '[redacted]',
+    batchId: 'batch-1',
+  });
+});
