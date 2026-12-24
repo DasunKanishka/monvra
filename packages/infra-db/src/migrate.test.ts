@@ -23,7 +23,8 @@ function sqlBeforeLedger(
       (migration) =>
         migration.id !== '0005_ledger' &&
         migration.id !== '0006_ledger_delete' &&
-        migration.id !== '0007_import_export',
+        migration.id !== '0007_import_export' &&
+        migration.id !== '0008_budgeting',
     )
     .map((migration) => migration.sql)
     .join('\n');
@@ -132,6 +133,33 @@ test('import-export migrations create owner-scoped batches and no sample inserts
   }
 });
 
+test('budgeting migrations create owner-scoped tables and no sample inserts', () => {
+  const postgres = POSTGRES_MIGRATIONS.find(
+    (migration) => migration.id === '0008_budgeting',
+  );
+  const d1 = D1_MIGRATIONS.find(
+    (migration) => migration.id === '0008_budgeting',
+  );
+
+  expect(postgres).toBeDefined();
+  expect(d1).toBeDefined();
+
+  for (const sql of [postgres!.sql, d1!.sql]) {
+    expect(sql).toMatch(/create table if not exists "budget_period"/i);
+    expect(sql).toMatch(/create table if not exists "envelope"/i);
+    expect(sql).toMatch(/create table if not exists "budget_allocation"/i);
+    expect(sql).toMatch(/create table if not exists "envelope_transfer"/i);
+    expect(sql).toMatch(/create table if not exists "tag"/i);
+    expect(sql).toMatch(/create table if not exists "transaction_tag"/i);
+    expect(sql).toMatch(/create table if not exists "watchlist"/i);
+    expect(sql).toMatch(/ON DELETE CASCADE/i);
+    expect(sql).toMatch(/allocatedMinor/i);
+    expect(sql).not.toMatch(/insert into "envelope"/i);
+    expect(sql).not.toMatch(/insert into "budget_period"/i);
+    expect(sql).not.toMatch(/insert into "financial_account"/i);
+  }
+});
+
 test('applies pending migrations once', async () => {
   const applied: string[] = [];
   const statements: string[] = [];
@@ -157,6 +185,7 @@ test('applies pending migrations once', async () => {
     '0005_ledger',
     '0006_ledger_delete',
     '0007_import_export',
+    '0008_budgeting',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
@@ -165,6 +194,7 @@ test('applies pending migrations once', async () => {
   expect(statements[4]).toContain('ledger_account');
   expect(statements[5]).toContain('posting_ledgerAccountId_fkey');
   expect(statements[6]).toContain('import_batch');
+  expect(statements[7]).toContain('budget_period');
 
   statements.length = 0;
   await applyMigrations(
@@ -188,6 +218,7 @@ test('applies pending migrations once', async () => {
     '0005_ledger',
     '0006_ledger_delete',
     '0007_import_export',
+    '0008_budgeting',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');
