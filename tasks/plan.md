@@ -1,55 +1,53 @@
-# Implementation Plan: investments — V1
+# Implementation Plan: business — V1
 
-Source spec: `spec/SPEC-investments.md`
+Source spec: `spec/SPEC-business.md`
 
 ## Overview
 
-Add owner-scoped manual portfolios on top of the ledger and FX: user-defined securities, append-only manual and CSV prices, FIFO lots, and buy, sell, cash dividend, cash fee, and split records. Cash-moving events post balanced journals so settlement-account balances stay honest. Market value, gains, allocation, TWR, and MWR stay derived and distinct from posted cash. Dogfood on local/Docker PostgreSQL. Do not fetch CSE prices, draw charts, execute trades, or open reports.
+Add owner-scoped side-hustle books on top of the ledger: business profiles, dedicated linked cash or bank accounts, clients, cash-basis invoices, mileage logs, numeric P&L, and labelled tax estimates. Creating a business, client, invoice, or mileage record writes no journal. An invoice becomes paid only after a matching posted income row is linked. Dogfood on local/Docker PostgreSQL. Do not post accounts receivable, email invoices, draw charts, file tax, or open reports.
 
 ## Architecture Decisions
 
-These follow the approved investments spec, the data model, ADR-003, ADR-004, and ADR-006.
+These follow the approved business spec, the data model, ADR-003, and ADR-004.
 
-- Domain owns quantity scale, integer price ratios, FIFO lots, split adjustment, price lookup, holding valuation, realised and unrealised gains, allocation, investments FX conversion, TWR, MWR, and the buy/sell/dividend/fee journal builders. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
-- Investment records belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
-- A new workspace starts with no portfolios, securities, prices, lots, or holdings. Migrations insert no sample tickers or sample trades.
-- Money stays integer minor units. Quantity stays integer millionths (`1_000_000` = 1 whole unit). Unit prices are a positive integer ratio. Analysis figures use one investments currency, defaulting to the user's primary-currency preference. Posted cash converts only with the journal FX snapshot. A current foreign holding value converts only with the latest stored FX rate on or before the valuation date. A missing price or rate fails closed for that figure.
-- A portfolio links to one existing `bank` or `cash` settlement account. Creating a portfolio also creates a portfolio investment-asset ledger account. No new `financial_account.kind` is added in V1.
-- A buy, sell, cash dividend, or cash fee posts a balanced journal atomically with the investment transaction and lot update. Recording a price writes no journal. A manual split adjusts remaining lot quantity and preserves total cost basis; it writes no journal. A sell that exceeds remaining quantity posts nothing.
-- V1 lot costing is FIFO. Consumed cost basis leaves the investment-asset account. The difference between net sale proceeds and consumed cost posts to realised investment gain or loss. System ledger accounts for dividend income, fee expense, and realised gain or loss are created when first needed, without sample holdings.
-- Prices are append-only. Lookup uses the latest price on or before the requested date. CSV price import is preview-then-commit for securities the user already defined. Unknown tickers are reported. Duplicate security+date+source rows are skipped. Price CSV does not post journals.
-- Market value, unrealised gain, and allocation use stored prices only. An unpriced holding is listed as unvalued and omitted from the valued total. Holding market value is not added to posted cash, safe-to-spend, or 12-month cash-flow.
-- TWR uses valuations at each external cash-flow date. MWR is the internal rate of those dated cash flows. Money and quantity stay integer; the MWR solver may iterate and must return unavailable if it does not converge or if a required valuation has no price. A user-entered benchmark series is numeric only. Charts stay in `reporting`.
-- Investment schema lands through Monvra migration `0010_investments` for PostgreSQL and D1. Existing migrate tests that inspect pre-investments SQL keep forbidding sample inserts.
-- Investment endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403. When auth is not configured, every investment route still stubs 401 rather than 404.
-- Account export includes this user's portfolios, securities, prices, investment transactions, lots, and benchmark series. Password-confirmed deletion removes them.
-- The signed-in shell opens Investments. Reports stay unavailable. Business stays unopened.
-- Routine logs redact security names, tickers, quantities, prices, balances, and notes.
+- Domain owns invoice totals, cash-basis payment matching, integer-metre mileage estimates, business P&L, FX fail-closed conversion, and tax estimates from sourced tables. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
+- Business records belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
+- A new workspace starts with no businesses, clients, invoices, mileage records, or tax-rate tables. Migrations insert no sample clients or invoices.
+- Money stays integer minor units. Distance stays integer metres. Tax rates stay integer basis points. Posted amounts convert only with the journal FX snapshot. A missing snapshot fails closed for that figure.
+- Each business links to one or more existing `bank` or `cash` accounts. An account may be linked to only one business. Linking writes no journal. No new `financial_account.kind` is added in V1.
+- Business P&L reads posted income and expense on linked accounts only. Transfers stay transfers. Unlinked personal accounts are omitted. Linked account balances still count as real cash in personal planning cash-flow and safe-to-spend. Unpaid invoice totals stay out of those figures.
+- Invoice status is `draft`, `sent`, `paid`, or `void`. Draft, sent, and void invoices write no journal. Payment requires a posted, non-reversed income transaction on a linked business account whose amount and currency match the invoice total. A reversed linked row returns the invoice to `sent`. V1 is cash-basis.
+- Mileage estimates write no journal. A reimbursement is a posted income row the user links. Unreimbursed mileage does not change balances.
+- Tax estimates are labelled and available only when a sourced tax-rate table exists for the requested year of assessment. Missing tables fail closed. 2025/2026 IRD rates are not hardcoded as current.
+- Business schema lands through Monvra migration `0011_business` for PostgreSQL and D1. Existing migrate tests that inspect pre-business SQL keep forbidding sample inserts.
+- Business endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403. When auth is not configured, every business route still stubs 401 rather than 404.
+- Account export includes this user's businesses, account links, clients, invoices, invoice lines, mileage records, and tax-rate tables. Password-confirmed deletion removes them.
+- The signed-in shell opens Business. Reports stay unavailable. Intelligence stays unopened.
+- Routine logs redact business names, client names, invoice notes, mileage purposes, balances, and notes.
 - Work stays on `develop`. `master` stays protected.
 
 ## Dependency Graph
 
 ```
-quantity scale and price ratios
+invoice totals and payment matching
         │
-        ├── FIFO lots and splits
-        ├── buy/sell/dividend/fee journals
-        ├── price lookup, valuation, gains, allocation, investments FX
-        └── TWR, MWR, and numeric benchmark comparison
+        ├── mileage metres and rate estimate
+        ├── business P&L and FX fail-closed conversion
+        └── tax estimate from sourced tables
                 │
                 ▼
-        investments migrations
+        business migrations
                 │
                 ▼
-        portfolio and security API
+        business profile and account-link API
                 │
-                ├── manual price and CSV price API
-                ├── trade, dividend, fee, and split posting
-                ├── holdings, valuation, returns, and benchmark reads
+                ├── client and invoice API
+                ├── payment link and mileage API
+                ├── P&L, cash figures, and tax reads
                 └── export and deletion
                         │
-                        ├── investments UI: portfolio, security, buy, price
-                        └── sell, dividend, holdings, gains, and returns UI
+                        ├── business UI: profile, accounts, clients, invoices
+                        └── payment, mileage, P&L, and tax UI
                                 │
                                 ▼
                           e2e, docs, spec review
@@ -61,79 +59,78 @@ See `tasks/todo.md`.
 
 ### Phase 1: Domain and schema
 
-- [x] Task 1: Parse quantity millionths and integer price ratios
-- [x] Task 2: Consume FIFO lots and apply a split without floating-point cost
-- [x] Task 3: Build balanced buy, sell, dividend, and fee journals
-- [x] Task 4: Value holdings from stored prices and convert with FX fail-closed
-- [x] Task 5: Compute numeric TWR, MWR, and benchmark comparison
-- [x] Task 6: Add investments migrations for PostgreSQL and D1
+- [x] Task 1: Total invoice lines and match a cash-basis payment
+- [x] Task 2: Store mileage as metres and estimate with an integer rate
+- [x] Task 3: Derive business P&L from posted linked-account activity
+- [x] Task 4: Estimate tax only from a sourced rate table
+- [x] Task 5: Add business migrations for PostgreSQL and D1
 
 ### Checkpoint: Domain and schema
 
-- [x] Quantity, lots, journals, and valuations use integer units and never invent a price
-- [x] A buy, sell, dividend, or fee journal balances; recording a price implies no journal
-- [x] Market value stays distinct from posted cash; investments migrations insert no sample portfolios
+- [x] Invoice totals, payment matching, mileage, P&L, and tax use integer units
+- [x] Creating an invoice or mileage record implies no journal
+- [x] Business migrations insert no sample clients or invoices
 - [x] Review with human before HTTP and UI work
 
-### Phase 2: Investments API
+### Phase 2: Business API
 
-- [x] Task 7: Add gated portfolio and security routes
-- [x] Task 8: Add gated manual price and CSV price routes
-- [x] Task 9: Post buys, sells, dividends, fees, and splits atomically
-- [x] Task 10: Read holdings, valuation, returns, and benchmarks
-- [x] Task 11: Include investment records in export and deletion
+- [x] Task 6: Add gated business profile and account-link routes
+- [x] Task 7: Add gated client and invoice routes that write no journal
+- [x] Task 8: Link invoice payments and mileage reimbursements
+- [x] Task 9: Read P&L, cash figures, and tax estimates
+- [x] Task 10: Include business records in export and deletion
 
-### Checkpoint: Postings and derived figures
+### Checkpoint: Records and derived figures
 
-- [x] A cash-moving investment event changes the settlement balance only through its journal
-- [x] Recording a price leaves derived balances unchanged
-- [x] Holdings, gains, and returns read owner-scoped lots and stored prices
+- [x] Sending an invoice leaves derived balances unchanged
+- [x] A matching posted income link marks the invoice paid without a second journal
+- [x] P&L reads owner-scoped posted activity on linked accounts
 
 ### Phase 3: UI
 
-- [x] Task 12: Add the signed-in investments surface for portfolios, securities, buys, and prices
-- [x] Task 13: Add sell, dividend, fee, split, holdings, gains, and returns surfaces
+- [x] Task 11: Add the signed-in business surface for profiles, accounts, clients, and invoices
+- [x] Task 12: Add payment, mileage, P&L, and tax surfaces
 
 ### Checkpoint: Surfaces
 
-- [x] Empty books show an honest empty investments state
+- [x] Empty books show an honest empty business state
 - [x] Reports remain unavailable
-- [x] Market value is shown separately from posted cash
+- [x] Unpaid invoices do not appear as posted cash
 
 ### Phase 4: Verification and docs
 
-- [x] Task 14: Add investments e2e coverage and keep reports unavailable
-- [x] Task 15: Update investments docs, security model, privacy draft, and checklist
-- [x] Task 16: Review investments against the spec
+- [x] Task 13: Add business e2e coverage and keep reports unavailable
+- [x] Task 14: Update business docs, security model, privacy draft, and checklist
+- [x] Task 15: Review business against the spec
 
 ### Checkpoint: Complete
 
-- [x] Spec success criteria 1–16 are met
-- [x] No live CSE feed, chart, trade execution, report, household, business, sample portfolio, or paid service was added
+- [x] Spec success criteria 1–15 are met
+- [x] No accounts-receivable posting, invoice email, chart, report, household, sample client, or paid service was added
 - [x] Ready for review
 
 ## Parallelization Opportunities
 
-- Tasks 2 through 5 can proceed after Task 1 if they do not share one source file.
-- Task 6 can start after Task 1 if table names are already chosen.
-- Tasks 8 and 10 depend on Task 6 and Task 7's enrolled-session route pattern. Task 9 depends on Tasks 2, 3, and 7.
-- Task 12 depends on Tasks 7, 8, and 9. Task 13 depends on Tasks 9, 10, and 12.
+- Tasks 2 through 4 can proceed after Task 1 if they do not share one source file.
+- Task 5 can start after Task 1 if table names are already chosen.
+- Tasks 7 and 9 depend on Task 5 and Task 6's enrolled-session route pattern. Task 8 depends on Tasks 1, 6, and 7.
+- Task 11 depends on Tasks 6 and 7. Task 12 depends on Tasks 8, 9, and 11.
 - Do not parallelize migration work with API mount changes in the same files.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| A buy or sell changes lots without a balanced journal, or posts a journal without updating lots | High | API tests assert settlement balance, lots, and journal commit or roll back together |
-| An oversell posts a journal or leaves negative quantity | High | Domain FIFO refuses insufficient quantity; API test asserts no journal and unchanged lots |
-| Market value is added into posted cash, safe-to-spend, or cash-flow | High | Holdings reads keep valuation separate; existing cash-flow and safe-to-spend tests still ignore holding value |
-| A missing price is valued at cost, 1:1, or a fabricated CSE quote | High | Valuation tests fail closed and list the holding as unvalued |
-| Quantity or price uses IEEE-754 floats | High | Parse from decimal strings into millionths and integer ratios; tests reject fractional stored units |
-| CSV import invents securities or posts journals | Medium | Preview reports unknown tickers; commit writes price rows only |
-| Sample portfolios appear in an empty workspace | Medium | Migrations insert no sample rows; empty-state tests and e2e cover a new workspace |
-| Unauthenticated investment routes return 404 | Medium | Unauthenticated stubs return 401 for every investment path, matching the planning fail-closed pattern |
-| MWR invents a return when it does not converge | Medium | Domain returns unavailable rather than a guessed rate |
+| Sending an invoice posts income or changes a derived balance | High | API tests assert draft, sent, and void invoices leave balances unchanged |
+| An invoice is marked paid without a matching posted income row | High | Domain matching requires posted income, same amount and currency, linked business account, and a non-reversed row |
+| Business P&L includes unlinked personal accounts or treats transfers as income | High | P&L tests use linked and unlinked accounts and a transfer fixture |
+| Unpaid invoice totals are added into posted cash, safe-to-spend, or cash-flow | High | Invoice reads keep receivables separate; existing cash-flow and safe-to-spend tests still ignore unpaid invoices |
+| Tax uses hardcoded 2025/2026 IRD rates as current | High | Estimate returns unavailable without a sourced table for the requested year |
+| Distance or tax uses IEEE-754 floats | High | Parse kilometres into integer metres and rates into integer minor units and basis points |
+| Sample clients appear in an empty workspace | Medium | Migrations insert no sample rows; empty-state tests and e2e cover a new workspace |
+| Unauthenticated business routes return 404 | Medium | Unauthenticated stubs return 401 for every business path, matching the investments fail-closed pattern |
+| Linking a personal account to two businesses mixes P&L | Medium | Account-link uniqueness is enforced per account; API test refuses a second link |
 
 ## Open Questions
 
-None blocking if these plan assumptions are accepted with the spec: FIFO lots, millionths quantity scale, settlement against an existing cash or bank account, cash-moving trades post journals, market value stays out of posted cash and safe-to-spend, numeric TWR/MWR without charts, and live CSE data deferred. Correct the settlement-account or lot-method assumption now if it is wrong.
+None blocking if these plan assumptions are accepted with the spec: dedicated linked cash or bank accounts, cash-basis invoices, payment by linking a matching posted income row, mileage as a log until reimbursed, numeric P&L without charts, tax estimates only from sourced tables, and reports still unavailable. Correct the cash-basis or dedicated-account assumption now if it is wrong.
