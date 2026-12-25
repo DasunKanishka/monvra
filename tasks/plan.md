@@ -1,53 +1,62 @@
-# Implementation Plan: business — V1
+# Implementation Plan: intelligence — V1
 
-Source spec: `spec/SPEC-business.md`
+Source spec: `spec/SPEC-intelligence.md`
 
 ## Overview
 
-Add owner-scoped side-hustle books on top of the ledger: business profiles, dedicated linked cash or bank accounts, clients, cash-basis invoices, mileage logs, numeric P&L, and labelled tax estimates. Creating a business, client, invoice, or mileage record writes no journal. An invoice becomes paid only after a matching posted income row is linked. Dogfood on local/Docker PostgreSQL. Do not post accounts receivable, email invoices, draw charts, file tax, or open reports.
+Add owner-scoped local intelligence on top of the ledger, budgets, and planning: merchants and aliases, user rules, unapplied categorisation suggestions, reclassification of accepted posted categories, a labelled health score, deterministic insights, and a rule-based assistant. Creating a merchant or rule writes no journal. Accepting a merchant leaves cash balances unchanged and keeps the original raw description. Accepting a posted category writes a reclassification journal that leaves cash, bank, and card balances unchanged. Dogfood on local/Docker PostgreSQL. Do not auto-apply rules, open a generative assistant, draw charts, or open reports.
 
 ## Architecture Decisions
 
-These follow the approved business spec, the data model, ADR-003, and ADR-004.
+These follow the approved intelligence spec, the data model, ADR-003, ADR-004, and ADR-006.
 
-- Domain owns invoice totals, cash-basis payment matching, integer-metre mileage estimates, business P&L, FX fail-closed conversion, and tax estimates from sourced tables. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
-- Business records belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
-- A new workspace starts with no businesses, clients, invoices, mileage records, or tax-rate tables. Migrations insert no sample clients or invoices.
-- Money stays integer minor units. Distance stays integer metres. Tax rates stay integer basis points. Posted amounts convert only with the journal FX snapshot. A missing snapshot fails closed for that figure.
-- Each business links to one or more existing `bank` or `cash` accounts. An account may be linked to only one business. Linking writes no journal. No new `financial_account.kind` is added in V1.
-- Business P&L reads posted income and expense on linked accounts only. Transfers stay transfers. Unlinked personal accounts are omitted. Linked account balances still count as real cash in personal planning cash-flow and safe-to-spend. Unpaid invoice totals stay out of those figures.
-- Invoice status is `draft`, `sent`, `paid`, or `void`. Draft, sent, and void invoices write no journal. Payment requires a posted, non-reversed income transaction on a linked business account whose amount and currency match the invoice total. A reversed linked row returns the invoice to `sent`. V1 is cash-basis.
-- Mileage estimates write no journal. A reimbursement is a posted income row the user links. Unreimbursed mileage does not change balances.
-- Tax estimates are labelled and available only when a sourced tax-rate table exists for the requested year of assessment. Missing tables fail closed. 2025/2026 IRD rates are not hardcoded as current.
-- Business schema lands through Monvra migration `0011_business` for PostgreSQL and D1. Existing migrate tests that inspect pre-business SQL keep forbidding sample inserts.
-- Business endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403. When auth is not configured, every business route still stubs 401 rather than 404.
-- Account export includes this user's businesses, account links, clients, invoices, invoice lines, mileage records, and tax-rate tables. Password-confirmed deletion removes them.
-- The signed-in shell opens Business. Reports stay unavailable. Intelligence stays unopened.
-- Routine logs redact business names, client names, invoice notes, mileage purposes, balances, and notes.
+- Domain owns merchant matching, rule evaluation, reclassification eligibility and journal shape, health-score factors, insight derivation, and assistant query rules. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
+- Intelligence records belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
+- A new workspace starts with no merchants, aliases, rules, or health-score snapshots. Migrations insert no sample merchants or rules.
+- Money stays integer minor units. Confidence and health-score factors use integer basis points. Posted amounts convert only with the journal FX snapshot. A missing snapshot fails closed for that figure.
+- Merchant aliases match a trim-normalised, case-insensitive payee or raw description. Linking a merchant writes `transaction_merchant` and does not overwrite `rawDescription` or posted amounts. Watchlists that match a raw payee also match the linked merchant display name.
+- Rules have priority and V1 conditions and actions from the spec. Suggestions are derived on read. Creating a rule, posting, or importing does not recategorise books. Reversed rows are skipped. Transfers and credit-card payments receive no income or expense category suggestion.
+- Accepting a merchant writes no journal. Accepting a category on a posted, non-reversed income, expense, or refund writes a balanced reclassification journal whose postings touch only the old and new income or expense ledger accounts. The original journal stays immutable. `ledger_transaction.categoryId` or the matching split category is updated so budget spent follows the new category. Cash, bank, and card postings stay on the original journal.
+- Import preview may show a proposed merchant or category from current rules. Commit posts only the values the user kept. Uncommitted preview changes no balances.
+- Health-score V1 formulas, all integer:
+  - Savings rate uses the current calendar month in the user's timezone. Income and expense exclude transfers and card payments. Rate basis points equal `(incomeMinor - expenseMinor) * 10000 / incomeMinor`. Unavailable when income is 0.
+  - Emergency-fund coverage uses cash and bank posted balances and average monthly expense over the last three complete calendar months. Coverage is listed in hundredths of a month. A labelled local scale maps 6 months of coverage to 10000 basis points. Unavailable without three complete months of expense history or when average expense is 0. This scale is not a population comparison.
+  - Debt-to-income uses current-month loan payment amounts from `planning` and current-month income. Factor score is `max(0, 10000 - dtiBasisPoints)`. No loans is a zero debt-to-income, not an unavailable factor. Unavailable when income is 0.
+  - Budget adherence uses the current open budget period. Factor score is the share of envelopes whose remaining amount is not negative, in basis points. Unavailable when no period is open or no envelope exists.
+  - Cash-flow stability uses the last three complete calendar months. A month is stable when posted income minus posted expense is not negative. Score is `stableMonthCount * 10000 / 3`. Unavailable without three complete months.
+  - The overall score is the integer average of available factor scores. Unavailable factors are omitted. The score is unavailable when no factor can be computed. Snapshots store factor inputs and results.
+- Insights are derived observations: uncategorised posted spend, negative envelope remaining, watchlist breach, and bills due within 7 days. Each insight cites the records used.
+- The assistant accepts a bounded query set: current safe-to-spend, spend in a named category for the current period, unpaid bills due, and cash plus bank balances. Answers are labelled calculated. Generative answers stay unavailable. No assistant history table is required in V1.
+- Intelligence schema lands through Monvra migration `0012_intelligence` for PostgreSQL and D1. Existing migrate tests that inspect pre-intelligence SQL keep forbidding sample inserts.
+- Intelligence endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403. When auth is not configured, every intelligence route still stubs 401 rather than 404.
+- Account export includes this user's merchants, aliases, rules, conditions, actions, transaction-merchant links, category corrections, and health-score snapshots. Password-confirmed deletion removes them.
+- The signed-in shell opens Intelligence. Reports stay unavailable. Household stays unopened.
+- Routine logs redact merchant names, rule text, assistant questions, payees, raw descriptions, balances, and notes.
 - Work stays on `develop`. `master` stays protected.
 
 ## Dependency Graph
 
 ```
-invoice totals and payment matching
+merchant matching
         │
-        ├── mileage metres and rate estimate
-        ├── business P&L and FX fail-closed conversion
-        └── tax estimate from sourced tables
+        ├── rule evaluation and suggestion eligibility
+        ├── reclassification journal
+        └── health score, insights, and assistant queries
                 │
                 ▼
-        business migrations
+        intelligence migrations
                 │
                 ▼
-        business profile and account-link API
+        merchant and rule API
                 │
-                ├── client and invoice API
-                ├── payment link and mileage API
-                ├── P&L, cash figures, and tax reads
+                ├── suggestion and merchant-accept API
+                ├── category reclassification API
+                ├── import preview suggestions
+                ├── health, insights, and assistant reads
                 └── export and deletion
                         │
-                        ├── business UI: profile, accounts, clients, invoices
-                        └── payment, mileage, P&L, and tax UI
+                        ├── intelligence UI: merchants, rules, suggestions
+                        └── health, insights, and assistant UI
                                 │
                                 ▼
                           e2e, docs, spec review
@@ -59,78 +68,80 @@ See `tasks/todo.md`.
 
 ### Phase 1: Domain and schema
 
-- [x] Task 1: Total invoice lines and match a cash-basis payment
-- [x] Task 2: Store mileage as metres and estimate with an integer rate
-- [x] Task 3: Derive business P&L from posted linked-account activity
-- [x] Task 4: Estimate tax only from a sourced rate table
-- [x] Task 5: Add business migrations for PostgreSQL and D1
+- [x] Task 1: Match merchants from normalised aliases
+- [x] Task 2: Evaluate rules and refuse ineligible suggestions
+- [x] Task 3: Build a reclassification journal that leaves cash unchanged
+- [x] Task 4: Compute health-score factors in integer basis points
+- [x] Task 5: Derive insights and bounded assistant answers
+- [x] Task 6: Add intelligence migrations for PostgreSQL and D1
 
 ### Checkpoint: Domain and schema
 
-- [x] Invoice totals, payment matching, mileage, P&L, and tax use integer units
-- [x] Creating an invoice or mileage record implies no journal
-- [x] Business migrations insert no sample clients or invoices
+- [x] Merchant matching, rules, reclassification, health score, insights, and assistant use integer units
+- [x] Creating a merchant or rule implies no journal
+- [x] Intelligence migrations insert no sample merchants or rules
 - [x] Review with human before HTTP and UI work
 
-### Phase 2: Business API
+### Phase 2: Intelligence API
 
-- [x] Task 6: Add gated business profile and account-link routes
-- [x] Task 7: Add gated client and invoice routes that write no journal
-- [x] Task 8: Link invoice payments and mileage reimbursements
-- [x] Task 9: Read P&L, cash figures, and tax estimates
-- [x] Task 10: Include business records in export and deletion
+- [x] Task 7: Add gated merchant and rule routes
+- [x] Task 8: List suggestions and accept a merchant without changing balances
+- [x] Task 9: Accept a posted category through reclassification
+- [x] Task 10: Show import preview suggestions without auto-posting
+- [x] Task 11: Read health score, insights, and assistant answers
+- [x] Task 12: Include intelligence records in export and deletion
 
 ### Checkpoint: Records and derived figures
 
-- [x] Sending an invoice leaves derived balances unchanged
-- [x] A matching posted income link marks the invoice paid without a second journal
-- [x] P&L reads owner-scoped posted activity on linked accounts
+- [x] Creating a rule leaves posted categories and balances unchanged
+- [x] Accepting a category writes a reclassification and leaves the cash balance unchanged
+- [x] Health score, insights, and assistant reads stay owner-scoped
 
 ### Phase 3: UI
 
-- [x] Task 11: Add the signed-in business surface for profiles, accounts, clients, and invoices
-- [x] Task 12: Add payment, mileage, P&L, and tax surfaces
+- [x] Task 13: Add the signed-in intelligence surface for merchants, rules, and suggestions
+- [x] Task 14: Add health-score, insight, and assistant surfaces
 
 ### Checkpoint: Surfaces
 
-- [x] Empty books show an honest empty business state
+- [x] Empty books show an honest empty intelligence state
 - [x] Reports remain unavailable
-- [x] Unpaid invoices do not appear as posted cash
+- [x] Accepted category changes do not appear as cash movement
 
 ### Phase 4: Verification and docs
 
-- [x] Task 13: Add business e2e coverage and keep reports unavailable
-- [x] Task 14: Update business docs, security model, privacy draft, and checklist
-- [x] Task 15: Review business against the spec
+- [x] Task 15: Add intelligence e2e coverage and keep reports unavailable
+- [x] Task 16: Update intelligence docs, security model, privacy draft, and checklist
+- [x] Task 17: Review intelligence against the spec
 
 ### Checkpoint: Complete
 
 - [x] Spec success criteria 1–15 are met
-- [x] No accounts-receivable posting, invoice email, chart, report, household, sample client, or paid service was added
+- [x] No auto-applied rule, generative assistant, chart, report, household, sample merchant, or paid service was added
 - [x] Ready for review
 
 ## Parallelization Opportunities
 
-- Tasks 2 through 4 can proceed after Task 1 if they do not share one source file.
-- Task 5 can start after Task 1 if table names are already chosen.
-- Tasks 7 and 9 depend on Task 5 and Task 6's enrolled-session route pattern. Task 8 depends on Tasks 1, 6, and 7.
-- Task 11 depends on Tasks 6 and 7. Task 12 depends on Tasks 8, 9, and 11.
+- Tasks 2 through 5 can proceed after Task 1 if they do not share one source file.
+- Task 6 can start after Task 1 if table names are already chosen.
+- Tasks 8 and 11 depend on Task 6 and Task 7's enrolled-session route pattern. Task 9 depends on Tasks 3, 7, and 8. Task 10 depends on Tasks 2 and 8.
+- Task 13 depends on Tasks 7 and 8. Task 14 depends on Tasks 11 and 13.
 - Do not parallelize migration work with API mount changes in the same files.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Sending an invoice posts income or changes a derived balance | High | API tests assert draft, sent, and void invoices leave balances unchanged |
-| An invoice is marked paid without a matching posted income row | High | Domain matching requires posted income, same amount and currency, linked business account, and a non-reversed row |
-| Business P&L includes unlinked personal accounts or treats transfers as income | High | P&L tests use linked and unlinked accounts and a transfer fixture |
-| Unpaid invoice totals are added into posted cash, safe-to-spend, or cash-flow | High | Invoice reads keep receivables separate; existing cash-flow and safe-to-spend tests still ignore unpaid invoices |
-| Tax uses hardcoded 2025/2026 IRD rates as current | High | Estimate returns unavailable without a sourced table for the requested year |
-| Distance or tax uses IEEE-754 floats | High | Parse kilometres into integer metres and rates into integer minor units and basis points |
-| Sample clients appear in an empty workspace | Medium | Migrations insert no sample rows; empty-state tests and e2e cover a new workspace |
-| Unauthenticated business routes return 404 | Medium | Unauthenticated stubs return 401 for every business path, matching the investments fail-closed pattern |
-| Linking a personal account to two businesses mixes P&L | Medium | Account-link uniqueness is enforced per account; API test refuses a second link |
+| Accepting a category rewrites a posted journal or changes a cash balance | High | Reclassification tests assert the original journal stays posted and cash, bank, and card balances stay unchanged |
+| Creating a rule or importing silently recategorises books | High | Suggestion reads stay derived; API tests assert rule create and import preview leave categories unchanged until accept or commit |
+| Merchant linking overwrites the original raw description | High | Link tests assert `rawDescription` stays unchanged |
+| Health score invents a missing factor or a peer comparison | High | Factor tests omit unavailable inputs and refuse a score when no factor can be computed |
+| Assistant answers post, reverse, or recategorise | High | Assistant tests assert a query writes no journal and changes no category |
+| Budget spent ignores a reclassified category | High | Reclassification updates `categoryId` or the split category; budget spent tests cover the new category |
+| Sample merchants appear in an empty workspace | Medium | Migrations insert no sample rows; empty-state tests and e2e cover a new workspace |
+| Unauthenticated intelligence routes return 404 | Medium | Unauthenticated stubs return 401 for every intelligence path, matching the business fail-closed pattern |
+| Watchlists keep matching only the raw payee after a merchant link | Medium | Watchlist matching tests include the linked merchant display name |
 
 ## Open Questions
 
-None blocking if these plan assumptions are accepted with the spec: dedicated linked cash or bank accounts, cash-basis invoices, payment by linking a matching posted income row, mileage as a log until reimbursed, numeric P&L without charts, tax estimates only from sourced tables, and reports still unavailable. Correct the cash-basis or dedicated-account assumption now if it is wrong.
+None blocking if these plan assumptions are accepted with the spec: suggestions stay unapplied until accepted, merchant links keep the original raw description, posted category changes use a reclassification journal that leaves cash balances unchanged, the health score uses the listed integer formulas, the assistant stays rule-based, generative answers stay unavailable, and reports stay unavailable. Correct a health-score formula now if it is wrong.
