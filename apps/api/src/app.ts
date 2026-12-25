@@ -37,6 +37,10 @@ import {
   registerInvestmentsRoutes,
 } from './investments.js';
 import { loadOwnerBusinessExport, registerBusinessRoutes } from './business.js';
+import {
+  loadOwnerIntelligenceExport,
+  registerIntelligenceRoutes,
+} from './intelligence.js';
 import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
@@ -459,6 +463,7 @@ export function createApp({
       const planning = await loadOwnerPlanningExport(database, userId);
       const investments = await loadOwnerInvestmentsExport(database, userId);
       const business = await loadOwnerBusinessExport(database, userId);
+      const intelligence = await loadOwnerIntelligenceExport(database, userId);
       const fxSnapshots = await database.query<{
         id: string;
         originalAmountMinor: string | number;
@@ -521,6 +526,7 @@ export function createApp({
         ...planning,
         ...investments,
         ...business,
+        ...intelligence,
       });
     });
 
@@ -595,6 +601,10 @@ export function createApp({
       requireEnrolledSession,
     });
     registerBusinessRoutes(app, {
+      database,
+      requireEnrolledSession,
+    });
+    registerIntelligenceRoutes(app, {
       database,
       requireEnrolledSession,
     });
@@ -858,6 +868,42 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.get('/api/business/tax-estimate', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/intelligence/merchants', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/intelligence/merchants', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/intelligence/merchants/:id/aliases', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/intelligence/rules', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/intelligence/rules', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/intelligence/suggestions', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/intelligence/transactions/:id/merchant', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/intelligence/transactions/:id/category', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/intelligence/health-score', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/intelligence/insights', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/intelligence/assistant', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/import/lines/:id/keep-suggestion', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

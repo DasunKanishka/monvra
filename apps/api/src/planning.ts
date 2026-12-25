@@ -551,6 +551,81 @@ export async function loadOwnerPlanningExport(database: Pool, userId: string) {
   };
 }
 
+export async function loadOwnerSafeToSpend(
+  database: Pool,
+  userId: string,
+): Promise<{ safeToSpendMinor: number; currency: string }> {
+  const prefs = await ownerPrefs(database, userId);
+  const openPeriod = await database.query<{
+    id: string;
+    startOn: Date | string;
+    endOn: Date | string;
+    currency: string;
+  }>(
+    `SELECT id, "startOn", "endOn", currency
+     FROM "budget_period" WHERE "userId" = $1 AND status = 'open'
+     ORDER BY "startOn" DESC LIMIT 1`,
+    [userId],
+  );
+  const horizon = safeToSpendHorizon({
+    todayOn: prefs.todayOn,
+    openPeriod: openPeriod.rows[0]
+      ? {
+          startOn: asDateOnly(openPeriod.rows[0].startOn),
+          endOn: asDateOnly(openPeriod.rows[0].endOn),
+        }
+      : null,
+  });
+  const budget = openPeriod.rows[0]
+    ? await budgetTerms(database, userId, openPeriod.rows[0])
+    : safeToSpend({
+        postedIncomeMinor: 0,
+        allocatedMinor: 0,
+        rolloverMinor: 0,
+        spentMinor: 0,
+        envelopeAvailableMinor: [],
+      });
+  const unconverted: UnconvertedAmount[] = [];
+  const unpaidBillsMinor = await sumUnpaidBills(
+    database,
+    userId,
+    horizon.startOn,
+    horizon.endOn,
+    prefs.currency,
+    unconverted,
+  );
+  const loanPaymentsDueMinor = await sumLoanPayments(
+    database,
+    userId,
+    horizon.startOn,
+    horizon.endOn,
+    prefs.currency,
+    unconverted,
+  );
+  const goalContributionsMinor = await sumGoalPlans(
+    database,
+    userId,
+    prefs.currency,
+    unconverted,
+  );
+  const coveredByEnvelopeMinor = await coveredEnvelopeAmount(
+    database,
+    userId,
+    openPeriod.rows[0]?.id ?? null,
+  );
+  return {
+    ...fullSafeToSpend({
+      unallocatedMinor: budget.unallocatedMinor,
+      reservedMinor: budget.reservedMinor,
+      unpaidBillsMinor,
+      loanPaymentsDueMinor,
+      goalContributionsMinor,
+      coveredByEnvelopeMinor,
+    }),
+    currency: prefs.currency,
+  };
+}
+
 export function registerPlanningRoutes(
   app: Hono,
   options: {
@@ -1227,43 +1302,7 @@ export function registerPlanningRoutes(
           }
         : null,
     });
-    const budget = openPeriod.rows[0]
-      ? await budgetTerms(database, userId, openPeriod.rows[0])
-      : safeToSpend({
-          postedIncomeMinor: 0,
-          allocatedMinor: 0,
-          rolloverMinor: 0,
-          spentMinor: 0,
-          envelopeAvailableMinor: [],
-        });
     const unconverted: UnconvertedAmount[] = [];
-    const unpaidBillsMinor = await sumUnpaidBills(
-      database,
-      userId,
-      horizon.startOn,
-      horizon.endOn,
-      prefs.currency,
-      unconverted,
-    );
-    const loanPaymentsDueMinor = await sumLoanPayments(
-      database,
-      userId,
-      horizon.startOn,
-      horizon.endOn,
-      prefs.currency,
-      unconverted,
-    );
-    const goalContributionsMinor = await sumGoalPlans(
-      database,
-      userId,
-      prefs.currency,
-      unconverted,
-    );
-    const coveredByEnvelopeMinor = await coveredEnvelopeAmount(
-      database,
-      userId,
-      openPeriod.rows[0]?.id ?? null,
-    );
     const activity = await loadActivity(
       database,
       userId,
@@ -1272,15 +1311,9 @@ export function registerPlanningRoutes(
       prefs.currency,
     );
     unconverted.push(...activity.unconverted);
+    const figures = await loadOwnerSafeToSpend(database, userId);
     return c.json({
-      ...fullSafeToSpend({
-        unallocatedMinor: budget.unallocatedMinor,
-        reservedMinor: budget.reservedMinor,
-        unpaidBillsMinor,
-        loanPaymentsDueMinor,
-        goalContributionsMinor,
-        coveredByEnvelopeMinor,
-      }),
+      ...figures,
       horizon,
       unconverted,
     });

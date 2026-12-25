@@ -120,6 +120,26 @@ test('redacts business names, client names, and mileage purposes from log fields
   });
 });
 
+test('redacts merchant names, rule text, and assistant questions from log fields', () => {
+  expect(
+    redactLogFields({
+      merchantName: 'Corner stall',
+      displayName: 'Corner stall',
+      ruleText: 'payee contains stall',
+      assistantQuestion: 'safe to spend',
+      matchText: 'corner stall',
+      action: 'merchant.create',
+    }),
+  ).toEqual({
+    merchantName: '[redacted]',
+    displayName: '[redacted]',
+    ruleText: '[redacted]',
+    assistantQuestion: '[redacted]',
+    matchText: '[redacted]',
+    action: 'merchant.create',
+  });
+});
+
 test('redacts statement bodies from log fields', () => {
   expect(
     redactLogFields({

@@ -1112,6 +1112,20 @@ async function loadWatchlistActivity(
     [userId],
   );
 
+  const merchantRows = await database.query<{
+    transactionId: string;
+    displayName: string;
+  }>(
+    `SELECT tm."transactionId", m."displayName"
+     FROM "transaction_merchant" tm
+     INNER JOIN merchant m ON m.id = tm."merchantId"
+     WHERE tm."userId" = $1`,
+    [userId],
+  );
+  const merchantNames = new Map(
+    merchantRows.rows.map((row) => [row.transactionId, row.displayName]),
+  );
+
   const lines: Array<WatchlistActivityLine & { transactionId: string }> = [];
   for (const row of transactions.rows) {
     const snapshot: BudgetFxSnapshot | null =
@@ -1165,6 +1179,7 @@ async function loadWatchlistActivity(
         .filter((tag) => tag.transactionId === row.id)
         .map((tag) => tag.tagId),
       payee: row.payee,
+      merchantName: merchantNames.get(row.id) ?? null,
     });
   }
   return lines;
@@ -1238,6 +1253,102 @@ export async function loadOwnerBudgetExport(database: Pool, userId: string) {
     tags: tags.rows,
     transactionTags: transactionTags.rows,
     watchlists: watchlists.rows,
+  };
+}
+
+export async function loadOwnerBudgetSignals(
+  database: Pool,
+  userId: string,
+): Promise<{
+  periodOpen: boolean;
+  envelopes: Array<{ id: string; name: string; remainingMinor: number }>;
+  watchlistBreaches: Array<{ id: string; name: string }>;
+}> {
+  const period = await database.query<PeriodRow>(
+    `SELECT id, "startOn", "endOn", currency, status
+     FROM "budget_period" WHERE "userId" = $1 AND status = 'open'
+     ORDER BY "startOn" DESC LIMIT 1`,
+    [userId],
+  );
+  if (!period.rows[0]) {
+    return { periodOpen: false, envelopes: [], watchlistBreaches: [] };
+  }
+  const bounds = {
+    startOn: asDateOnly(period.rows[0].startOn),
+    endOn: asDateOnly(period.rows[0].endOn),
+  };
+  const activity = await loadConvertedActivity(
+    database,
+    userId,
+    period.rows[0].currency,
+  );
+  const envelopes = await database.query<EnvelopeRow>(
+    `SELECT id, name, "categoryId", "rolloverMode", archived
+     FROM "envelope" WHERE "userId" = $1 AND archived = false ORDER BY name`,
+    [userId],
+  );
+  const allocations = await database.query<{
+    envelopeId: string;
+    allocatedMinor: string | number;
+    rolloverMinor: string | number;
+  }>(
+    `SELECT "envelopeId", "allocatedMinor", "rolloverMinor"
+     FROM "budget_allocation" WHERE "userId" = $1 AND "periodId" = $2`,
+    [userId, period.rows[0].id],
+  );
+  const transfers = await database.query<{
+    fromEnvelopeId: string;
+    toEnvelopeId: string;
+    amountMinor: string | number;
+  }>(
+    `SELECT "fromEnvelopeId", "toEnvelopeId", "amountMinor"
+     FROM "envelope_transfer" WHERE "userId" = $1 AND "periodId" = $2`,
+    [userId, period.rows[0].id],
+  );
+  const remaining = envelopes.rows.map((envelope) => {
+    const allocation = allocations.rows.find(
+      (row) => row.envelopeId === envelope.id,
+    );
+    const allocatedMinor = allocation
+      ? asSafeInteger(allocation.allocatedMinor)
+      : 0;
+    const rolloverMinor = allocation
+      ? asSafeInteger(allocation.rolloverMinor)
+      : 0;
+    const transferNet = transfers.rows.reduce((sum, transfer) => {
+      const amount = asSafeInteger(transfer.amountMinor);
+      if (transfer.toEnvelopeId === envelope.id) {
+        return sum + amount;
+      }
+      if (transfer.fromEnvelopeId === envelope.id) {
+        return sum - amount;
+      }
+      return sum;
+    }, 0);
+    const spentMinor = envelope.categoryId
+      ? spentForCategory(activity.lines, envelope.categoryId, bounds)
+      : 0;
+    return {
+      id: envelope.id,
+      name: envelope.name,
+      remainingMinor: envelopeAvailable({
+        allocatedMinor: allocatedMinor + transferNet,
+        rolloverMinor,
+        spentMinor,
+      }),
+    };
+  });
+  const watchlists = await loadWatchlistSummaries(
+    database,
+    userId,
+    period.rows[0],
+  );
+  return {
+    periodOpen: true,
+    envelopes: remaining,
+    watchlistBreaches: watchlists
+      .filter((watchlist) => watchlist.breached)
+      .map((watchlist) => ({ id: watchlist.id, name: watchlist.name })),
   };
 }
 

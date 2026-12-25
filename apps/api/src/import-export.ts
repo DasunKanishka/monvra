@@ -18,6 +18,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { jsonError } from './errors.js';
 import { ensureSystemAccounts, persistPostedJournal } from './ledger.js';
+import { suggestForImportLine } from './intelligence.js';
 import { logInfo } from './log.js';
 
 const MAX_STATEMENT_CHARS = 512_000;
@@ -270,9 +271,11 @@ async function serializeBatch(database: Pool, userId: string, batchId: string) {
     skipped: boolean;
     duplicate: boolean;
     categoryId: string | null;
+    merchantId: string | null;
   }>(
     `SELECT id, "sourceRow", "rawDescription", "postedOn"::text AS "postedOn",
-            "amountMinor", currency, fingerprint, skipped, duplicate, "categoryId"
+            "amountMinor", currency, fingerprint, skipped, duplicate, "categoryId",
+            "merchantId"
        FROM "import_line"
       WHERE "batchId" = $1 AND "userId" = $2
       ORDER BY "sourceRow"`,
@@ -284,18 +287,31 @@ async function serializeBatch(database: Pool, userId: string, batchId: string) {
     parser: row.parser,
     status: row.status,
     warnings: row.warnings ? row.warnings.split('\n').filter(Boolean) : [],
-    lines: lines.rows.map((line) => ({
-      id: line.id,
-      sourceRow: line.sourceRow,
-      description: line.rawDescription,
-      postedOn: line.postedOn.slice(0, 10),
-      amountMinor: asSafeInteger(line.amountMinor),
-      currency: line.currency,
-      fingerprint: line.fingerprint,
-      skipped: line.skipped,
-      duplicate: line.duplicate,
-      categoryId: line.categoryId,
-    })),
+    lines: await Promise.all(
+      lines.rows.map(async (line) => {
+        const suggestion = await suggestForImportLine(database, userId, {
+          description: line.rawDescription,
+          amountMinor: asSafeInteger(line.amountMinor),
+          accountId: row.financialAccountId,
+          categoryId: line.categoryId,
+        });
+        return {
+          id: line.id,
+          sourceRow: line.sourceRow,
+          description: line.rawDescription,
+          postedOn: line.postedOn.slice(0, 10),
+          amountMinor: asSafeInteger(line.amountMinor),
+          currency: line.currency,
+          fingerprint: line.fingerprint,
+          skipped: line.skipped,
+          duplicate: line.duplicate,
+          categoryId: line.categoryId,
+          merchantId: line.merchantId,
+          suggestedMerchantId: suggestion.suggestedMerchantId,
+          suggestedCategoryId: suggestion.suggestedCategoryId,
+        };
+      }),
+    ),
   };
 }
 
@@ -527,9 +543,10 @@ export function registerImportRoutes(
       skipped: boolean;
       duplicate: boolean;
       categoryId: string | null;
+      merchantId: string | null;
     }>(
       `SELECT id, "rawDescription", "postedOn"::text AS "postedOn", "amountMinor",
-              currency, fingerprint, skipped, duplicate, "categoryId"
+              currency, fingerprint, skipped, duplicate, "categoryId", "merchantId"
          FROM "import_line"
         WHERE "batchId" = $1 AND "userId" = $2
         ORDER BY "sourceRow"`,
@@ -613,6 +630,19 @@ export function registerImportRoutes(
           'UPDATE "import_line" SET "transactionId" = $1, skipped = false, duplicate = false WHERE id = $2 AND "userId" = $3',
           [persisted.transactionIds[0], line.id, userId],
         );
+        if (line.merchantId && persisted.transactionIds[0]) {
+          await client.query(
+            `INSERT INTO "transaction_merchant" (id, "userId", "transactionId", "merchantId")
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT ("transactionId") DO UPDATE SET "merchantId" = EXCLUDED."merchantId"`,
+            [
+              crypto.randomUUID(),
+              userId,
+              persisted.transactionIds[0],
+              line.merchantId,
+            ],
+          );
+        }
         posted.add(line.fingerprint);
       }
       await client.query(
