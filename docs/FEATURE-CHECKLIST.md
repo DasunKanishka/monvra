@@ -19,6 +19,7 @@ Legend:
 - `developer-platform` — present in the developer-platform module
 - `spreadsheet-import` — present in the spreadsheet-import module
 - `third-party-migration` — present in the third-party-migration module
+- `recurrence-detect` — present in the recurrence-detect module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -35,7 +36,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | D1 and file-adapter plumbing | foundation |
 | Wrangler config for a free hostname, not deployed | foundation |
 | Design tokens, light and dark themes | foundation |
-| App shell with signed-in financial modules | foundation, identity, fx, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform, spreadsheet-import, third-party-migration |
+| App shell with signed-in financial modules | foundation, identity, fx, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform, spreadsheet-import, third-party-migration, recurrence-detect |
 | PWA manifest and service worker for the shell | foundation |
 | Security headers and CSP | foundation |
 | AGPLv3 licence and Corresponding Source offer | foundation |
@@ -63,6 +64,8 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Recurring bills, occurrences, savings goals, and loans | planning |
 | Twelve-month cash-flow, in-app reminders, and full safe-to-spend | planning |
 | Planning records in account export and deletion | planning |
+| On-demand recurrence detection, accept, and dismiss | recurrence-detect |
+| Recurrence dismissals in account export and deletion | recurrence-detect |
 | Manual portfolios, FIFO lots, stored prices, and posted investment trades | investments |
 | Investment records in account export and deletion | investments |
 | Business profiles, dedicated account links, clients, cash-basis invoices, and mileage | business |
@@ -88,7 +91,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | B4 | Double-entry bookkeeping | FEASIBLE | ledger |
 | B5 | Transaction management | FEASIBLE | ledger |
 | B6 | Rules engine and categorisation | FEASIBLE | intelligence |
-| C1 | Recurring bills and subscriptions | FEASIBLE | planning covers user-entered weekly, monthly, and yearly bills; history detection remains deferred |
+| C1 | Recurring bills and subscriptions | FEASIBLE | planning covers user-entered weekly, monthly, and yearly bills; recurrence-detect covers user-approved history detection of posted expenses, transfers, and card payments; unused-subscription claims remain deferred |
 | C2 | Short-term cash-flow projections | FEASIBLE | planning |
 | C3 | Long-term planning and simulations | FEASIBLE | not started |
 | C4 | Savings goals and loan tracking | FEASIBLE | planning covers goals, contributions, and each loan's own schedule; snowball and avalanche remain deferred |
