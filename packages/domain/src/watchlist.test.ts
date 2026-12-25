@@ -29,6 +29,11 @@ test('a watchlist matches posted rows by tag, category, or raw payee', () => {
   expect(matchesWatchlist(line(), { tagId: 'market' })).toBe(true);
   expect(matchesWatchlist(line(), { categoryId: 'food' })).toBe(true);
   expect(matchesWatchlist(line(), { payee: 'market stall' })).toBe(true);
+  expect(
+    matchesWatchlist(line({ payee: 'POS 123', merchantName: 'Market Stall' }), {
+      payee: 'market stall',
+    }),
+  ).toBe(true);
   expect(matchesWatchlist(line(), { tagId: 'fuel' })).toBe(false);
   expect(
     matchesWatchlist(line({ reversed: true }), { categoryId: 'food' }),

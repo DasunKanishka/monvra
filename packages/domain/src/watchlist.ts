@@ -4,6 +4,7 @@ import type { BudgetPeriodBounds } from './budget-period.js';
 export type WatchlistActivityLine = BudgetActivityLine & {
   tagIds: string[];
   payee: string;
+  merchantName?: string | null;
 };
 
 export type WatchlistFilter = {
@@ -39,11 +40,15 @@ export function matchesWatchlist(
   if (filter.categoryId && !categoryMatches(line, filter.categoryId)) {
     return false;
   }
-  if (
-    filter.payee &&
-    normalisePayee(line.payee) !== normalisePayee(filter.payee)
-  ) {
-    return false;
+  if (filter.payee) {
+    const wanted = normalisePayee(filter.payee);
+    const payeeMatches = normalisePayee(line.payee) === wanted;
+    const merchantMatches =
+      Boolean(line.merchantName) &&
+      normalisePayee(line.merchantName ?? '') === wanted;
+    if (!payeeMatches && !merchantMatches) {
+      return false;
+    }
   }
   return Boolean(filter.tagId || filter.categoryId || filter.payee);
 }

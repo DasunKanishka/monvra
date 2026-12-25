@@ -201,4 +201,41 @@ export {
   type TaxEstimateResult,
   type TaxRateTable,
 } from './tax-estimate.js';
+export {
+  matchMerchantAlias,
+  normaliseMerchantText,
+  type MerchantAlias,
+} from './merchant.js';
+export {
+  ruleMatches,
+  suggestFromRules,
+  type CategorisationRule,
+  type RuleAction,
+  type RuleCondition,
+  type RuleMatchInput,
+  type RuleSuggestion,
+} from './categorisation-rule.js';
+export {
+  buildReclassificationJournal,
+  canReclassifyCategory,
+  type ReclassificationKind,
+} from './reclassification.js';
+export {
+  budgetAdherenceFactor,
+  cashFlowStabilityFactor,
+  debtToIncomeFactor,
+  emergencyFundFactor,
+  healthScore,
+  savingsRateFactor,
+  type HealthFactor,
+  type HealthScoreResult,
+} from './health-score.js';
+export { deriveInsights, type Insight } from './insights.js';
+export {
+  answerAssistantQuery,
+  parseAssistantQuery,
+  type AssistantAnswer,
+  type AssistantFigures,
+  type AssistantQuery,
+} from './assistant.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';
