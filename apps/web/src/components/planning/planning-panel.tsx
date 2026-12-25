@@ -74,6 +74,14 @@ type PostedTransaction = {
   reversed?: boolean;
 };
 
+type RecurrenceCandidate = {
+  id: string;
+  name: string;
+  cadence: string;
+  amountMinor: number;
+  currency: string;
+};
+
 function money(amountMinor: number, currency: string): string {
   return `${formatMinor(amountMinor, 2)} ${currency}`;
 }
@@ -94,6 +102,9 @@ export function PlanningPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [cashFlow, setCashFlow] = useState<CashFlow | null>(null);
   const [safeToSpend, setSafeToSpend] = useState<SafeToSpend | null>(null);
   const [transactions, setTransactions] = useState<PostedTransaction[]>([]);
+  const [candidates, setCandidates] = useState<RecurrenceCandidate[] | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -194,6 +205,46 @@ export function PlanningPanel({ readOnly = false }: { readOnly?: boolean }) {
     }
   }
 
+  async function runDetection() {
+    setError(null);
+    setPending(true);
+    try {
+      const response = await fetch('/api/planning/recurrence', {
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        setError('Could not run recurrence detection.');
+        return;
+      }
+      const body = (await response.json()) as {
+        candidates: RecurrenceCandidate[];
+      };
+      setCandidates(body.candidates);
+    } catch {
+      setError('Could not run recurrence detection.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function acceptCandidate(candidateId: string) {
+    const accepted = await postJson('/api/planning/recurrence/accept', {
+      candidateId,
+    });
+    if (accepted) {
+      await runDetection();
+    }
+  }
+
+  async function dismissCandidate(candidateId: string) {
+    const dismissed = await postJson('/api/planning/recurrence/dismiss', {
+      candidateId,
+    });
+    if (dismissed) {
+      await runDetection();
+    }
+  }
+
   async function onCreateBill(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -284,6 +335,67 @@ export function PlanningPanel({ readOnly = false }: { readOnly?: boolean }) {
       {empty ? (
         <p className="mt-4 text-muted">No bills, goals, or loans yet.</p>
       ) : null}
+
+      <section className="mt-6" aria-labelledby="planning-detection-heading">
+        <h3
+          id="planning-detection-heading"
+          className="font-serif text-xl text-ink"
+        >
+          Recurring detection
+        </h3>
+        <p className="mt-2 max-w-xl text-sm text-muted">
+          Detection reads posted history and suggests a bill only after you
+          accept it. Past posts stay unlinked until you link them.
+        </p>
+        <div className="mt-3">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => void runDetection()}
+          >
+            Run detection
+          </Button>
+        </div>
+        {candidates && candidates.length === 0 ? (
+          <p className="mt-3 text-muted">No recurring candidates yet.</p>
+        ) : null}
+        {candidates && candidates.length > 0 ? (
+          <ul className="mt-3 flex flex-col gap-3">
+            {candidates.map((candidate) => (
+              <li
+                key={candidate.id}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <span>
+                  {candidate.name} ·{' '}
+                  {money(candidate.amountMinor, candidate.currency)} ·{' '}
+                  {candidate.cadence}
+                </span>
+                {readOnly ? null : (
+                  <>
+                    <Button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => void acceptCandidate(candidate.id)}
+                    >
+                      Accept candidate
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={pending}
+                      onClick={() => void dismissCandidate(candidate.id)}
+                    >
+                      Dismiss candidate
+                    </Button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
 
       {reminders.length > 0 ? (
         <section className="mt-6" aria-labelledby="planning-reminders-heading">

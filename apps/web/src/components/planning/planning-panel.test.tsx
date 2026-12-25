@@ -276,3 +276,204 @@ test('shows goal progress, loan remaining principal, cash-flow columns, and full
   expect(screen.getByText(/safe to spend 190.00 LKR/i)).toBeInTheDocument();
   expect(screen.queryByText(/Reports/)).not.toBeInTheDocument();
 });
+
+function stubPlanningFetch(options?: {
+  candidates?: Array<{
+    id: string;
+    name: string;
+    cadence: string;
+    amountMinor: number;
+    currency: string;
+  }>;
+  bills?: Array<{
+    id: string;
+    name: string;
+    expectedAmountMinor: number;
+    currency: string;
+    cadence: string;
+    nextDueOn: string;
+    occurrences: Array<{
+      id: string;
+      dueOn: string;
+      status: string;
+      expectedAmountMinor: number;
+    }>;
+  }>;
+}) {
+  const bills = options?.bills ?? [];
+  let candidates = options?.candidates ?? [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/planning/recurrence' && !init?.method) {
+        return jsonResponse({ candidates });
+      }
+      if (
+        url === '/api/planning/recurrence/accept' &&
+        init?.method === 'POST'
+      ) {
+        const candidate = candidates[0];
+        if (candidate) {
+          bills.push({
+            id: 'bill-detected',
+            name: candidate.name,
+            expectedAmountMinor: candidate.amountMinor,
+            currency: candidate.currency,
+            cadence: candidate.cadence,
+            nextDueOn: '2026-04-10',
+            occurrences: [
+              {
+                id: 'occ-detected',
+                dueOn: '2026-04-10',
+                status: 'unpaid',
+                expectedAmountMinor: candidate.amountMinor,
+              },
+            ],
+          });
+        }
+        candidates = [];
+        return jsonResponse(bills[0]);
+      }
+      if (
+        url === '/api/planning/recurrence/dismiss' &&
+        init?.method === 'POST'
+      ) {
+        candidates = [];
+        return jsonResponse({ ok: true });
+      }
+      if (url === '/api/planning/bills') {
+        return jsonResponse({ bills });
+      }
+      if (url === '/api/planning/goals') {
+        return jsonResponse({ goals: [] });
+      }
+      if (url === '/api/planning/loans') {
+        return jsonResponse({ loans: [] });
+      }
+      if (url === '/api/planning/reminders') {
+        return jsonResponse({ reminders: [] });
+      }
+      if (url === '/api/planning/cash-flow') {
+        return jsonResponse({
+          startingSpendableMinor: 0,
+          cardLiabilityMinor: 0,
+          months: [],
+        });
+      }
+      if (url === '/api/planning/safe-to-spend') {
+        return jsonResponse({
+          unallocatedMinor: 0,
+          reservedMinor: 0,
+          unpaidBillsMinor: 0,
+          loanPaymentsDueMinor: 0,
+          goalContributionsMinor: 0,
+          coveredByEnvelopeMinor: 0,
+          planningCommitmentsMinor: 0,
+          planningPending: false,
+          safeToSpendMinor: 0,
+        });
+      }
+      if (url === '/api/ledger/transactions') {
+        return jsonResponse({ transactions: [] });
+      }
+      if (url === '/api/preferences') {
+        return jsonResponse({ primaryCurrency: 'LKR' });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+}
+
+test('runs detection and shows an honest empty candidate state', async () => {
+  const user = userEvent.setup();
+  stubPlanningFetch();
+  render(<PlanningPanel />);
+  expect(
+    await screen.findByRole('heading', { name: 'Planning' }),
+  ).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Run detection' }));
+  expect(
+    await screen.findByText(/no recurring candidates yet/i),
+  ).toBeInTheDocument();
+});
+
+test('accepts a detected candidate and shows the created bill', async () => {
+  const user = userEvent.setup();
+  stubPlanningFetch({
+    candidates: [
+      {
+        id: 'payee:dialog:LKR:250000:monthly',
+        name: 'Dialog',
+        cadence: 'monthly',
+        amountMinor: 250000,
+        currency: 'LKR',
+      },
+    ],
+  });
+  render(<PlanningPanel />);
+  expect(
+    await screen.findByRole('heading', { name: 'Planning' }),
+  ).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Run detection' }));
+  expect(
+    await screen.findByText(/Dialog · 2500.00 LKR · monthly/),
+  ).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Accept candidate' }));
+  expect(
+    await screen.findByText(/Dialog · 2500.00 LKR · monthly/),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText('Bill name')).toBeInTheDocument();
+});
+
+test('dismisses a detected candidate', async () => {
+  const user = userEvent.setup();
+  stubPlanningFetch({
+    candidates: [
+      {
+        id: 'payee:dialog:LKR:250000:monthly',
+        name: 'Dialog',
+        cadence: 'monthly',
+        amountMinor: 250000,
+        currency: 'LKR',
+      },
+    ],
+  });
+  render(<PlanningPanel />);
+  await screen.findByRole('heading', { name: 'Planning' });
+  await user.click(screen.getByRole('button', { name: 'Run detection' }));
+  expect(
+    await screen.findByRole('button', { name: 'Dismiss candidate' }),
+  ).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Dismiss candidate' }));
+  expect(
+    await screen.findByText(/no recurring candidates yet/i),
+  ).toBeInTheDocument();
+});
+
+test('read-only planning can run detection and hides accept and dismiss', async () => {
+  const user = userEvent.setup();
+  stubPlanningFetch({
+    candidates: [
+      {
+        id: 'payee:dialog:LKR:250000:monthly',
+        name: 'Dialog',
+        cadence: 'monthly',
+        amountMinor: 250000,
+        currency: 'LKR',
+      },
+    ],
+  });
+  render(<PlanningPanel readOnly />);
+  await screen.findByRole('heading', { name: 'Planning' });
+  await user.click(screen.getByRole('button', { name: 'Run detection' }));
+  expect(
+    await screen.findByText(/Dialog · 2500.00 LKR · monthly/),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Accept candidate' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Dismiss candidate' }),
+  ).not.toBeInTheDocument();
+});
