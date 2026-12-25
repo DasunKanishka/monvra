@@ -1071,3 +1071,521 @@ test('an unreadable required statement field fails closed and posts nothing', as
   });
   expect(await derivedBalance(app, cookies)).toBe(0);
 });
+
+async function syntheticXlsx(options?: {
+  worksheet?: string;
+  extraSheet?: string;
+  date?: string | number | Date;
+  amount?: string | number;
+  description?: string;
+  formulaWithoutCache?: boolean;
+}): Promise<string> {
+  const { default: ExcelJS } = await import('exceljs');
+  const workbook = new ExcelJS.Workbook();
+  if (options?.extraSheet) {
+    workbook.addWorksheet(options.extraSheet);
+  }
+  const sheet = workbook.addWorksheet(options?.worksheet ?? 'Statement');
+  sheet.addRow(['Date', 'Amount', 'Description']);
+  if (options?.formulaWithoutCache) {
+    sheet.getCell('A2').value = options.date ?? '2026-12-23';
+    sheet.getCell('B2').value = { formula: '1+1' };
+    sheet.getCell('C2').value = options.description ?? 'Market';
+  } else {
+    sheet.addRow([
+      options?.date ?? '2026-12-23',
+      options?.amount ?? '-25.00',
+      options?.description ?? 'Market',
+    ]);
+  }
+  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  return buffer.toString('base64');
+}
+
+function crc32(data: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function storedZip(files: Record<string, Buffer>): Buffer {
+  const chunks: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const [name, data] of Object.entries(files)) {
+    const nameBuf = Buffer.from(name, 'utf8');
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt16LE(0, 28);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(0, 12);
+    central.writeUInt16LE(0, 14);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(offset, 42);
+    chunks.push(local, nameBuf, data);
+    centrals.push(central, nameBuf);
+    offset += local.length + nameBuf.length + data.length;
+  }
+  const centralDir = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(0, 4);
+  end.writeUInt16LE(0, 6);
+  const count = Object.keys(files).length;
+  end.writeUInt16LE(count, 8);
+  end.writeUInt16LE(count, 10);
+  end.writeUInt32LE(centralDir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  end.writeUInt16LE(0, 20);
+  return Buffer.concat([...chunks, centralDir, end]);
+}
+
+test('an enrolled user can inspect and preview a mapped LKR XLSX without changing the derived balance', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `import-xlsx-preview-${Date.now()}@example.com`,
+  );
+  const account = await createCashAccount(app, cookies);
+  const contentsBase64 = await syntheticXlsx({ extraSheet: 'Notes' });
+
+  const inspect = await app.request('/api/import/spreadsheet', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      parser: 'xlsx',
+      contentsBase64,
+    }),
+  });
+  expect(inspect.status).toBe(200);
+  expect(await inspect.json()).toEqual({
+    sheets: [
+      { name: 'Notes', headers: [] },
+      { name: 'Statement', headers: ['Date', 'Amount', 'Description'] },
+    ],
+  });
+
+  const preview = await previewStatement(app, cookies, {
+    accountId: account.id,
+    parser: 'xlsx',
+    contentsBase64,
+    worksheet: 'Statement',
+    mapping,
+  });
+  expect(preview.status).toBe(200);
+  const payload = (await preview.json()) as {
+    status: string;
+    parser: string;
+    lines: Array<{
+      description: string;
+      amountMinor: number;
+      postedOn: string;
+    }>;
+  };
+  expect(payload.status).toBe('preview');
+  expect(payload.parser).toBe('xlsx');
+  expect(payload.lines).toEqual([
+    expect.objectContaining({
+      description: 'Market',
+      amountMinor: -2500,
+      postedOn: '2026-12-23',
+    }),
+  ]);
+  expect(await derivedBalance(app, cookies)).toBe(0);
+});
+
+test('an encrypted, macro-bearing, oversized, or XLS workbook fails closed', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `import-xlsx-closed-${Date.now()}@example.com`,
+  );
+  const account = await createCashAccount(app, cookies);
+  const valid = await previewStatement(app, cookies, {
+    accountId: account.id,
+    parser: 'xlsx',
+    contentsBase64: await syntheticXlsx(),
+    mapping,
+  });
+  expect(valid.status).toBe(200);
+  const encrypted = Buffer.concat([
+    Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+    Buffer.alloc(64),
+  ]).toString('base64');
+  const oversized = Buffer.concat([
+    Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+    Buffer.alloc(512 * 1024),
+  ]).toString('base64');
+  const macro = storedZip({
+    '[Content_Types].xml': Buffer.from(
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>',
+    ),
+    'xl/vbaProject.bin': Buffer.from('macro'),
+  }).toString('base64');
+  const xlsx = await syntheticXlsx();
+
+  for (const body of [
+    {
+      accountId: account.id,
+      parser: 'xlsx',
+      contentsBase64: encrypted,
+      mapping,
+    },
+    {
+      accountId: account.id,
+      parser: 'xlsx',
+      contentsBase64: oversized,
+      mapping,
+    },
+    {
+      accountId: account.id,
+      parser: 'xlsx',
+      contentsBase64: macro,
+      mapping,
+    },
+    {
+      accountId: account.id,
+      parser: 'xls',
+      contentsBase64: xlsx,
+      mapping,
+    },
+  ]) {
+    const preview = await previewStatement(app, cookies, body);
+    expect(preview.status).toBe(400);
+  }
+  expect(await derivedBalance(app, cookies)).toBe(0);
+});
+
+test('a spreadsheet formula without a cached value fails closed', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `import-xlsx-formula-${Date.now()}@example.com`,
+  );
+  const account = await createCashAccount(app, cookies);
+  const valid = await previewStatement(app, cookies, {
+    accountId: account.id,
+    parser: 'xlsx',
+    contentsBase64: await syntheticXlsx(),
+    mapping,
+  });
+  expect(valid.status).toBe(200);
+  const preview = await previewStatement(app, cookies, {
+    accountId: account.id,
+    parser: 'xlsx',
+    contentsBase64: await syntheticXlsx({ formulaWithoutCache: true }),
+    mapping,
+  });
+  expect(preview.status).toBe(400);
+  expect(await derivedBalance(app, cookies)).toBe(0);
+});
+
+test('spreadsheet commit posts an LKR expense, reverse restores the balance, and re-import skips duplicates', async () => {
+  const memory = createMemoryFiles();
+  const app = createTestApp(memory.store);
+  const cookies = await enrolledCookies(
+    app,
+    `import-xlsx-commit-${Date.now()}@example.com`,
+  );
+  const account = await createCashAccount(app, cookies);
+  const contentsBase64 = await syntheticXlsx();
+  const preview = await previewStatement(app, cookies, {
+    accountId: account.id,
+    parser: 'xlsx',
+    contentsBase64,
+    mapping,
+  });
+  expect(preview.status).toBe(200);
+  const batch = (await preview.json()) as { id: string };
+  expect(memory.files.size).toBe(1);
+  expect([...memory.files.values()][0]).toBe(contentsBase64);
+  expect(await derivedBalance(app, cookies)).toBe(0);
+
+  const committed = await app.request(
+    `/api/import/batches/${batch.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(committed.status).toBe(200);
+  expect(await derivedBalance(app, cookies)).toBe(-2500);
+  expect(memory.files.size).toBe(0);
+
+  const duplicate = await previewStatement(app, cookies, {
+    accountId: account.id,
+    parser: 'xlsx',
+    contentsBase64,
+    mapping,
+  });
+  expect(duplicate.status).toBe(200);
+  const duplicateBatch = (await duplicate.json()) as {
+    id: string;
+    lines: Array<{ duplicate: boolean }>;
+  };
+  expect(duplicateBatch.lines[0]?.duplicate).toBe(true);
+  const duplicateCommit = await app.request(
+    `/api/import/batches/${duplicateBatch.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(duplicateCommit.status).toBe(200);
+  expect(await derivedBalance(app, cookies)).toBe(-2500);
+
+  const reversed = await app.request(
+    `/api/import/batches/${batch.id}/reverse`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(reversed.status).toBe(200);
+  expect(await derivedBalance(app, cookies)).toBe(0);
+
+  const discardedPreview = await previewStatement(app, cookies, {
+    accountId: account.id,
+    parser: 'xlsx',
+    contentsBase64: await syntheticXlsx({ description: 'Tea' }),
+    mapping,
+  });
+  expect(discardedPreview.status).toBe(200);
+  const discardedBatch = (await discardedPreview.json()) as { id: string };
+  expect(memory.files.size).toBe(1);
+  const discarded = await app.request(
+    `/api/import/batches/${discardedBatch.id}/discard`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(discarded.status).toBe(200);
+  expect(memory.files.size).toBe(0);
+});
+
+test('spreadsheet import stays behind enrollment, viewer, and personal-workspace gates', async () => {
+  const app = createTestApp();
+  const contentsBase64 = await syntheticXlsx();
+  const unauthenticated = await app.request('/api/import/preview', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify({
+      accountId: 'missing',
+      parser: 'xlsx',
+      contentsBase64,
+      mapping,
+    }),
+  });
+  expect(unauthenticated.status).toBe(401);
+
+  const registered = await app.request('/api/auth/sign-up/email', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      email: `import-xlsx-totp-${Date.now()}@example.com`,
+      password,
+    }),
+  });
+  const passwordOnly = await app.request('/api/import/preview', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookieHeader(registered),
+    },
+    body: JSON.stringify({
+      accountId: 'missing',
+      parser: 'xlsx',
+      contentsBase64,
+      mapping,
+    }),
+  });
+  expect(passwordOnly.status).toBe(403);
+
+  const ownerEmail = `import-xlsx-owner-${Date.now()}@example.com`;
+  const viewerEmail = `import-xlsx-viewer-${Date.now()}@example.com`;
+  const strangerEmail = `import-xlsx-stranger-${Date.now()}@example.com`;
+  const ownerCookies = await enrolledCookies(app, ownerEmail);
+  const viewerCookies = await enrolledCookies(app, viewerEmail);
+  const strangerCookies = await enrolledCookies(app, strangerEmail);
+  const ownerAccount = await createCashAccount(app, ownerCookies);
+
+  const created = await app.request('/api/households', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: ownerCookies,
+    },
+    body: JSON.stringify({ name: 'Home' }),
+  });
+  expect(created.status).toBe(200);
+  const household = (await created.json()) as { id: string };
+  const invited = await app.request(
+    `/api/households/${household.id}/invitations`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: ownerCookies,
+      },
+      body: JSON.stringify({ email: viewerEmail, role: 'viewer' }),
+    },
+  );
+  const invitation = (await invited.json()) as { token: string };
+  const accepted = await app.request('/api/households/invitations/accept', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: viewerCookies,
+    },
+    body: JSON.stringify({ token: invitation.token }),
+  });
+  expect(accepted.status).toBe(200);
+
+  const householdAccount = await app.request('/api/ledger/accounts', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: ownerCookies,
+      'x-monvra-workspace': household.id,
+    },
+    body: JSON.stringify({
+      name: 'Household cash',
+      kind: 'cash',
+      currency: 'LKR',
+    }),
+  });
+  expect(householdAccount.status).toBe(200);
+  const householdCash = (await householdAccount.json()) as { id: string };
+
+  const viewerPreview = await app.request('/api/import/preview', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: viewerCookies,
+      'x-monvra-workspace': household.id,
+    },
+    body: JSON.stringify({
+      accountId: householdCash.id,
+      parser: 'xlsx',
+      contentsBase64,
+      mapping,
+    }),
+  });
+  expect(viewerPreview.status).toBe(403);
+
+  const ownerPreview = await app.request('/api/import/preview', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: ownerCookies,
+      'x-monvra-workspace': household.id,
+    },
+    body: JSON.stringify({
+      accountId: householdCash.id,
+      parser: 'xlsx',
+      contentsBase64,
+      mapping,
+    }),
+  });
+  expect(ownerPreview.status).toBe(200);
+  const ownerBatch = (await ownerPreview.json()) as { id: string };
+  const viewerCommit = await app.request(
+    `/api/import/batches/${ownerBatch.id}/commit`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: viewerCookies,
+        'x-monvra-workspace': household.id,
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  expect(viewerCommit.status).toBe(403);
+
+  const owner = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [ownerEmail],
+  );
+  const stolen = await app.request('/api/import/preview', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: strangerCookies,
+      'x-monvra-workspace': `personal-${owner.rows[0]?.id}`,
+    },
+    body: JSON.stringify({
+      accountId: ownerAccount.id,
+      parser: 'xlsx',
+      contentsBase64,
+      mapping,
+    }),
+  });
+  expect(stolen.status).toBe(403);
+});

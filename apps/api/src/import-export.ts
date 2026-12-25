@@ -11,6 +11,7 @@ import {
   type CsvColumnMap,
   type ParsedStatement,
   type ParsedStatementLine,
+  type SpreadsheetColumnMap,
 } from '@monvra/domain';
 import type { FileStore } from '@monvra/infra-files';
 import type { Hono } from 'hono';
@@ -24,6 +25,11 @@ import {
 } from './workspace-access.js';
 import { suggestForImportLine } from './intelligence.js';
 import { logInfo } from './log.js';
+import {
+  inspectSpreadsheet,
+  MAX_SPREADSHEET_BASE64_CHARS,
+  parseSpreadsheetPreview,
+} from './spreadsheet-workbook.js';
 
 const MAX_STATEMENT_CHARS = 512_000;
 
@@ -46,6 +52,19 @@ const previewSchema = z.object({
   parser: z.enum(['csv', 'ofx', 'qfx', 'qif', 'camt053', 'mt940']),
   contents: z.string().min(1).max(MAX_STATEMENT_CHARS),
   mapping: csvMappingSchema.optional(),
+});
+
+const spreadsheetPreviewSchema = z.object({
+  accountId: z.string().min(1).max(128),
+  parser: z.enum(['xls', 'xlsx']),
+  contentsBase64: z.string().min(1).max(MAX_SPREADSHEET_BASE64_CHARS),
+  mapping: csvMappingSchema,
+  worksheet: z.string().min(1).max(128).optional(),
+});
+
+const spreadsheetInspectSchema = z.object({
+  parser: z.enum(['xls', 'xlsx']),
+  contentsBase64: z.string().min(1).max(MAX_SPREADSHEET_BASE64_CHARS),
 });
 
 export function createMemoryFileStore(): FileStore {
@@ -200,11 +219,12 @@ function asSafeInteger(value: string | number): number {
   return parsed;
 }
 
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(value),
-  );
+async function sha256Hex(value: string | Uint8Array): Promise<string> {
+  const source =
+    typeof value === 'string' ? new TextEncoder().encode(value) : value;
+  const bytes = new Uint8Array(source.byteLength);
+  bytes.set(source);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)]
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('');
@@ -383,6 +403,44 @@ export function registerImportRoutes(
     );
   }
 
+  app.post('/api/import/spreadsheet', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return jsonError('invalid_import', 'Statement is invalid', 400);
+    }
+    const parsed = spreadsheetInspectSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError('invalid_import', 'Statement is invalid', 400);
+    }
+    if (!database) {
+      return jsonError('not_found', 'Import is unavailable', 404);
+    }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    try {
+      return c.json(
+        await inspectSpreadsheet({
+          parser: parsed.data.parser,
+          contentsBase64: parsed.data.contentsBase64,
+        }),
+      );
+    } catch {
+      return jsonError('invalid_import', 'Statement is invalid', 400);
+    }
+  });
+
   app.post('/api/import/preview', async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
@@ -394,8 +452,9 @@ export function registerImportRoutes(
     } catch {
       return jsonError('invalid_import', 'Statement is invalid', 400);
     }
-    const parsed = previewSchema.safeParse(body);
-    if (!parsed.success) {
+    const spreadsheet = spreadsheetPreviewSchema.safeParse(body);
+    const text = previewSchema.safeParse(body);
+    if (!spreadsheet.success && !text.success) {
       return jsonError('invalid_import', 'Statement is invalid', 400);
     }
     if (!database) {
@@ -412,26 +471,54 @@ export function registerImportRoutes(
     }
     const userId = access.access.userId;
     const workspaceId = access.access.workspaceId;
-    const account = await loadOwnedAccount(
-      database,
-      workspaceId,
-      parsed.data.accountId,
-    );
+    let accountId: string;
+    if (spreadsheet.success) {
+      accountId = spreadsheet.data.accountId;
+    } else if (text.success) {
+      accountId = text.data.accountId;
+    } else {
+      return jsonError('invalid_import', 'Statement is invalid', 400);
+    }
+    const account = await loadOwnedAccount(database, workspaceId, accountId);
     if (!account) {
       return jsonError('not_found', 'Account not found', 404);
     }
 
     let lines: ParsedStatementLine[];
     let warnings: string[];
+    let storedContents: string;
+    let fileHash: string;
+    let parser: string;
     try {
-      const statement = parseStatementPreview(
-        parsed.data.parser,
-        parsed.data.contents,
-        account.currency,
-        parsed.data.mapping,
-      );
-      lines = statement.lines;
-      warnings = statement.warnings;
+      if (spreadsheet.success) {
+        const statement = await parseSpreadsheetPreview({
+          parser: spreadsheet.data.parser,
+          contentsBase64: spreadsheet.data.contentsBase64,
+          mapping: spreadsheet.data.mapping as SpreadsheetColumnMap,
+          worksheet: spreadsheet.data.worksheet,
+          currency: account.currency,
+        });
+        lines = statement.lines;
+        warnings = [];
+        storedContents = spreadsheet.data.contentsBase64;
+        fileHash = await sha256Hex(statement.bytes);
+        parser = spreadsheet.data.parser;
+      } else {
+        if (!text.success) {
+          throw new Error('Statement is invalid');
+        }
+        const statement = parseStatementPreview(
+          text.data.parser,
+          text.data.contents,
+          account.currency,
+          text.data.mapping,
+        );
+        lines = statement.lines;
+        warnings = statement.warnings;
+        storedContents = text.data.contents;
+        fileHash = await sha256Hex(text.data.contents);
+        parser = text.data.parser;
+      }
       if (lines.some((line) => line.currency !== account.currency)) {
         throw new Error('Statement currency does not match the account');
       }
@@ -445,7 +532,6 @@ export function registerImportRoutes(
       account.id,
     );
     const batchId = crypto.randomUUID();
-    const fileHash = await sha256Hex(parsed.data.contents);
     const client = await database.connect();
     try {
       await client.query('BEGIN');
@@ -459,7 +545,7 @@ export function registerImportRoutes(
           workspaceId,
           account.id,
           fileHash,
-          parsed.data.parser,
+          parser,
           warnings.join('\n'),
         ],
       );
@@ -499,10 +585,10 @@ export function registerImportRoutes(
       client.release();
     }
 
-    await files.put(statementKey(workspaceId, batchId), parsed.data.contents);
+    await files.put(statementKey(workspaceId, batchId), storedContents);
     logInfo('import.preview', {
       batchId,
-      parser: parsed.data.parser,
+      parser,
       lineCount: lines.length,
     });
     const payload = await serializeBatch(

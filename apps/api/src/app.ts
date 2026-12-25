@@ -812,6 +812,9 @@ export function createApp({
     app.post('/api/ledger/reconciliations/:id/finish', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
+    app.post('/api/import/spreadsheet', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
     app.post('/api/import/preview', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
