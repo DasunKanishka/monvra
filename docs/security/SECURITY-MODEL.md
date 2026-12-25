@@ -1,6 +1,6 @@
 # Security model
 
-Status: identity, FX, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, and developer-platform draft. This is not a completed production security review.
+Status: identity, FX, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform, and spreadsheet-import draft. This is not a completed production security review.
 
 ## Assets
 
@@ -31,6 +31,7 @@ Current assets include account credentials, session cookies, TOTP secrets, backu
 - API keys are hashed with SHA-256. The plaintext key is returned once. Later lists show the prefix and never the hash. Webhook signing secrets are stored so later deliveries can be HMAC-signed and are never returned again. Webhook URLs are untrusted: private, link-local, and metadata addresses are refused after host resolution, and redirects onto a refused address are not followed.
 - Posted journals stay immutable. Corrections write reversing journals. Category corrections write a reclassification journal and leave the original journal posted. Reconciliation does not invent a balancing transaction. Import reverse writes reversing journals and leaves posted history in place.
 - Preview stores a batch and may keep the raw statement until commit or discard. Preview does not change derived balances. After commit or discard, the raw statement file is deleted.
+- Spreadsheet preview accepts base64 XLSX bytes up to 512 KiB decoded. Inspect lists worksheets and headers and writes no batch. XLS, encrypted, macro-bearing, unreadable, and oversized workbooks fail closed. Spreadsheet import reuses enrolled-session, workspace, and write-role gates.
 - Duplicate import fingerprints are unique per financial account. Re-import skips those lines and does not change balances.
 - Restore of a Monvra JSON books export is allowed only when the owner has no financial accounts. Restore remaps rows onto the signed-in owner and does not invent sample books.
 - Import does not request or store bank credentials.
@@ -47,7 +48,7 @@ Current assets include account credentials, session cookies, TOTP secrets, backu
 
 ## Deferred controls
 
-File-upload scanning, independent tested backups, automatic FX ingestion, PDF import, spreadsheet import, later-module public routes, OAuth apps, a paid API gateway, reliable Workers webhook delivery, and production deploy hardening belong to later modules. Do not treat this build as a production launch.
+File-upload scanning, independent tested backups, automatic FX ingestion, PDF import, later-module public routes, OAuth apps, a paid API gateway, reliable Workers webhook delivery, and production deploy hardening belong to later modules. Remaining product modules after spreadsheet import are third-party migration, recurrence detection, loan payoff, long-term planning, and report downloads. Hardening stays last. Do not treat this build as a production launch.
 
 Email verification, password-reset mail, and invite mail stay unavailable until a sending domain is authorised. The UI does not claim delivery.
 

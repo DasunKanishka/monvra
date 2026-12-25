@@ -17,6 +17,7 @@ Legend:
 - `reporting` — present in the reporting module
 - `household` — present in the household module
 - `developer-platform` — present in the developer-platform module
+- `spreadsheet-import` — present in the spreadsheet-import module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -33,7 +34,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | D1 and file-adapter plumbing | foundation |
 | Wrangler config for a free hostname, not deployed | foundation |
 | Design tokens, light and dark themes | foundation |
-| App shell with signed-in financial modules | foundation, identity, fx, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform |
+| App shell with signed-in financial modules | foundation, identity, fx, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform, spreadsheet-import |
 | PWA manifest and service worker for the shell | foundation |
 | Security headers and CSP | foundation |
 | AGPLv3 licence and Corresponding Source offer | foundation |
@@ -81,7 +82,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | A4 | Watchlists and tags | FEASIBLE | budgeting |
 | A5 | Multi-currency support | CONDITIONAL | fx covers the manual catalogue, user-entered rates, and conversion; ledger posts with stored FX snapshots; automatic reference-rate feeds remain not started |
 | B1 | Automated bank aggregation | FUTURE | excluded |
-| B2 | File imports and exports | FEASIBLE | import-export covers CSV mapping, OFX, QFX, QIF, CAMT.053, MT940, and CSV or JSON download; PDF and spreadsheet import remain deferred |
+| B2 | File imports and exports | FEASIBLE | import-export covers CSV mapping, OFX, QFX, QIF, CAMT.053, MT940, and CSV or JSON download; spreadsheet-import covers mapped XLSX through the same preview and commit path; XLS fails closed because the verified library does not document XLS read; PDF import remains deferred |
 | B3 | Migration tools | FEASIBLE | incomplete: Monvra JSON restore into an empty workspace is present; Actual and Firefly migration remain deferred |
 | B4 | Double-entry bookkeeping | FEASIBLE | ledger |
 | B5 | Transaction management | FEASIBLE | ledger |
