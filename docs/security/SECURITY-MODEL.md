@@ -1,6 +1,6 @@
 # Security model
 
-Status: identity, FX, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform, and spreadsheet-import draft. This is not a completed production security review.
+Status: identity, FX, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform, spreadsheet-import, and third-party-migration draft. This is not a completed production security review.
 
 ## Assets
 
@@ -32,8 +32,10 @@ Current assets include account credentials, session cookies, TOTP secrets, backu
 - Posted journals stay immutable. Corrections write reversing journals. Category corrections write a reclassification journal and leave the original journal posted. Reconciliation does not invent a balancing transaction. Import reverse writes reversing journals and leaves posted history in place.
 - Preview stores a batch and may keep the raw statement until commit or discard. Preview does not change derived balances. After commit or discard, the raw statement file is deleted.
 - Spreadsheet preview accepts base64 XLSX bytes up to 512 KiB decoded. Inspect lists worksheets and headers and writes no batch. XLS, encrypted, macro-bearing, unreadable, and oversized workbooks fail closed. Spreadsheet import reuses enrolled-session, workspace, and write-role gates.
+- Migration preview accepts an Actual zip up to 8 MiB decoded or Firefly CSV parts within the 512,000-character statement cap. Preview writes no journal and creates no account. Commit is allowed only in an empty selected workspace. Encrypted, incomplete, unreadable, and oversized Actual zips fail closed. Raw migration bytes are deleted after commit or discard. Migration reuses enrolled-session, workspace, and write-role gates.
 - Duplicate import fingerprints are unique per financial account. Re-import skips those lines and does not change balances.
 - Restore of a Monvra JSON books export is allowed only when the owner has no financial accounts. Restore remaps rows onto the signed-in owner and does not invent sample books.
+- Actual and Firefly migration is allowed only when the selected workspace has no financial accounts. Unsupported rules, bills, goals, loans, and other fields are reported and not imported.
 - Import does not request or store bank credentials.
 - Ledger audit events record account create, posting, reversal, and reconciliation finish without storing payees, notes, or balances. Import audit events record batch commit and reverse without writing statement bodies, payees, or balances. Budget audit events record envelope allocation, transfer, and period close without writing amounts, payees, or tag names into routine logs. Planning audit events record bill, goal, loan, link, and skip changes without writing payees, notes, balances, or commitment names into routine logs. Investment audit events record portfolio, security, price, and trade changes without writing security names, tickers, quantities, prices, balances, or notes into routine logs. Business audit events record profile, client, invoice, mileage, and tax-table changes without writing business names, client names, invoice notes, mileage purposes, balances, or notes into routine logs. Intelligence audit events record merchant, rule, correction, and snapshot changes without writing payees, raw descriptions, merchant names, rule text, assistant questions, balances, or notes into routine logs.
 - FX rates are manual or user-override only. This build does not scrape CBSL or call a paid FX API.
@@ -48,7 +50,7 @@ Current assets include account credentials, session cookies, TOTP secrets, backu
 
 ## Deferred controls
 
-File-upload scanning, independent tested backups, automatic FX ingestion, PDF import, later-module public routes, OAuth apps, a paid API gateway, reliable Workers webhook delivery, and production deploy hardening belong to later modules. Remaining product modules after spreadsheet import are third-party migration, recurrence detection, loan payoff, long-term planning, and report downloads. Hardening stays last. Do not treat this build as a production launch.
+File-upload scanning, independent tested backups, automatic FX ingestion, PDF import, later-module public routes, OAuth apps, a paid API gateway, reliable Workers webhook delivery, and production deploy hardening belong to later modules. Remaining product modules after third-party migration are recurrence detection, loan payoff, long-term planning, and report downloads. Hardening stays last. Do not treat this build as a production launch.
 
 Email verification, password-reset mail, and invite mail stay unavailable until a sending domain is authorised. The UI does not claim delivery.
 
