@@ -313,6 +313,74 @@ function convertCommitmentAmount(
   return converted.amountMinor;
 }
 
+export async function createPlanningBill(
+  database: Pool,
+  input: {
+    userId: string;
+    workspaceId: string;
+    name: string;
+    expectedAmountMinor: number;
+    currency: string;
+    cadence: RecurrenceCadence;
+    nextDueOn: string;
+    categoryId?: string | null;
+    sourceAccountId?: string | null;
+    envelopeId?: string | null;
+  },
+) {
+  const prefs = await ownerPrefs(database, input.userId);
+  const id = crypto.randomUUID();
+  await database.query(
+    `INSERT INTO "recurring_bill"
+      (id, "userId", name, "expectedAmountMinor", currency, cadence, "nextDueOn",
+       "categoryId", "sourceAccountId", "envelopeId", "workspaceId")
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    [
+      id,
+      input.userId,
+      input.name,
+      input.expectedAmountMinor,
+      input.currency,
+      input.cadence,
+      input.nextDueOn,
+      input.categoryId ?? null,
+      input.sourceAccountId ?? null,
+      input.envelopeId ?? null,
+      input.workspaceId,
+    ],
+  );
+  const untilOn = addMonthsOn(prefs.todayOn, 12);
+  const dates = occurrenceDatesUntil({
+    nextDueOn: input.nextDueOn,
+    cadence: input.cadence,
+    untilOn: input.nextDueOn > untilOn ? input.nextDueOn : untilOn,
+  });
+  for (const dueOn of dates) {
+    await database.query(
+      `INSERT INTO "bill_occurrence"
+        (id, "userId", "billId", "dueOn", "expectedAmountMinor", status, "workspaceId")
+       VALUES ($1, $2, $3, $4, $5, 'unpaid', $6)`,
+      [
+        crypto.randomUUID(),
+        input.userId,
+        id,
+        dueOn,
+        input.expectedAmountMinor,
+        input.workspaceId,
+      ],
+    );
+  }
+  await audit(
+    database,
+    input.userId,
+    'planning.bill.create',
+    'recurring_bill',
+    id,
+    input.workspaceId,
+  );
+  return loadBill(database, input.workspaceId, id);
+}
+
 async function loadBill(database: Pool, workspaceId: string, billId: string) {
   const bill = await database.query<{
     id: string;
@@ -564,6 +632,11 @@ export async function loadOwnerPlanningExport(
      FROM "loan_payment" WHERE "workspaceId" = $1 ORDER BY "dueOn", id`,
     [workspaceId],
   );
+  const dismissals = await database.query(
+    `SELECT id, "groupKey", "amountMinor", currency, cadence, "evidenceIds", "createdAt"
+     FROM "recurrence_dismissal" WHERE "workspaceId" = $1 ORDER BY "createdAt", id`,
+    [workspaceId],
+  );
   return {
     recurringBills: bills.rows,
     billOccurrences: occurrences.rows,
@@ -571,6 +644,7 @@ export async function loadOwnerPlanningExport(
     goalContributions: contributions.rows,
     loans: loans.rows,
     loanPayments: payments.rows,
+    recurrenceDismissals: dismissals.rows,
   };
 }
 
@@ -792,57 +866,19 @@ export function registerPlanningRoutes(
     if (!isCurrencyCode(currency)) {
       return jsonError('invalid_request', 'Bill currency is invalid', 400);
     }
-    const id = crypto.randomUUID();
-    await database.query(
-      `INSERT INTO "recurring_bill"
-        (id, "userId", name, "expectedAmountMinor", currency, cadence, "nextDueOn",
-         "categoryId", "sourceAccountId", "envelopeId", "workspaceId")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [
-        id,
-        userId,
-        parsed.data.name,
-        parsed.data.expectedAmountMinor,
-        currency,
-        parsed.data.cadence,
-        parsed.data.nextDueOn,
-        parsed.data.categoryId ?? null,
-        parsed.data.sourceAccountId ?? null,
-        parsed.data.envelopeId ?? null,
-        workspaceId,
-      ],
-    );
-    const untilOn = addMonthsOn(prefs.todayOn, 12);
-    const dates = occurrenceDatesUntil({
-      nextDueOn: parsed.data.nextDueOn,
-      cadence: parsed.data.cadence,
-      untilOn:
-        parsed.data.nextDueOn > untilOn ? parsed.data.nextDueOn : untilOn,
-    });
-    for (const dueOn of dates) {
-      await database.query(
-        `INSERT INTO "bill_occurrence"
-          (id, "userId", "billId", "dueOn", "expectedAmountMinor", status, "workspaceId")
-         VALUES ($1, $2, $3, $4, $5, 'unpaid', $6)`,
-        [
-          crypto.randomUUID(),
-          userId,
-          id,
-          dueOn,
-          parsed.data.expectedAmountMinor,
-          workspaceId,
-        ],
-      );
-    }
-    await audit(
-      database,
+    const bill = await createPlanningBill(database, {
       userId,
-      'planning.bill.create',
-      'recurring_bill',
-      id,
       workspaceId,
-    );
-    return c.json(await loadBill(database, workspaceId, id));
+      name: parsed.data.name,
+      expectedAmountMinor: parsed.data.expectedAmountMinor,
+      currency,
+      cadence: parsed.data.cadence,
+      nextDueOn: parsed.data.nextDueOn,
+      categoryId: parsed.data.categoryId ?? null,
+      sourceAccountId: parsed.data.sourceAccountId ?? null,
+      envelopeId: parsed.data.envelopeId ?? null,
+    });
+    return c.json(bill);
   });
 
   app.post('/api/planning/occurrences/:id/skip', async (c) => {

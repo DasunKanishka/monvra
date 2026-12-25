@@ -196,6 +196,7 @@ export async function reassignHouseholdActor(
     'transaction_merchant',
     'category_correction',
     'health_score_snapshot',
+    'recurrence_dismissal',
   ];
   for (const table of tables) {
     await database.query(

@@ -121,6 +121,7 @@ test('planning requests fail closed without auth', async () => {
   });
 
   const listed = await app.request('/api/planning/bills');
+  const recurrence = await app.request('/api/planning/recurrence');
   const created = await app.request('/api/planning/bills', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -133,6 +134,7 @@ test('planning requests fail closed without auth', async () => {
   });
 
   expect(listed.status).toBe(401);
+  expect(recurrence.status).toBe(401);
   expect(created.status).toBe(401);
 });
 
