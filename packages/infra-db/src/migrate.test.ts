@@ -29,7 +29,8 @@ function sqlBeforeLedger(
         migration.id !== '0010_investments' &&
         migration.id !== '0011_business' &&
         migration.id !== '0012_intelligence' &&
-        migration.id !== '0013_household',
+        migration.id !== '0013_household' &&
+        migration.id !== '0014_developer_platform',
     )
     .map((migration) => migration.sql)
     .join('\n');
@@ -306,6 +307,30 @@ test('household migrations create workspace tables and backfill without sample i
   expect(beforePostgres).not.toMatch(/create table if not exists "workspace"/i);
 });
 
+test('developer-platform migrations create hashed keys and webhook logs with no samples', () => {
+  const postgres = POSTGRES_MIGRATIONS.find(
+    (migration) => migration.id === '0014_developer_platform',
+  );
+  const d1 = D1_MIGRATIONS.find(
+    (migration) => migration.id === '0014_developer_platform',
+  );
+
+  expect(postgres).toBeDefined();
+  expect(d1).toBeDefined();
+
+  for (const sql of [postgres!.sql, d1!.sql]) {
+    expect(sql).toMatch(/create table if not exists "api_key"/i);
+    expect(sql).toMatch(/create table if not exists "webhook_endpoint"/i);
+    expect(sql).toMatch(/create table if not exists "webhook_event"/i);
+    expect(sql).toMatch(/"keyHash"/i);
+    expect(sql).toMatch(/"prefix"/i);
+    expect(sql).not.toMatch(/"plaintext"/i);
+    expect(sql).not.toMatch(/insert into "api_key"/i);
+    expect(sql).not.toMatch(/insert into "webhook_endpoint"/i);
+    expect(sql).not.toMatch(/insert into "webhook_event"/i);
+  }
+});
+
 test('applies pending migrations once', async () => {
   const applied: string[] = [];
   const statements: string[] = [];
@@ -337,6 +362,7 @@ test('applies pending migrations once', async () => {
     '0011_business',
     '0012_intelligence',
     '0013_household',
+    '0014_developer_platform',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
@@ -351,6 +377,7 @@ test('applies pending migrations once', async () => {
   expect(statements[10]).toContain('business_profile');
   expect(statements[11]).toContain('merchant');
   expect(statements[12]).toContain('workspace_membership');
+  expect(statements[13]).toContain('api_key');
 
   statements.length = 0;
   await applyMigrations(
@@ -380,6 +407,7 @@ test('applies pending migrations once', async () => {
     '0011_business',
     '0012_intelligence',
     '0013_household',
+    '0014_developer_platform',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');
