@@ -16,6 +16,7 @@ Legend:
 - `intelligence` — present in the intelligence module
 - `reporting` — present in the reporting module
 - `household` — present in the household module
+- `developer-platform` — present in the developer-platform module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -32,7 +33,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | D1 and file-adapter plumbing | foundation |
 | Wrangler config for a free hostname, not deployed | foundation |
 | Design tokens, light and dark themes | foundation |
-| App shell with unavailable later modules | foundation |
+| App shell with signed-in financial modules | foundation, identity, fx, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform |
 | PWA manifest and service worker for the shell | foundation |
 | Security headers and CSP | foundation |
 | AGPLv3 licence and Corresponding Source offer | foundation |
@@ -68,6 +69,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Intelligence records in account export and deletion | intelligence |
 | Filtered report tables, charts, heatmap, comparison, and CSV or JSON report downloads | reporting |
 | Personal workspaces, empty households, invitations, roles, comments, and workspace-scoped books | household |
+| Hashed API keys, versioned ledger API, HMAC webhooks, and OpenAPI docs | developer-platform |
 
 ## Product brief
 
@@ -96,7 +98,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | E2 | Conversational assistant | CONDITIONAL | intelligence covers the rule-based assistant; generative answers remain unavailable |
 | E3 | Financial health score | FEASIBLE | intelligence |
 | E4 | Reporting and visual analytics | FEASIBLE | reporting covers date, account, category, and tag filters, numeric tables, category chart, daily expense heatmap, prior-range comparison, reused budget, planning, investment, and business figures, and CSV or JSON downloads; PDF and XLSX remain unclaimed |
-| E5 | Self-hosting, security, and APIs | FEASIBLE | foundation covers self-host plumbing; identity covers accounts, sessions, and auth rate limits |
+| E5 | Self-hosting, security, and APIs | FEASIBLE | foundation covers self-host plumbing; identity covers accounts, sessions, and auth rate limits; developer-platform covers hashed API keys, the versioned ledger API, HMAC webhooks, and OpenAPI docs; independent backups and production deploy remain later |
 
 ## Platform
 
