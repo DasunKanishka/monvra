@@ -8,6 +8,7 @@ import { BusinessPanel } from '../components/business/business-panel';
 import { IntelligencePanel } from '../components/intelligence/intelligence-panel';
 import { ReportsPanel } from '../components/reporting/reports-panel';
 import { ImportPanel } from '../components/import/import-panel';
+import { DeveloperPlatformPanel } from '../components/developer-platform/developer-platform-panel';
 import {
   HouseholdPanel,
   type WorkspaceSummary,
@@ -36,7 +37,7 @@ import {
 import { ThemeProvider } from '../theme/theme-provider';
 import { ThemeToggle } from '../theme/theme-toggle';
 
-const unavailableModules = ['Developer-platform'];
+const unavailableModules: string[] = [];
 
 export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -159,15 +160,22 @@ export function App() {
             <a href="#household" className="pl-3 text-sm text-ink">
               Household
             </a>
+            <a href="#developer-platform" className="pl-3 text-sm text-ink">
+              Developer-platform
+            </a>
             <a href="#rate-book" className="pl-3 text-sm text-ink">
               FX rates
             </a>
-            <p className="pl-3 text-sm text-muted">Later modules</p>
-            <ul className="flex flex-col gap-1 pl-3 text-sm text-muted">
-              {unavailableModules.map((moduleName) => (
-                <li key={moduleName}>{moduleName} — unavailable</li>
-              ))}
-            </ul>
+            {unavailableModules.length > 0 ? (
+              <>
+                <p className="pl-3 text-sm text-muted">Later modules</p>
+                <ul className="flex flex-col gap-1 pl-3 text-sm text-muted">
+                  {unavailableModules.map((moduleName) => (
+                    <li key={moduleName}>{moduleName} — unavailable</li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
           </nav>
           <main id="content" className="flex flex-col gap-6">
             {loading ? <LoadingState label="Checking session" /> : null}
@@ -232,6 +240,7 @@ export function App() {
                     ? { currentEmail: session.user.email }
                     : {})}
                 />
+                <DeveloperPlatformPanel />
                 <div key={surfaceKey} className="flex flex-col gap-6">
                   <AccountList readOnly={workspaceReadOnly} />
                   <TransactionForm readOnly={workspaceReadOnly} />

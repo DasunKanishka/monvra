@@ -101,7 +101,7 @@ test('signed-in users without TOTP cannot open the workspace and can log out', a
   expect(screen.getByRole('link', { name: 'Reports' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Household' })).toBeInTheDocument();
   expect(
-    screen.getByText(/Developer-platform — unavailable/),
+    screen.getByRole('link', { name: 'Developer-platform' }),
   ).toBeInTheDocument();
   expect(screen.queryByText(/Household — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
@@ -247,6 +247,12 @@ test('the signed-in shell shows no fake finance figures', async () => {
             },
           ],
         });
+      }
+      if (url === '/api/developer-platform/keys') {
+        return jsonResponse({ keys: [] });
+      }
+      if (url === '/api/developer-platform/webhooks') {
+        return jsonResponse({ webhooks: [] });
       }
       if (url === '/api/ledger/accounts') {
         return jsonResponse({ accounts: [] });
@@ -435,7 +441,10 @@ test('the signed-in shell shows no fake finance figures', async () => {
     await screen.findByRole('heading', { name: 'Household' }),
   ).toBeInTheDocument();
   expect(
-    screen.getByText(/Developer-platform — unavailable/),
+    screen.getByRole('link', { name: 'Developer-platform' }),
+  ).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'Developer-platform' }),
   ).toBeInTheDocument();
   expect(screen.queryByText(/Household — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();

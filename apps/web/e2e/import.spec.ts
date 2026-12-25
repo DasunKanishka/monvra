@@ -94,7 +94,7 @@ test('enrolled user imports a synthetic LKR CSV, skips duplicates, and reverses 
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
   await expect(
-    page.getByText(/Developer-platform — unavailable/),
+    page.getByRole('link', { name: 'Developer-platform' }),
   ).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
 
@@ -138,7 +138,7 @@ test('enrolled user imports a synthetic LKR CSV, skips duplicates, and reverses 
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
   await expect(
-    page.getByText(/Developer-platform — unavailable/),
+    page.getByRole('link', { name: 'Developer-platform' }),
   ).toBeVisible();
   await expectNoSeriousAxeViolations(page);
 
@@ -156,6 +156,6 @@ test('enrolled user imports a synthetic LKR CSV, skips duplicates, and reverses 
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
   await expect(
-    page.getByText(/Developer-platform — unavailable/),
+    page.getByRole('link', { name: 'Developer-platform' }),
   ).toBeVisible();
 });

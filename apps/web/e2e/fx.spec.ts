@@ -87,7 +87,7 @@ test('enrolled user records a rate, converts an amount, and sees empty books', a
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
   await expect(
-    page.getByText(/Developer-platform — unavailable/),
+    page.getByRole('link', { name: 'Developer-platform' }),
   ).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
   await expect(page.getByText(/No rates recorded yet/i)).toBeVisible();

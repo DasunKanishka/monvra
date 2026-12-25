@@ -111,7 +111,7 @@ test('two enrolled users share a household LKR expense according to role', async
   await enrollFromRegister(owner, ownerEmail, 'Owner');
   await expect(owner.getByRole('link', { name: 'Household' })).toBeVisible();
   await expect(
-    owner.getByText(/Developer-platform — unavailable/),
+    owner.getByRole('link', { name: 'Developer-platform' }),
   ).toBeVisible();
 
   await owner.getByRole('link', { name: 'Accounts' }).click();
@@ -216,7 +216,7 @@ test('two enrolled users share a household LKR expense according to role', async
   await owner.getByRole('link', { name: 'Household' }).click();
   await expectNoSeriousAxeViolations(owner);
   await expect(
-    owner.getByText(/Developer-platform — unavailable/),
+    owner.getByRole('link', { name: 'Developer-platform' }),
   ).toBeVisible();
 
   await ownerContext.close();

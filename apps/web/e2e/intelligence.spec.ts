@@ -99,7 +99,7 @@ test('enrolled user accepts a category suggestion without changing cash', async 
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
   await expect(
-    page.getByText(/Developer-platform — unavailable/),
+    page.getByRole('link', { name: 'Developer-platform' }),
   ).toBeVisible();
   await expect(
     page.getByText(/no merchants, rules, or suggestions yet/i),
@@ -176,7 +176,7 @@ test('enrolled user accepts a category suggestion without changing cash', async 
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
   await expect(
-    page.getByText(/Developer-platform — unavailable/),
+    page.getByRole('link', { name: 'Developer-platform' }),
   ).toBeVisible();
 
   await expectNoSeriousAxeViolations(page);
