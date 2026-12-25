@@ -28,7 +28,8 @@ function sqlBeforeLedger(
         migration.id !== '0009_planning' &&
         migration.id !== '0010_investments' &&
         migration.id !== '0011_business' &&
-        migration.id !== '0012_intelligence',
+        migration.id !== '0012_intelligence' &&
+        migration.id !== '0013_household',
     )
     .map((migration) => migration.sql)
     .join('\n');
@@ -274,6 +275,37 @@ test('intelligence migrations create owner-scoped tables and no sample inserts',
   expect(beforePostgres).not.toMatch(/create table if not exists "merchant"/i);
 });
 
+test('household migrations create workspace tables and backfill without sample inserts', () => {
+  const postgres = POSTGRES_MIGRATIONS.find(
+    (migration) => migration.id === '0013_household',
+  );
+  const d1 = D1_MIGRATIONS.find(
+    (migration) => migration.id === '0013_household',
+  );
+
+  expect(postgres).toBeDefined();
+  expect(d1).toBeDefined();
+
+  for (const sql of [postgres!.sql, d1!.sql]) {
+    expect(sql).toMatch(/create table if not exists "workspace"/i);
+    expect(sql).toMatch(/create table if not exists "workspace_membership"/i);
+    expect(sql).toMatch(/create table if not exists "workspace_invitation"/i);
+    expect(sql).toMatch(/create table if not exists "transaction_comment"/i);
+    expect(sql).toMatch(/"workspaceId"/i);
+    expect(sql).toMatch(/personal/i);
+    expect(sql).not.toMatch(/insert into "workspace_invitation"/i);
+    expect(sql).not.toMatch(/insert into "transaction_comment"/i);
+    expect(sql).not.toMatch(/insert into "financial_account"/i);
+  }
+
+  const beforePostgres = POSTGRES_MIGRATIONS.filter(
+    (migration) => migration.id !== '0013_household',
+  )
+    .map((migration) => migration.sql)
+    .join('\n');
+  expect(beforePostgres).not.toMatch(/create table if not exists "workspace"/i);
+});
+
 test('applies pending migrations once', async () => {
   const applied: string[] = [];
   const statements: string[] = [];
@@ -304,6 +336,7 @@ test('applies pending migrations once', async () => {
     '0010_investments',
     '0011_business',
     '0012_intelligence',
+    '0013_household',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
@@ -317,6 +350,7 @@ test('applies pending migrations once', async () => {
   expect(statements[9]).toContain('investment_portfolio');
   expect(statements[10]).toContain('business_profile');
   expect(statements[11]).toContain('merchant');
+  expect(statements[12]).toContain('workspace_membership');
 
   statements.length = 0;
   await applyMigrations(
@@ -345,6 +379,7 @@ test('applies pending migrations once', async () => {
     '0010_investments',
     '0011_business',
     '0012_intelligence',
+    '0013_household',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');
