@@ -174,3 +174,68 @@ test('enrolled user links a posted LKR payment to a monthly bill', async ({
 
   await expectNoSeriousAxeViolations(page);
 });
+
+test('enrolled user detects and accepts a monthly LKR bill from posted history', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120000);
+  const email = `recurrence-e2e-${testInfo.project.name}-${Date.now()}@example.com`;
+  await enrollFromRegister(page, email);
+
+  await page.getByRole('link', { name: 'Accounts' }).click();
+  await page.getByLabel('Account name').fill('Cash tin');
+  await page.getByLabel('Account kind').selectOption('cash');
+  await page.getByLabel('Account currency').selectOption('LKR');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText(/Cash tin · LKR · 0.00/).first()).toBeVisible();
+
+  await page.getByRole('link', { name: 'Transactions' }).click();
+  const transactions = page.locator('#transactions');
+  await transactions
+    .getByLabel('Transaction kind')
+    .selectOption('opening_balance');
+  await transactions.getByLabel('Date', { exact: true }).fill('2026-01-01');
+  await transactions.getByLabel('Transaction amount').fill('1000.00');
+  await transactions.getByRole('button', { name: 'Post transaction' }).click();
+  await expect(
+    page.getByText(/Cash tin · LKR · 1000.00/).first(),
+  ).toBeVisible();
+
+  const balancesAfterPost = ['975.00', '950.00', '925.00'];
+  for (const [index, date] of [
+    '2026-01-10',
+    '2026-02-10',
+    '2026-03-10',
+  ].entries()) {
+    await transactions.getByLabel('Transaction kind').selectOption('expense');
+    await transactions.getByLabel('Date', { exact: true }).fill(date);
+    await transactions.getByLabel('Transaction amount').fill('25.00');
+    await transactions.getByLabel('Payee').fill('Dialog');
+    await transactions
+      .getByRole('button', { name: 'Post transaction' })
+      .click();
+    await expect(
+      page
+        .getByText(new RegExp(`Cash tin · LKR · ${balancesAfterPost[index]}`))
+        .first(),
+    ).toBeVisible();
+  }
+
+  await page.getByRole('link', { name: 'Planning' }).click();
+  const planning = page.locator('#planning');
+  await planning.getByRole('button', { name: 'Run detection' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(
+    planning.getByText(/Dialog · 25.00 LKR · monthly/),
+  ).toBeVisible();
+  await planning.getByRole('button', { name: 'Accept candidate' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(
+    planning.getByText(/Dialog · 25.00 LKR · monthly/),
+  ).toBeVisible();
+  await expect(planning.getByText(/2026-04-10 · unpaid/)).toBeVisible();
+  await expect(page.getByText(/Cash tin · LKR · 925.00/).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
+
+  await expectNoSeriousAxeViolations(page);
+});
