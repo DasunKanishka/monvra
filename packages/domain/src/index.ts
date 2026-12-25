@@ -238,4 +238,33 @@ export {
   type AssistantFigures,
   type AssistantQuery,
 } from './assistant.js';
+export {
+  expenseDeltaMinor,
+  includeInIncomeExpenseReport,
+  type ReportInclusionInput,
+  type ReportKind,
+} from './report-inclusion.js';
+export {
+  incomeExpenseTotals,
+  matchesReportFilter,
+  spendByCategory,
+  type CategorySpendRow,
+  type ReportFilter,
+  type ReportLine,
+  type ReportSplit,
+} from './report-filter.js';
+export {
+  addReportDays,
+  compareReportRanges,
+  currentMonthRange,
+  dailyExpenseHeatmap,
+  inclusiveReportDays,
+  previousEqualLengthRange,
+  type HeatmapCell,
+} from './report-range.js';
+export {
+  convertReportAmount,
+  type ConvertedReportAmount,
+  type ReportFxSnapshot,
+} from './report-fx.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';
