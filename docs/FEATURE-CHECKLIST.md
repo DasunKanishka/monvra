@@ -14,6 +14,7 @@ Legend:
 - `investments` — present in the investments module
 - `business` — present in the business module
 - `intelligence` — present in the intelligence module
+- `reporting` — present in the reporting module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -64,6 +65,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Business records in account export and deletion | business |
 | Merchants, rules, suggestions, reclassification, health score, insights, and rule-based assistant | intelligence |
 | Intelligence records in account export and deletion | intelligence |
+| Filtered report tables, charts, heatmap, comparison, and CSV or JSON report downloads | reporting |
 
 ## Product brief
 
@@ -91,7 +93,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | E1 | Household collaboration | FEASIBLE | not started |
 | E2 | Conversational assistant | CONDITIONAL | intelligence covers the rule-based assistant; generative answers remain unavailable |
 | E3 | Financial health score | FEASIBLE | intelligence |
-| E4 | Reporting and visual analytics | FEASIBLE | not started |
+| E4 | Reporting and visual analytics | FEASIBLE | reporting covers date, account, category, and tag filters, numeric tables, category chart, daily expense heatmap, prior-range comparison, reused budget, planning, investment, and business figures, and CSV or JSON downloads; PDF and XLSX remain unclaimed |
 | E5 | Self-hosting, security, and APIs | FEASIBLE | foundation covers self-host plumbing; identity covers accounts, sessions, and auth rate limits |
 
 ## Platform
