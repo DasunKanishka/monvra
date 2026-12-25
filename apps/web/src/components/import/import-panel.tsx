@@ -18,6 +18,10 @@ type ImportLine = {
   currency: string;
   skipped: boolean;
   duplicate: boolean;
+  categoryId?: string | null;
+  merchantId?: string | null;
+  suggestedMerchantId?: string | null;
+  suggestedCategoryId?: string | null;
 };
 
 type ImportBatch = {
@@ -146,6 +150,42 @@ export function ImportPanel() {
       );
     } catch {
       setError('Could not preview the statement. Check the file and mapping.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function keepSuggestion(
+    lineId: string,
+    body: { categoryId?: string; merchantId?: string },
+  ) {
+    if (!batch) {
+      return;
+    }
+    setError(null);
+    setPending(true);
+    try {
+      const response = await fetch(
+        `/api/import/lines/${lineId}/keep-suggestion`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+      );
+      if (!response.ok) {
+        setError('Could not keep the suggestion.');
+        return;
+      }
+      const refreshed = await fetch(`/api/import/batches/${batch.id}`, {
+        credentials: 'include',
+      });
+      if (refreshed.ok) {
+        setBatch((await refreshed.json()) as ImportBatch);
+      }
+    } catch {
+      setError('Could not keep the suggestion.');
     } finally {
       setPending(false);
     }
@@ -461,6 +501,7 @@ export function ImportPanel() {
                 <th className="py-2 font-medium">Date</th>
                 <th className="py-2 font-medium">Description</th>
                 <th className="py-2 font-medium">Amount</th>
+                <th className="py-2 font-medium">Suggestion</th>
                 <th className="py-2 font-medium">Status</th>
               </tr>
             </thead>
@@ -491,6 +532,46 @@ export function ImportPanel() {
                     <td className="py-2">{line.description}</td>
                     <td className="py-2">
                       {formatMinor(line.amountMinor, 2)} {line.currency}
+                    </td>
+                    <td className="py-2">
+                      {batch.status === 'preview' &&
+                      !skipped &&
+                      (line.suggestedCategoryId || line.suggestedMerchantId) ? (
+                        <div className="flex flex-col gap-2">
+                          {line.suggestedCategoryId && !line.categoryId ? (
+                            <Button
+                              variant="outline"
+                              disabled={pending}
+                              onClick={() =>
+                                void keepSuggestion(line.id, {
+                                  categoryId: line.suggestedCategoryId!,
+                                })
+                              }
+                            >
+                              Keep suggested category
+                            </Button>
+                          ) : null}
+                          {line.suggestedMerchantId && !line.merchantId ? (
+                            <Button
+                              variant="outline"
+                              disabled={pending}
+                              onClick={() =>
+                                void keepSuggestion(line.id, {
+                                  merchantId: line.suggestedMerchantId!,
+                                })
+                              }
+                            >
+                              Keep suggested merchant
+                            </Button>
+                          ) : null}
+                          {line.categoryId ? <span>Category kept</span> : null}
+                          {line.merchantId ? <span>Merchant kept</span> : null}
+                        </div>
+                      ) : line.categoryId || line.merchantId ? (
+                        'Kept'
+                      ) : (
+                        'None'
+                      )}
                     </td>
                     <td className="py-2">
                       {line.duplicate

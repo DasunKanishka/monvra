@@ -5,6 +5,7 @@ import { BudgetPanel } from '../components/budget/budget-panel';
 import { PlanningPanel } from '../components/planning/planning-panel';
 import { InvestmentsPanel } from '../components/investments/investments-panel';
 import { BusinessPanel } from '../components/business/business-panel';
+import { IntelligencePanel } from '../components/intelligence/intelligence-panel';
 import { ImportPanel } from '../components/import/import-panel';
 import { AccountList } from '../components/ledger/account-list';
 import { Reconciliation } from '../components/ledger/reconciliation';
@@ -113,6 +114,9 @@ export function App() {
             <a href="#business" className="pl-3 text-sm text-ink">
               Business
             </a>
+            <a href="#intelligence" className="pl-3 text-sm text-ink">
+              Intelligence
+            </a>
             <a href="#rate-book" className="pl-3 text-sm text-ink">
               FX rates
             </a>
@@ -187,6 +191,7 @@ export function App() {
                 <PlanningPanel />
                 <InvestmentsPanel />
                 <BusinessPanel />
+                <IntelligencePanel />
                 <div id="rate-book">
                   <RateBook />
                 </div>

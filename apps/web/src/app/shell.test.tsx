@@ -95,6 +95,9 @@ test('signed-in users without TOTP cannot open the workspace and can log out', a
   expect(screen.getByRole('link', { name: 'Planning' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Investments' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Business' })).toBeInTheDocument();
+  expect(
+    screen.getByRole('link', { name: 'Intelligence' }),
+  ).toBeInTheDocument();
   expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Budgets — unavailable/)).not.toBeInTheDocument();
@@ -289,6 +292,25 @@ test('the signed-in shell shows no fake finance figures', async () => {
       if (url === '/api/business/profiles') {
         return jsonResponse({ profiles: [] });
       }
+      if (url === '/api/intelligence/merchants') {
+        return jsonResponse({ merchants: [] });
+      }
+      if (url === '/api/intelligence/rules') {
+        return jsonResponse({ rules: [] });
+      }
+      if (url === '/api/intelligence/suggestions') {
+        return jsonResponse({ suggestions: [] });
+      }
+      if (url === '/api/intelligence/health-score') {
+        return jsonResponse({
+          status: 'unavailable',
+          scoreBasisPoints: null,
+          factors: [],
+        });
+      }
+      if (url === '/api/intelligence/insights') {
+        return jsonResponse({ insights: [] });
+      }
       return jsonResponse({}, false);
     }),
   );
@@ -323,6 +345,9 @@ test('the signed-in shell shows no fake finance figures', async () => {
   expect(screen.getByRole('link', { name: 'Investments' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Business' })).toBeInTheDocument();
   expect(
+    screen.getByRole('link', { name: 'Intelligence' }),
+  ).toBeInTheDocument();
+  expect(
     await screen.findByRole('heading', { name: 'Budgets' }),
   ).toBeInTheDocument();
   expect(screen.getByText(/no budget periods yet/i)).toBeInTheDocument();
@@ -343,6 +368,12 @@ test('the signed-in shell shows no fake finance figures', async () => {
   ).toBeInTheDocument();
   expect(
     screen.getByText(/no businesses, clients, or invoices yet/i),
+  ).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'Intelligence' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/no merchants, rules, or suggestions yet/i),
   ).toBeInTheDocument();
   expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
