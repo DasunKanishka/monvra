@@ -13,6 +13,7 @@ Legend:
 - `planning` — present in the planning module
 - `investments` — present in the investments module
 - `business` — present in the business module
+- `intelligence` — present in the intelligence module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -61,6 +62,8 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Investment records in account export and deletion | investments |
 | Business profiles, dedicated account links, clients, cash-basis invoices, and mileage | business |
 | Business records in account export and deletion | business |
+| Merchants, rules, suggestions, reclassification, health score, insights, and rule-based assistant | intelligence |
+| Intelligence records in account export and deletion | intelligence |
 
 ## Product brief
 
@@ -76,7 +79,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | B3 | Migration tools | FEASIBLE | incomplete: Monvra JSON restore into an empty workspace is present; Actual and Firefly migration remain deferred |
 | B4 | Double-entry bookkeeping | FEASIBLE | ledger |
 | B5 | Transaction management | FEASIBLE | ledger |
-| B6 | Rules engine and categorisation | FEASIBLE | not started |
+| B6 | Rules engine and categorisation | FEASIBLE | intelligence |
 | C1 | Recurring bills and subscriptions | FEASIBLE | planning covers user-entered weekly, monthly, and yearly bills; history detection remains deferred |
 | C2 | Short-term cash-flow projections | FEASIBLE | planning |
 | C3 | Long-term planning and simulations | FEASIBLE | not started |
@@ -86,8 +89,8 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | D3 | Integrated financial services | FUTURE | excluded |
 | D4 | Side-hustle and business finance | CONDITIONAL | business covers profiles, dedicated linked accounts, clients, cash-basis invoices, mileage, numeric P&L, and labelled tax estimates; tax estimates stay CONDITIONAL on sourced rates |
 | E1 | Household collaboration | FEASIBLE | not started |
-| E2 | Conversational assistant | CONDITIONAL | not started |
-| E3 | Financial health score | FEASIBLE | not started |
+| E2 | Conversational assistant | CONDITIONAL | intelligence covers the rule-based assistant; generative answers remain unavailable |
+| E3 | Financial health score | FEASIBLE | intelligence |
 | E4 | Reporting and visual analytics | FEASIBLE | not started |
 | E5 | Self-hosting, security, and APIs | FEASIBLE | foundation covers self-host plumbing; identity covers accounts, sessions, and auth rate limits |
 
