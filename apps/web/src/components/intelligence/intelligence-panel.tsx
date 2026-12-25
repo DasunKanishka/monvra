@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { WriteGuard } from '../ui/write-guard';
 import { formatMinor } from '../ledger/money';
 
 type Merchant = {
@@ -81,7 +82,11 @@ const FACTOR_LABEL: Record<string, string> = {
 const selectClass =
   'min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink';
 
-export function IntelligencePanel() {
+export function IntelligencePanel({
+  readOnly = false,
+}: {
+  readOnly?: boolean;
+}) {
   const [merchants, setMerchants] = useState<Merchant[] | null>(null);
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
@@ -319,17 +324,19 @@ export function IntelligencePanel() {
         </p>
       ) : null}
 
-      <form
-        className="mt-4 grid gap-3 md:grid-cols-2"
-        onSubmit={createMerchant}
-      >
-        <Input id="merchant-name" name="merchantName" label="Merchant name" />
-        <div className="flex items-end">
-          <Button type="submit" disabled={pending}>
-            Create merchant
-          </Button>
-        </div>
-      </form>
+      <WriteGuard readOnly={readOnly}>
+        <form
+          className="mt-4 grid gap-3 md:grid-cols-2"
+          onSubmit={createMerchant}
+        >
+          <Input id="merchant-name" name="merchantName" label="Merchant name" />
+          <div className="flex items-end">
+            <Button type="submit" disabled={pending}>
+              Create merchant
+            </Button>
+          </div>
+        </form>
+      </WriteGuard>
 
       {merchants && merchants.length > 0 ? (
         <ul className="mt-4 flex flex-col gap-2 text-sm">
@@ -345,85 +352,92 @@ export function IntelligencePanel() {
       ) : null}
 
       {merchants && merchants.length > 0 ? (
-        <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={createAlias}>
+        <WriteGuard readOnly={readOnly}>
+          <form
+            className="mt-4 grid gap-3 md:grid-cols-2"
+            onSubmit={createAlias}
+          >
+            <label
+              className="flex flex-col gap-2 text-sm text-ink"
+              htmlFor="alias-merchant"
+            >
+              Merchant
+              <select
+                id="alias-merchant"
+                name="aliasMerchantId"
+                className={selectClass}
+                required
+              >
+                {merchants.map((merchant) => (
+                  <option key={merchant.id} value={merchant.id}>
+                    {merchant.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Input id="alias-match" name="aliasMatch" label="Alias match" />
+            <div className="flex items-end">
+              <Button type="submit" disabled={pending}>
+                Add alias
+              </Button>
+            </div>
+          </form>
+        </WriteGuard>
+      ) : null}
+
+      <WriteGuard readOnly={readOnly}>
+        <form className="mt-6 grid gap-3 md:grid-cols-2" onSubmit={createRule}>
+          <Input
+            id="rule-priority"
+            name="rulePriority"
+            label="Rule priority"
+            inputMode="numeric"
+            defaultValue="10"
+          />
+          <Input id="rule-payee" name="rulePayee" label="Payee contains" />
           <label
             className="flex flex-col gap-2 text-sm text-ink"
-            htmlFor="alias-merchant"
+            htmlFor="rule-merchant"
           >
-            Merchant
+            Rule merchant
             <select
-              id="alias-merchant"
-              name="aliasMerchantId"
+              id="rule-merchant"
+              name="ruleMerchantId"
               className={selectClass}
-              required
             >
-              {merchants.map((merchant) => (
+              <option value="">None</option>
+              {(merchants ?? []).map((merchant) => (
                 <option key={merchant.id} value={merchant.id}>
                   {merchant.displayName}
                 </option>
               ))}
             </select>
           </label>
-          <Input id="alias-match" name="aliasMatch" label="Alias match" />
+          <label
+            className="flex flex-col gap-2 text-sm text-ink"
+            htmlFor="rule-category"
+          >
+            Rule category
+            <select
+              id="rule-category"
+              name="ruleCategoryId"
+              className={selectClass}
+            >
+              <option value="">None</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="flex items-end">
             <Button type="submit" disabled={pending}>
-              Add alias
+              Create rule
             </Button>
           </div>
         </form>
-      ) : null}
-
-      <form className="mt-6 grid gap-3 md:grid-cols-2" onSubmit={createRule}>
-        <Input
-          id="rule-priority"
-          name="rulePriority"
-          label="Rule priority"
-          inputMode="numeric"
-          defaultValue="10"
-        />
-        <Input id="rule-payee" name="rulePayee" label="Payee contains" />
-        <label
-          className="flex flex-col gap-2 text-sm text-ink"
-          htmlFor="rule-merchant"
-        >
-          Rule merchant
-          <select
-            id="rule-merchant"
-            name="ruleMerchantId"
-            className={selectClass}
-          >
-            <option value="">None</option>
-            {(merchants ?? []).map((merchant) => (
-              <option key={merchant.id} value={merchant.id}>
-                {merchant.displayName}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label
-          className="flex flex-col gap-2 text-sm text-ink"
-          htmlFor="rule-category"
-        >
-          Rule category
-          <select
-            id="rule-category"
-            name="ruleCategoryId"
-            className={selectClass}
-          >
-            <option value="">None</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex items-end">
-          <Button type="submit" disabled={pending}>
-            Create rule
-          </Button>
-        </div>
-      </form>
+      </WriteGuard>
 
       {expenses.length > 0 ? (
         <ul className="mt-6 flex flex-col gap-2 text-sm">
@@ -459,7 +473,7 @@ export function IntelligencePanel() {
                   {suggestion.payee || suggestion.rawDescription} · unapplied
                   suggestion
                 </p>
-                {suggestion.suggestedMerchantId && merchant ? (
+                {suggestion.suggestedMerchantId && merchant && !readOnly ? (
                   <Button
                     className="mt-2"
                     variant="outline"
@@ -474,7 +488,7 @@ export function IntelligencePanel() {
                     Accept merchant {merchant.displayName}
                   </Button>
                 ) : null}
-                {suggestion.suggestedCategoryId && category ? (
+                {suggestion.suggestedCategoryId && category && !readOnly ? (
                   <Button
                     className="mt-2"
                     disabled={pending}

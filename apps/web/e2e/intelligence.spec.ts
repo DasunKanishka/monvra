@@ -97,7 +97,10 @@ test('enrolled user accepts a category suggestion without changing cash', async 
 
   await expect(page.getByRole('link', { name: 'Intelligence' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
   await expect(
     page.getByText(/no merchants, rules, or suggestions yet/i),
   ).toBeVisible();
@@ -171,7 +174,10 @@ test('enrolled user accepts a category suggestion without changing cash', async 
   await expect(intelligence.getByText(/Corner stall · Food/)).toBeVisible();
   await expect(page.getByText(/Cash tin · LKR · 175.00/).first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
 
   await expectNoSeriousAxeViolations(page);
 });

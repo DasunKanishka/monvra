@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { WriteGuard } from '../ui/write-guard';
 import { formatMinor, parseMajorToMinor } from './money';
 
 type LedgerAccount = {
@@ -33,7 +34,7 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function Reconciliation() {
+export function Reconciliation({ readOnly = false }: { readOnly?: boolean }) {
   const [accounts, setAccounts] = useState<LedgerAccount[]>([]);
   const [transactions, setTransactions] = useState<ListedTransaction[]>([]);
   const [minorUnits, setMinorUnits] = useState(new Map<string, number>());
@@ -185,46 +186,48 @@ export function Reconciliation() {
         Match posted transactions to a statement date and balance. A mismatch
         stays visible. Monvra will not invent a balancing entry.
       </p>
-      <form
-        className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
-        onSubmit={onStart}
-      >
-        <label
-          className="flex flex-col gap-2 text-sm text-ink"
-          htmlFor="recon-account"
+      <WriteGuard readOnly={readOnly}>
+        <form
+          className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
+          onSubmit={onStart}
         >
-          Reconcile account
-          <select
-            id="recon-account"
-            aria-label="Reconcile account"
-            className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
-            value={accountId}
-            onChange={(event) => setAccountId(event.target.value)}
+          <label
+            className="flex flex-col gap-2 text-sm text-ink"
+            htmlFor="recon-account"
           >
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Input
-          id="recon-date"
-          name="statementDate"
-          label="Statement date"
-          type="date"
-          defaultValue={todayIso()}
-        />
-        <Input
-          id="recon-balance"
-          name="statementBalance"
-          label="Statement balance"
-          inputMode="decimal"
-        />
-        <div className="md:col-span-2">
-          <Button type="submit">Start reconciliation</Button>
-        </div>
-      </form>
+            Reconcile account
+            <select
+              id="recon-account"
+              aria-label="Reconcile account"
+              className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
+              value={accountId}
+              onChange={(event) => setAccountId(event.target.value)}
+            >
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Input
+            id="recon-date"
+            name="statementDate"
+            label="Statement date"
+            type="date"
+            defaultValue={todayIso()}
+          />
+          <Input
+            id="recon-balance"
+            name="statementBalance"
+            label="Statement balance"
+            inputMode="decimal"
+          />
+          <div className="md:col-span-2">
+            <Button type="submit">Start reconciliation</Button>
+          </div>
+        </form>
+      </WriteGuard>
       {session ? (
         <div className="mt-6">
           <p className="text-sm text-muted">
@@ -250,6 +253,7 @@ export function Reconciliation() {
                       type="checkbox"
                       checked={transaction.cleared}
                       aria-label={`Clear ${label}`}
+                      disabled={readOnly}
                       onChange={() => void onClear(transaction.id)}
                     />
                     {label} ·{' '}
@@ -265,7 +269,7 @@ export function Reconciliation() {
           </ul>
           {session.status === 'finished' ? (
             <p className="mt-4 text-sm text-ink">Reconciliation finished.</p>
-          ) : (
+          ) : readOnly ? null : (
             <Button className="mt-4" onClick={() => void onFinish()}>
               Finish reconciliation
             </Button>

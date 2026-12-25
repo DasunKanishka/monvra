@@ -96,7 +96,10 @@ test('enrolled user posts an LKR expense and reads it in Reports', async ({
   await enrollFromRegister(page, email);
 
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
   await expect(page.getByText(/no posted report figures yet/i)).toBeVisible();
 
   await page.getByRole('link', { name: 'Accounts' }).click();
@@ -167,6 +170,9 @@ test('enrolled user posts an LKR expense and reads it in Reports', async ({
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/csv/i);
 
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
   await expectNoSeriousAxeViolations(page);
 });

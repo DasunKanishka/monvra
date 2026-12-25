@@ -50,7 +50,7 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function TransactionForm() {
+export function TransactionForm({ readOnly = false }: { readOnly?: boolean }) {
   const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
   const [accounts, setAccounts] = useState<LedgerAccount[] | null>(null);
   const [categories, setCategories] = useState<LedgerCategory[] | null>(null);
@@ -462,7 +462,11 @@ export function TransactionForm() {
       </p>
       {accounts && categories && transactions ? (
         <>
-          {accounts.length === 0 ? (
+          {readOnly ? (
+            <p className="mt-6 text-sm text-muted">
+              A viewer can read household books. Posting stays closed.
+            </p>
+          ) : accounts.length === 0 ? (
             <p className="mt-6 text-sm text-muted">
               Create an account before posting.
             </p>
@@ -774,6 +778,7 @@ export function TransactionForm() {
             tags={tags}
             onAssignTag={(id, tagId) => void onAssignTag(id, tagId)}
             onToggleBudget={(id, excluded) => void onToggleBudget(id, excluded)}
+            readOnly={readOnly}
           />
         </>
       ) : error ? null : (

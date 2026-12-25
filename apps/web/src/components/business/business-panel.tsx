@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { WriteGuard } from '../ui/write-guard';
 import { formatMinor, parseMajorToMinor } from '../ledger/money';
 
 type Account = {
@@ -86,7 +87,7 @@ function currentYearOfAssessment(): string {
   return `${start}/${start + 1}`;
 }
 
-export function BusinessPanel() {
+export function BusinessPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [clients, setClients] = useState<Client[]>([]);
@@ -414,15 +415,17 @@ export function BusinessPanel() {
         </p>
       ) : null}
 
-      <form
-        className="mt-4 grid gap-3 md:grid-cols-2"
-        onSubmit={createBusiness}
-      >
-        <Input id="business-name" name="businessName" label="Business name" />
-        <Button type="submit" disabled={pending}>
-          Create business
-        </Button>
-      </form>
+      <WriteGuard readOnly={readOnly}>
+        <form
+          className="mt-4 grid gap-3 md:grid-cols-2"
+          onSubmit={createBusiness}
+        >
+          <Input id="business-name" name="businessName" label="Business name" />
+          <Button type="submit" disabled={pending}>
+            Create business
+          </Button>
+        </form>
+      </WriteGuard>
 
       {active ? (
         <>
@@ -438,97 +441,99 @@ export function BusinessPanel() {
           <p className="mt-1 text-sm text-ink">
             Clients: {clientNames.length > 0 ? clientNames.join(', ') : 'none'}
           </p>
-          <form
-            className="mt-4 grid gap-3 md:grid-cols-2"
-            onSubmit={linkAccount}
-          >
-            <label
-              className="flex flex-col gap-2 text-sm text-ink"
-              htmlFor="business-account"
+          <WriteGuard readOnly={readOnly}>
+            <form
+              className="mt-4 grid gap-3 md:grid-cols-2"
+              onSubmit={linkAccount}
             >
-              Business account
-              <select
-                id="business-account"
-                name="financialAccountId"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-                required
-                onFocus={() => {
-                  void load();
-                }}
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="business-account"
               >
-                <option value="">Select a cash or bank account</option>
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" disabled={pending}>
-              Link account
-            </Button>
-          </form>
+                Business account
+                <select
+                  id="business-account"
+                  name="financialAccountId"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                  required
+                  onFocus={() => {
+                    void load();
+                  }}
+                >
+                  <option value="">Select a cash or bank account</option>
+                  {accounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button type="submit" disabled={pending}>
+                Link account
+              </Button>
+            </form>
 
-          <form
-            className="mt-4 grid gap-3 md:grid-cols-2"
-            onSubmit={createClient}
-          >
-            <Input id="client-name" name="clientName" label="Client name" />
-            <Button type="submit" disabled={pending}>
-              Create client
-            </Button>
-          </form>
-
-          <form
-            className="mt-4 grid gap-3 md:grid-cols-2"
-            onSubmit={createInvoice}
-          >
-            <label
-              className="flex flex-col gap-2 text-sm text-ink"
-              htmlFor="invoice-client"
+            <form
+              className="mt-4 grid gap-3 md:grid-cols-2"
+              onSubmit={createClient}
             >
-              Invoice client
-              <select
-                id="invoice-client"
-                name="invoiceClientId"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-                required
+              <Input id="client-name" name="clientName" label="Client name" />
+              <Button type="submit" disabled={pending}>
+                Create client
+              </Button>
+            </form>
+
+            <form
+              className="mt-4 grid gap-3 md:grid-cols-2"
+              onSubmit={createInvoice}
+            >
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="invoice-client"
               >
-                <option value="">Select a client</option>
-                {clients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Input
-              id="invoice-description"
-              name="invoiceDescription"
-              label="Invoice description"
-            />
-            <Input
-              id="invoice-amount"
-              name="invoiceAmount"
-              label="Invoice amount"
-            />
-            <Input
-              id="invoice-date"
-              name="invoiceDate"
-              label="Invoice date"
-              type="date"
-            />
-            <Button type="submit" disabled={pending}>
-              Create invoice
-            </Button>
-          </form>
+                Invoice client
+                <select
+                  id="invoice-client"
+                  name="invoiceClientId"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                  required
+                >
+                  <option value="">Select a client</option>
+                  {clients.map((client) => (
+                    <option key={client.id} value={client.id}>
+                      {client.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Input
+                id="invoice-description"
+                name="invoiceDescription"
+                label="Invoice description"
+              />
+              <Input
+                id="invoice-amount"
+                name="invoiceAmount"
+                label="Invoice amount"
+              />
+              <Input
+                id="invoice-date"
+                name="invoiceDate"
+                label="Invoice date"
+                type="date"
+              />
+              <Button type="submit" disabled={pending}>
+                Create invoice
+              </Button>
+            </form>
+          </WriteGuard>
 
           <ul className="mt-4 grid gap-2">
             {invoices.map((invoice) => (
               <li key={invoice.id} className="text-sm text-ink">
                 Invoice {money(invoice.totalMinor, invoice.currency)} ·{' '}
                 {invoice.status}
-                {invoice.status === 'draft' ? (
+                {invoice.status === 'draft' && !readOnly ? (
                   <Button
                     className="ml-3"
                     type="button"
@@ -541,7 +546,8 @@ export function BusinessPanel() {
                     Send invoice
                   </Button>
                 ) : null}
-                {invoice.status === 'draft' || invoice.status === 'sent' ? (
+                {(invoice.status === 'draft' || invoice.status === 'sent') &&
+                !readOnly ? (
                   <Button
                     className="ml-3"
                     type="button"
@@ -558,87 +564,89 @@ export function BusinessPanel() {
             ))}
           </ul>
 
-          <form
-            className="mt-4 grid gap-3 md:grid-cols-2"
-            onSubmit={linkInvoice}
-          >
-            <label
-              className="flex flex-col gap-2 text-sm text-ink"
-              htmlFor="sent-invoice"
+          <WriteGuard readOnly={readOnly}>
+            <form
+              className="mt-4 grid gap-3 md:grid-cols-2"
+              onSubmit={linkInvoice}
             >
-              Sent invoice
-              <select
-                id="sent-invoice"
-                name="invoiceId"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-                required
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="sent-invoice"
               >
-                <option value="">Select a sent invoice</option>
-                {invoices
-                  .filter((invoice) => invoice.status === 'sent')
-                  .map((invoice) => (
-                    <option key={invoice.id} value={invoice.id}>
-                      {money(invoice.totalMinor, invoice.currency)}
+                Sent invoice
+                <select
+                  id="sent-invoice"
+                  name="invoiceId"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                  required
+                >
+                  <option value="">Select a sent invoice</option>
+                  {invoices
+                    .filter((invoice) => invoice.status === 'sent')
+                    .map((invoice) => (
+                      <option key={invoice.id} value={invoice.id}>
+                        {money(invoice.totalMinor, invoice.currency)}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="posted-income"
+              >
+                Posted income
+                <select
+                  id="posted-income"
+                  name="transactionId"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                  required
+                  onFocus={() => {
+                    void load();
+                  }}
+                >
+                  <option value="">Select posted income</option>
+                  {incomeRows.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {money(row.originalAmountMinor, row.originalCurrency)}
                     </option>
                   ))}
-              </select>
-            </label>
-            <label
-              className="flex flex-col gap-2 text-sm text-ink"
-              htmlFor="posted-income"
-            >
-              Posted income
-              <select
-                id="posted-income"
-                name="transactionId"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-                required
-                onFocus={() => {
-                  void load();
-                }}
-              >
-                <option value="">Select posted income</option>
-                {incomeRows.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {money(row.originalAmountMinor, row.originalCurrency)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" disabled={pending}>
-              Link payment
-            </Button>
-          </form>
+                </select>
+              </label>
+              <Button type="submit" disabled={pending}>
+                Link payment
+              </Button>
+            </form>
 
-          <form
-            className="mt-4 grid gap-3 md:grid-cols-2"
-            onSubmit={createMileage}
-          >
-            <Input
-              id="mileage-kilometres"
-              name="mileageKilometres"
-              label="Mileage kilometres"
-            />
-            <Input
-              id="mileage-purpose"
-              name="mileagePurpose"
-              label="Mileage purpose"
-            />
-            <Input
-              id="mileage-rate"
-              name="mileageRate"
-              label="Rate per kilometre"
-            />
-            <Input
-              id="mileage-date"
-              name="mileageDate"
-              label="Mileage date"
-              type="date"
-            />
-            <Button type="submit" disabled={pending}>
-              Record mileage
-            </Button>
-          </form>
+            <form
+              className="mt-4 grid gap-3 md:grid-cols-2"
+              onSubmit={createMileage}
+            >
+              <Input
+                id="mileage-kilometres"
+                name="mileageKilometres"
+                label="Mileage kilometres"
+              />
+              <Input
+                id="mileage-purpose"
+                name="mileagePurpose"
+                label="Mileage purpose"
+              />
+              <Input
+                id="mileage-rate"
+                name="mileageRate"
+                label="Rate per kilometre"
+              />
+              <Input
+                id="mileage-date"
+                name="mileageDate"
+                label="Mileage date"
+                type="date"
+              />
+              <Button type="submit" disabled={pending}>
+                Record mileage
+              </Button>
+            </form>
+          </WriteGuard>
           <ul className="mt-3 grid gap-1 text-sm text-ink">
             {mileage.map((row) => (
               <li key={row.id}>
@@ -650,57 +658,59 @@ export function BusinessPanel() {
               </li>
             ))}
           </ul>
-          <form
-            className="mt-4 grid gap-3 md:grid-cols-2"
-            onSubmit={linkMileage}
-          >
-            <label
-              className="flex flex-col gap-2 text-sm text-ink"
-              htmlFor="unreimbursed-mileage"
+          <WriteGuard readOnly={readOnly}>
+            <form
+              className="mt-4 grid gap-3 md:grid-cols-2"
+              onSubmit={linkMileage}
             >
-              Unreimbursed mileage
-              <select
-                id="unreimbursed-mileage"
-                name="mileageId"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-                required
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="unreimbursed-mileage"
               >
-                <option value="">Select mileage</option>
-                {mileage
-                  .filter((row) => row.linkedTransactionId === null)
-                  .map((row) => (
+                Unreimbursed mileage
+                <select
+                  id="unreimbursed-mileage"
+                  name="mileageId"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                  required
+                >
+                  <option value="">Select mileage</option>
+                  {mileage
+                    .filter((row) => row.linkedTransactionId === null)
+                    .map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.tripOn} · {row.purpose}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="posted-reimbursement"
+              >
+                Posted reimbursement
+                <select
+                  id="posted-reimbursement"
+                  name="reimbursementId"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                  required
+                  onFocus={() => {
+                    void load();
+                  }}
+                >
+                  <option value="">Select a reimbursement row</option>
+                  {incomeRows.map((row) => (
                     <option key={row.id} value={row.id}>
-                      {row.tripOn} · {row.purpose}
+                      {money(row.originalAmountMinor, row.originalCurrency)}
                     </option>
                   ))}
-              </select>
-            </label>
-            <label
-              className="flex flex-col gap-2 text-sm text-ink"
-              htmlFor="posted-reimbursement"
-            >
-              Posted reimbursement
-              <select
-                id="posted-reimbursement"
-                name="reimbursementId"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-                required
-                onFocus={() => {
-                  void load();
-                }}
-              >
-                <option value="">Select a reimbursement row</option>
-                {incomeRows.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {money(row.originalAmountMinor, row.originalCurrency)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" disabled={pending}>
-              Link reimbursement
-            </Button>
-          </form>
+                </select>
+              </label>
+              <Button type="submit" disabled={pending}>
+                Link reimbursement
+              </Button>
+            </form>
+          </WriteGuard>
 
           {cash ? (
             <p className="mt-4 text-sm text-ink">
@@ -726,37 +736,39 @@ export function BusinessPanel() {
             </p>
           ))}
 
-          <form
-            className="mt-4 grid gap-3 md:grid-cols-2"
-            onSubmit={saveTaxTable}
-          >
-            <Input
-              id="tax-jurisdiction"
-              name="taxJurisdiction"
-              label="Tax jurisdiction"
-            />
-            <Input id="tax-year" name="taxYear" label="Year of assessment" />
-            <Input
-              id="tax-effective"
-              name="taxEffectiveOn"
-              label="Tax effective date"
-              type="date"
-            />
-            <Input
-              id="tax-source"
-              name="taxSource"
-              label="Tax source citation"
-            />
-            <Input id="tax-relief" name="taxRelief" label="Personal relief" />
-            <Input
-              id="tax-rate-bps"
-              name="taxRateBps"
-              label="First band rate in basis points"
-            />
-            <Button type="submit" disabled={pending}>
-              Save tax table
-            </Button>
-          </form>
+          <WriteGuard readOnly={readOnly}>
+            <form
+              className="mt-4 grid gap-3 md:grid-cols-2"
+              onSubmit={saveTaxTable}
+            >
+              <Input
+                id="tax-jurisdiction"
+                name="taxJurisdiction"
+                label="Tax jurisdiction"
+              />
+              <Input id="tax-year" name="taxYear" label="Year of assessment" />
+              <Input
+                id="tax-effective"
+                name="taxEffectiveOn"
+                label="Tax effective date"
+                type="date"
+              />
+              <Input
+                id="tax-source"
+                name="taxSource"
+                label="Tax source citation"
+              />
+              <Input id="tax-relief" name="taxRelief" label="Personal relief" />
+              <Input
+                id="tax-rate-bps"
+                name="taxRateBps"
+                label="First band rate in basis points"
+              />
+              <Button type="submit" disabled={pending}>
+                Save tax table
+              </Button>
+            </form>
+          </WriteGuard>
           {tax ? (
             <p className="mt-3 text-sm text-ink">
               {tax.status === 'available'

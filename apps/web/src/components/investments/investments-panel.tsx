@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { WriteGuard } from '../ui/write-guard';
 import { formatMinor, parseMajorToMinor } from '../ledger/money';
 
 type Account = {
@@ -65,7 +66,7 @@ function quantityLabel(scale: number): string {
   return fraction ? `${whole}.${fraction}` : String(whole);
 }
 
-export function InvestmentsPanel() {
+export function InvestmentsPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [currency, setCurrency] = useState('LKR');
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [portfolios, setPortfolios] = useState<Portfolio[] | null>(null);
@@ -385,146 +386,53 @@ export function InvestmentsPanel() {
       ) : null}
       {empty ? <p>No portfolios or securities yet.</p> : null}
 
-      <form className="grid gap-3 md:grid-cols-2" onSubmit={createPortfolio}>
-        <Input
-          id="portfolio-name"
-          name="portfolioName"
-          label="Portfolio name"
-        />
-        <label className="flex flex-col gap-2 text-sm text-ink">
-          Settlement account
-          <select
-            name="settlementAccountId"
-            className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-            required
-            onFocus={() => {
-              void load();
-            }}
-          >
-            <option value="">Select a cash or bank account</option>
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button type="submit" disabled={pending}>
-          Create portfolio
-        </Button>
-      </form>
-
-      <form className="grid gap-3 md:grid-cols-2" onSubmit={createSecurity}>
-        <Input id="security-name" name="securityName" label="Security name" />
-        <Input id="security-ticker" name="ticker" label="Ticker" />
-        <Button type="submit" disabled={pending}>
-          Create security
-        </Button>
-      </form>
-
-      {activePortfolio ? (
-        <>
-          <form className="grid gap-3 md:grid-cols-2" onSubmit={recordBuy}>
-            <label className="flex flex-col gap-2 text-sm text-ink">
-              Buy security
-              <select
-                name="buySecurityId"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-                required
-              >
-                <option value="">Select a security</option>
-                {securities.map((security) => (
-                  <option key={security.id} value={security.id}>
-                    {security.ticker ?? security.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Input id="buy-quantity" name="buyQuantity" label="Buy quantity" />
-            <Input id="buy-amount" name="buyAmount" label="Buy amount" />
-            <Input id="buy-date" name="buyDate" label="Buy date" type="date" />
-            <Button type="submit" disabled={pending}>
-              Record buy
-            </Button>
-          </form>
-
-          <form className="grid gap-3 md:grid-cols-2" onSubmit={recordPrice}>
-            <label className="flex flex-col gap-2 text-sm text-ink">
-              Price security
-              <select
-                name="priceSecurityId"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-                required
-              >
-                <option value="">Select a security</option>
-                {securities.map((security) => (
-                  <option key={security.id} value={security.id}>
-                    {security.ticker ?? security.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Input id="unit-price" name="unitPrice" label="Unit price" />
-            <Input
-              id="price-date"
-              name="priceDate"
-              label="Price date"
-              type="date"
-            />
-            <Button type="submit" disabled={pending}>
-              Record price
-            </Button>
-          </form>
-
-          <form
-            className="grid gap-3"
-            onSubmit={(event) => void previewCsv(event)}
-          >
-            <label className="flex flex-col gap-2 text-sm text-ink">
-              Price CSV
-              <textarea
-                id="price-csv"
-                name="priceCsv"
-                className="min-h-24 rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2"
-                value={csvText}
-                onChange={(event) => setCsvText(event.target.value)}
-              />
-            </label>
-            <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={pending}>
-                Preview prices
-              </Button>
-              <Button
-                type="button"
-                disabled={pending || csvPreview.length === 0}
-                onClick={() => void commitCsv()}
-              >
-                Commit prices
-              </Button>
-            </div>
-            {csvPreview.length > 0 ? (
-              <ul>
-                {csvPreview.map((row) => (
-                  <li key={`${row.ticker}-${row.effectiveOn}-${row.price}`}>
-                    {row.ticker} · {row.effectiveOn} · {row.price} ·{' '}
-                    {row.status}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </form>
-
-          {(['sell', 'dividend', 'fee', 'split'] as const).map((kind) => (
-            <form
-              key={kind}
-              className="grid gap-3 md:grid-cols-2"
-              onSubmit={(event) => void recordTrade(event, kind)}
+      <WriteGuard readOnly={readOnly}>
+        <form className="grid gap-3 md:grid-cols-2" onSubmit={createPortfolio}>
+          <Input
+            id="portfolio-name"
+            name="portfolioName"
+            label="Portfolio name"
+          />
+          <label className="flex flex-col gap-2 text-sm text-ink">
+            Settlement account
+            <select
+              name="settlementAccountId"
+              className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+              required
+              onFocus={() => {
+                void load();
+              }}
             >
+              <option value="">Select a cash or bank account</option>
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button type="submit" disabled={pending}>
+            Create portfolio
+          </Button>
+        </form>
+
+        <form className="grid gap-3 md:grid-cols-2" onSubmit={createSecurity}>
+          <Input id="security-name" name="securityName" label="Security name" />
+          <Input id="security-ticker" name="ticker" label="Ticker" />
+          <Button type="submit" disabled={pending}>
+            Create security
+          </Button>
+        </form>
+
+        {activePortfolio ? (
+          <>
+            <form className="grid gap-3 md:grid-cols-2" onSubmit={recordBuy}>
               <label className="flex flex-col gap-2 text-sm text-ink">
-                {kind} security
+                Buy security
                 <select
-                  name={`${kind}SecurityId`}
+                  name="buySecurityId"
                   className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                  required
                 >
                   <option value="">Select a security</option>
                   {securities.map((security) => (
@@ -534,46 +442,150 @@ export function InvestmentsPanel() {
                   ))}
                 </select>
               </label>
-              {kind === 'sell' ? (
-                <Input
-                  id="sell-quantity"
-                  name="sellQuantity"
-                  label="Sell quantity"
-                />
-              ) : null}
-              {kind !== 'split' ? (
-                <Input
-                  id={`${kind}-amount`}
-                  name={`${kind}Amount`}
-                  label={`${kind} amount`}
-                />
-              ) : (
-                <>
-                  <Input
-                    id="split-numerator"
-                    name="splitNumerator"
-                    label="Split numerator"
-                  />
-                  <Input
-                    id="split-denominator"
-                    name="splitDenominator"
-                    label="Split denominator"
-                  />
-                </>
-              )}
               <Input
-                id={`${kind}-date`}
-                name={`${kind}Date`}
-                label={`${kind} date`}
+                id="buy-quantity"
+                name="buyQuantity"
+                label="Buy quantity"
+              />
+              <Input id="buy-amount" name="buyAmount" label="Buy amount" />
+              <Input
+                id="buy-date"
+                name="buyDate"
+                label="Buy date"
                 type="date"
               />
               <Button type="submit" disabled={pending}>
-                Record {kind}
+                Record buy
               </Button>
             </form>
-          ))}
-        </>
-      ) : null}
+
+            <form className="grid gap-3 md:grid-cols-2" onSubmit={recordPrice}>
+              <label className="flex flex-col gap-2 text-sm text-ink">
+                Price security
+                <select
+                  name="priceSecurityId"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                  required
+                >
+                  <option value="">Select a security</option>
+                  {securities.map((security) => (
+                    <option key={security.id} value={security.id}>
+                      {security.ticker ?? security.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Input id="unit-price" name="unitPrice" label="Unit price" />
+              <Input
+                id="price-date"
+                name="priceDate"
+                label="Price date"
+                type="date"
+              />
+              <Button type="submit" disabled={pending}>
+                Record price
+              </Button>
+            </form>
+
+            <form
+              className="grid gap-3"
+              onSubmit={(event) => void previewCsv(event)}
+            >
+              <label className="flex flex-col gap-2 text-sm text-ink">
+                Price CSV
+                <textarea
+                  id="price-csv"
+                  name="priceCsv"
+                  className="min-h-24 rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2"
+                  value={csvText}
+                  onChange={(event) => setCsvText(event.target.value)}
+                />
+              </label>
+              <div className="flex flex-wrap gap-3">
+                <Button type="submit" disabled={pending}>
+                  Preview prices
+                </Button>
+                <Button
+                  type="button"
+                  disabled={pending || csvPreview.length === 0}
+                  onClick={() => void commitCsv()}
+                >
+                  Commit prices
+                </Button>
+              </div>
+              {csvPreview.length > 0 ? (
+                <ul>
+                  {csvPreview.map((row) => (
+                    <li key={`${row.ticker}-${row.effectiveOn}-${row.price}`}>
+                      {row.ticker} · {row.effectiveOn} · {row.price} ·{' '}
+                      {row.status}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </form>
+
+            {(['sell', 'dividend', 'fee', 'split'] as const).map((kind) => (
+              <form
+                key={kind}
+                className="grid gap-3 md:grid-cols-2"
+                onSubmit={(event) => void recordTrade(event, kind)}
+              >
+                <label className="flex flex-col gap-2 text-sm text-ink">
+                  {kind} security
+                  <select
+                    name={`${kind}SecurityId`}
+                    className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                  >
+                    <option value="">Select a security</option>
+                    {securities.map((security) => (
+                      <option key={security.id} value={security.id}>
+                        {security.ticker ?? security.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {kind === 'sell' ? (
+                  <Input
+                    id="sell-quantity"
+                    name="sellQuantity"
+                    label="Sell quantity"
+                  />
+                ) : null}
+                {kind !== 'split' ? (
+                  <Input
+                    id={`${kind}-amount`}
+                    name={`${kind}Amount`}
+                    label={`${kind} amount`}
+                  />
+                ) : (
+                  <>
+                    <Input
+                      id="split-numerator"
+                      name="splitNumerator"
+                      label="Split numerator"
+                    />
+                    <Input
+                      id="split-denominator"
+                      name="splitDenominator"
+                      label="Split denominator"
+                    />
+                  </>
+                )}
+                <Input
+                  id={`${kind}-date`}
+                  name={`${kind}Date`}
+                  label={`${kind} date`}
+                  type="date"
+                />
+                <Button type="submit" disabled={pending}>
+                  Record {kind}
+                </Button>
+              </form>
+            ))}
+          </>
+        ) : null}
+      </WriteGuard>
 
       {holdings ? (
         <div>
@@ -645,41 +657,43 @@ export function InvestmentsPanel() {
         </div>
       ) : null}
 
-      <form
-        className="grid gap-3 md:grid-cols-2"
-        onSubmit={(event) => void createBenchmark(event)}
-      >
-        <Input
-          id="benchmark-name"
-          name="benchmarkName"
-          label="Benchmark name"
-        />
-        <Input
-          id="benchmark-start-on"
-          name="benchmarkStartOn"
-          label="Benchmark start date"
-          type="date"
-        />
-        <Input
-          id="benchmark-start-value"
-          name="benchmarkStartValue"
-          label="Benchmark start value"
-        />
-        <Input
-          id="benchmark-end-on"
-          name="benchmarkEndOn"
-          label="Benchmark end date"
-          type="date"
-        />
-        <Input
-          id="benchmark-end-value"
-          name="benchmarkEndValue"
-          label="Benchmark end value"
-        />
-        <Button type="submit" disabled={pending}>
-          Record benchmark
-        </Button>
-      </form>
+      <WriteGuard readOnly={readOnly}>
+        <form
+          className="grid gap-3 md:grid-cols-2"
+          onSubmit={(event) => void createBenchmark(event)}
+        >
+          <Input
+            id="benchmark-name"
+            name="benchmarkName"
+            label="Benchmark name"
+          />
+          <Input
+            id="benchmark-start-on"
+            name="benchmarkStartOn"
+            label="Benchmark start date"
+            type="date"
+          />
+          <Input
+            id="benchmark-start-value"
+            name="benchmarkStartValue"
+            label="Benchmark start value"
+          />
+          <Input
+            id="benchmark-end-on"
+            name="benchmarkEndOn"
+            label="Benchmark end date"
+            type="date"
+          />
+          <Input
+            id="benchmark-end-value"
+            name="benchmarkEndValue"
+            label="Benchmark end value"
+          />
+          <Button type="submit" disabled={pending}>
+            Record benchmark
+          </Button>
+        </form>
+      </WriteGuard>
 
       {benchmarks.length > 0 ? (
         <ul>

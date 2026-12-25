@@ -79,9 +79,9 @@ export function AccountData({ onDeleted }: AccountDataProps) {
       <h2 className="font-serif text-2xl text-ink">Account data</h2>
       <p className="mt-2 max-w-xl text-muted">
         Export includes identity, preference, FX, ledger, import, budget,
-        planning, investment, and business records. It does not include password
-        hashes, authenticator secrets, backup codes, session tokens, or raw
-        statement files.
+        planning, investment, business, intelligence, and household records. It
+        does not include password hashes, authenticator secrets, backup codes,
+        session tokens, or raw statement files.
       </p>
       <div className="mt-4">
         <Button

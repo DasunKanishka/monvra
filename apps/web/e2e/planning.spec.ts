@@ -97,7 +97,10 @@ test('enrolled user links a posted LKR payment to a monthly bill', async ({
 
   await expect(page.getByRole('link', { name: 'Planning' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
   await expect(page.getByText(/no bills, goals, or loans yet/i)).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
 
@@ -164,7 +167,10 @@ test('enrolled user links a posted LKR payment to a monthly bill', async ({
   await expect(page.getByText(/Cash tin · LKR · 175.00/).first()).toBeVisible();
   await expect(planning.getByText(/full safe to spend/i)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
 
   await expectNoSeriousAxeViolations(page);
 });

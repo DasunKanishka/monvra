@@ -39,7 +39,7 @@ function formatMinor(amountMinor: number, minorUnit: number): string {
   return `${negative ? '-' : ''}${padded.slice(0, -minorUnit)}.${padded.slice(-minorUnit)}`;
 }
 
-export function AccountList() {
+export function AccountList({ readOnly = false }: { readOnly?: boolean }) {
   const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
   const [accounts, setAccounts] = useState<LedgerAccount[] | null>(null);
   const [categories, setCategories] = useState<LedgerCategory[] | null>(null);
@@ -166,51 +166,53 @@ export function AccountList() {
       </p>
       {accounts && categories ? (
         <>
-          <form
-            className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
-            onSubmit={onCreateAccount}
-          >
-            <Input id="account-name" name="name" label="Account name" />
-            <label
-              className="flex flex-col gap-2 text-sm text-ink"
-              htmlFor="account-kind"
+          {readOnly ? null : (
+            <form
+              className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
+              onSubmit={onCreateAccount}
             >
-              Account kind
-              <select
-                id="account-kind"
-                name="kind"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
-                defaultValue="cash"
+              <Input id="account-name" name="name" label="Account name" />
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="account-kind"
               >
-                <option value="bank">Bank</option>
-                <option value="cash">Cash</option>
-                <option value="credit_card">Credit card</option>
-              </select>
-            </label>
-            <label
-              className="flex flex-col gap-2 text-sm text-ink"
-              htmlFor="account-currency"
-            >
-              Account currency
-              <select
-                id="account-currency"
-                name="currency"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
-                defaultValue="LKR"
+                Account kind
+                <select
+                  id="account-kind"
+                  name="kind"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
+                  defaultValue="cash"
+                >
+                  <option value="bank">Bank</option>
+                  <option value="cash">Cash</option>
+                  <option value="credit_card">Credit card</option>
+                </select>
+              </label>
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="account-currency"
               >
-                {currencies.map((currency) => (
-                  <option key={currency.code} value={currency.code}>
-                    {currency.code} — {currency.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="md:col-span-2">
-              <Button type="submit" disabled={pendingAccount}>
-                {pendingAccount ? 'Creating account' : 'Create account'}
-              </Button>
-            </div>
-          </form>
+                Account currency
+                <select
+                  id="account-currency"
+                  name="currency"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
+                  defaultValue="LKR"
+                >
+                  {currencies.map((currency) => (
+                    <option key={currency.code} value={currency.code}>
+                      {currency.code} — {currency.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="md:col-span-2">
+                <Button type="submit" disabled={pendingAccount}>
+                  {pendingAccount ? 'Creating account' : 'Create account'}
+                </Button>
+              </div>
+            </form>
+          )}
           {accounts.length === 0 ? (
             <p className="mt-6 text-sm text-muted">No accounts yet.</p>
           ) : (
@@ -234,51 +236,53 @@ export function AccountList() {
           )}
 
           <h3 className="mt-8 font-serif text-xl text-ink">Categories</h3>
-          <form
-            className="mt-4 grid max-w-xl gap-4 md:grid-cols-2"
-            onSubmit={onCreateCategory}
-          >
-            <Input id="category-name" name="name" label="Category name" />
-            <label
-              className="flex flex-col gap-2 text-sm text-ink"
-              htmlFor="category-kind"
+          {readOnly ? null : (
+            <form
+              className="mt-4 grid max-w-xl gap-4 md:grid-cols-2"
+              onSubmit={onCreateCategory}
             >
-              Category kind
-              <select
-                id="category-kind"
-                name="kind"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
-                defaultValue="expense"
+              <Input id="category-name" name="name" label="Category name" />
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="category-kind"
               >
-                <option value="expense">Expense</option>
-                <option value="income">Income</option>
-              </select>
-            </label>
-            <label
-              className="flex flex-col gap-2 text-sm text-ink md:col-span-2"
-              htmlFor="category-parent"
-            >
-              Parent category
-              <select
-                id="category-parent"
-                name="parentId"
-                className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
-                defaultValue=""
+                Category kind
+                <select
+                  id="category-kind"
+                  name="kind"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
+                  defaultValue="expense"
+                >
+                  <option value="expense">Expense</option>
+                  <option value="income">Income</option>
+                </select>
+              </label>
+              <label
+                className="flex flex-col gap-2 text-sm text-ink md:col-span-2"
+                htmlFor="category-parent"
               >
-                <option value="">None</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="md:col-span-2">
-              <Button type="submit" disabled={pendingCategory}>
-                {pendingCategory ? 'Creating category' : 'Create category'}
-              </Button>
-            </div>
-          </form>
+                Parent category
+                <select
+                  id="category-parent"
+                  name="parentId"
+                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
+                  defaultValue=""
+                >
+                  <option value="">None</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="md:col-span-2">
+                <Button type="submit" disabled={pendingCategory}>
+                  {pendingCategory ? 'Creating category' : 'Create category'}
+                </Button>
+              </div>
+            </form>
+          )}
           {categories.length === 0 ? (
             <p className="mt-6 text-sm text-muted">No categories yet.</p>
           ) : (

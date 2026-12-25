@@ -97,7 +97,10 @@ test('enrolled user creates cash, posts an expense, and keeps later modules unav
   await expect(page.getByRole('link', { name: 'Budgets' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Imports' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Accounts' }).click();
@@ -135,7 +138,10 @@ test('enrolled user creates cash, posts an expense, and keeps later modules unav
   await expect(page.getByRole('link', { name: 'Budgets' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Imports' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
 
   await expectNoSeriousAxeViolations(page);
 

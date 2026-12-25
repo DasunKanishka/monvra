@@ -54,7 +54,7 @@ function csvHeaders(contents: string): string[] {
     .filter((column) => column !== '');
 }
 
-export function ImportPanel() {
+export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [accounts, setAccounts] = useState<LedgerAccount[] | null>(null);
   const [accountId, setAccountId] = useState('');
   const [parser, setParser] =
@@ -347,7 +347,7 @@ export function ImportPanel() {
           {error}
         </p>
       ) : null}
-      {accounts && accounts.length > 0 ? (
+      {accounts && accounts.length > 0 && !readOnly ? (
         <form className="mt-6 grid max-w-xl gap-4" onSubmit={onPreview}>
           <label
             className="flex flex-col gap-2 text-sm text-ink"
@@ -591,7 +591,7 @@ export function ImportPanel() {
               {formatMinor(selectedAccount.balanceMinor, 2)}
             </p>
           ) : null}
-          {batch.status === 'preview' ? (
+          {batch.status === 'preview' && !readOnly ? (
             <Button
               className="mt-4"
               disabled={pending}
@@ -600,7 +600,7 @@ export function ImportPanel() {
               Commit import
             </Button>
           ) : null}
-          {batch.status === 'preview' ? (
+          {batch.status === 'preview' && !readOnly ? (
             <Button
               className="mt-4"
               variant="outline"
@@ -610,7 +610,7 @@ export function ImportPanel() {
               Discard preview
             </Button>
           ) : null}
-          {reversibleBatchId ? (
+          {reversibleBatchId && !readOnly ? (
             <Button
               className="mt-4"
               variant="outline"
@@ -630,7 +630,7 @@ export function ImportPanel() {
           Download CSV
         </Button>
       </div>
-      {accounts && accounts.length === 0 ? (
+      {accounts && accounts.length === 0 && !readOnly ? (
         <form className="mt-6 grid max-w-xl gap-4" onSubmit={onRestore}>
           <label
             className="flex flex-col gap-2 text-sm text-ink"

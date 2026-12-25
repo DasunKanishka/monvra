@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { ConvertForm } from '../components/fx/convert-form';
 import { RateBook } from '../components/fx/rate-book';
 import { BudgetPanel } from '../components/budget/budget-panel';
@@ -8,6 +8,10 @@ import { BusinessPanel } from '../components/business/business-panel';
 import { IntelligencePanel } from '../components/intelligence/intelligence-panel';
 import { ReportsPanel } from '../components/reporting/reports-panel';
 import { ImportPanel } from '../components/import/import-panel';
+import {
+  HouseholdPanel,
+  type WorkspaceSummary,
+} from '../components/household/household-panel';
 import { AccountList } from '../components/ledger/account-list';
 import { Reconciliation } from '../components/ledger/reconciliation';
 import { TransactionForm } from '../components/ledger/transaction-form';
@@ -25,15 +29,21 @@ import { SourceOffer } from '../components/shell/source-offer';
 import { Button } from '../components/ui/button';
 import { LoadingState } from '../components/ui/loading-state';
 import { getSession, signOut, type AuthSession } from '../lib/auth';
+import {
+  installWorkspaceFetch,
+  setSelectedWorkspaceId,
+} from '../lib/workspace';
 import { ThemeProvider } from '../theme/theme-provider';
 import { ThemeToggle } from '../theme/theme-toggle';
 
-const unavailableModules = ['Household'];
+const unavailableModules = ['Developer-platform'];
 
 export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [pendingChallenge, setPendingChallenge] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [selectedWorkspace, setSelectedWorkspace] =
+    useState<WorkspaceSummary | null>(null);
 
   const refreshSession = useCallback(async () => {
     const nextSession = await getSession();
@@ -59,6 +69,31 @@ export function App() {
     session?.user.twoFactorEnabled &&
     session.session.twoFactorVerified === true,
   );
+  const householdSelected = selectedWorkspace?.kind === 'household';
+  const workspaceReadOnly =
+    householdSelected && selectedWorkspace?.role === 'viewer';
+  const surfaceKey =
+    selectedWorkspace?.kind === 'household' ? selectedWorkspace.id : 'personal';
+
+  useLayoutEffect(() => {
+    if (!workspaceOpen) {
+      return;
+    }
+    return installWorkspaceFetch();
+  }, [workspaceOpen]);
+
+  useLayoutEffect(() => {
+    setSelectedWorkspaceId(
+      selectedWorkspace?.kind === 'household' ? selectedWorkspace.id : null,
+    );
+  }, [selectedWorkspace]);
+
+  function handleSelectWorkspace(workspace: WorkspaceSummary) {
+    setSelectedWorkspaceId(
+      workspace.kind === 'household' ? workspace.id : null,
+    );
+    setSelectedWorkspace(workspace);
+  }
 
   return (
     <ThemeProvider>
@@ -120,6 +155,9 @@ export function App() {
             </a>
             <a href="#reports" className="pl-3 text-sm text-ink">
               Reports
+            </a>
+            <a href="#household" className="pl-3 text-sm text-ink">
+              Household
             </a>
             <a href="#rate-book" className="pl-3 text-sm text-ink">
               FX rates
@@ -187,16 +225,25 @@ export function App() {
                   </p>
                 </div>
                 <HealthStatus />
-                <AccountList />
-                <TransactionForm />
-                <Reconciliation />
-                <ImportPanel />
-                <BudgetPanel />
-                <PlanningPanel />
-                <InvestmentsPanel />
-                <BusinessPanel />
-                <IntelligencePanel />
-                <ReportsPanel />
+                <HouseholdPanel
+                  selectedWorkspaceId={selectedWorkspace?.id ?? null}
+                  onSelectWorkspace={handleSelectWorkspace}
+                  {...(session?.user.email
+                    ? { currentEmail: session.user.email }
+                    : {})}
+                />
+                <div key={surfaceKey} className="flex flex-col gap-6">
+                  <AccountList readOnly={workspaceReadOnly} />
+                  <TransactionForm readOnly={workspaceReadOnly} />
+                  <Reconciliation readOnly={workspaceReadOnly} />
+                  <ImportPanel readOnly={workspaceReadOnly} />
+                  <BudgetPanel readOnly={workspaceReadOnly} />
+                  <PlanningPanel readOnly={workspaceReadOnly} />
+                  <InvestmentsPanel readOnly={workspaceReadOnly} />
+                  <BusinessPanel readOnly={workspaceReadOnly} />
+                  <IntelligencePanel readOnly={workspaceReadOnly} />
+                  <ReportsPanel />
+                </div>
                 <div id="rate-book">
                   <RateBook />
                 </div>

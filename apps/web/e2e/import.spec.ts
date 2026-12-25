@@ -92,7 +92,10 @@ test('enrolled user imports a synthetic LKR CSV, skips duplicates, and reverses 
   await expect(page.getByRole('link', { name: 'Imports' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Budgets' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Accounts' }).click();
@@ -133,7 +136,10 @@ test('enrolled user imports a synthetic LKR CSV, skips duplicates, and reverses 
   await expect(imports.getByText(/Cash tin · LKR · -25.00/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Budgets' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
   await expectNoSeriousAxeViolations(page);
 
   await imports.getByLabel('Statement contents').fill(csv);
@@ -148,5 +154,8 @@ test('enrolled user imports a synthetic LKR CSV, skips duplicates, and reverses 
   await expect(imports.getByText(/Cash tin · LKR · 0.00/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Budgets' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
 });

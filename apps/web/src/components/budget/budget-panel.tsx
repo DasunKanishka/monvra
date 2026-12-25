@@ -108,7 +108,7 @@ function parseAllocationMajor(value: string, minorUnit: number): number | null {
   return Number.isSafeInteger(minor) && minor >= 0 ? minor : null;
 }
 
-export function BudgetPanel() {
+export function BudgetPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
   const [categories, setCategories] = useState<LedgerCategory[] | null>(null);
   const [periods, setPeriods] = useState<BudgetPeriod[] | null>(null);
@@ -492,7 +492,7 @@ export function BudgetPanel() {
       {periods && periods.length === 0 ? (
         <p className="mt-4 text-muted">No budget periods yet.</p>
       ) : null}
-      {periods ? (
+      {periods && !readOnly ? (
         <form
           className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
           onSubmit={onCreatePeriod}
@@ -535,7 +535,7 @@ export function BudgetPanel() {
           </select>
         </label>
       ) : null}
-      {categories ? (
+      {categories && !readOnly ? (
         <form
           className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
           onSubmit={onCreateEnvelope}
@@ -567,23 +567,25 @@ export function BudgetPanel() {
           </div>
         </form>
       ) : null}
-      <form
-        className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
-        onSubmit={onCreateTag}
-      >
-        <Input id="tag-name" name="name" label="Tag name" />
-        <div className="md:col-span-2">
-          <Button type="submit" disabled={pending}>
-            Create tag
-          </Button>
-        </div>
-      </form>
+      {readOnly ? null : (
+        <form
+          className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
+          onSubmit={onCreateTag}
+        >
+          <Input id="tag-name" name="name" label="Tag name" />
+          <div className="md:col-span-2">
+            <Button type="submit" disabled={pending}>
+              Create tag
+            </Button>
+          </div>
+        </form>
+      )}
       {tags.length > 0 ? (
         <p className="mt-3 text-sm text-muted">
           Tags: {tags.map((tag) => tag.name).join(', ')}
         </p>
       ) : null}
-      {summary && selectedPeriod ? (
+      {summary && selectedPeriod && !readOnly ? (
         <form
           className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
           onSubmit={onCreateWatchlist}
@@ -642,45 +644,47 @@ export function BudgetPanel() {
       ) : null}
       {summary && selectedPeriod ? (
         <>
-          <form
-            className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
-            onSubmit={onAllocate}
-          >
-            <label
-              className="flex flex-col gap-2 text-sm text-ink"
-              htmlFor="allocate-envelope"
+          {readOnly ? null : (
+            <form
+              className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
+              onSubmit={onAllocate}
             >
-              Allocate envelope
-              <select
-                id="allocate-envelope"
-                name="envelopeId"
-                className={selectClass}
-                defaultValue=""
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="allocate-envelope"
               >
-                <option value="">Choose an envelope</option>
-                {(envelopes ?? []).map((envelope) => (
-                  <option key={envelope.id} value={envelope.id}>
-                    {envelope.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Input
-              id="allocation-amount"
-              name="amount"
-              label="Allocation amount"
-              inputMode="decimal"
-            />
-            <div className="md:col-span-2">
-              <Button
-                type="submit"
-                disabled={pending || selectedPeriod.status !== 'open'}
-              >
-                Allocate
-              </Button>
-            </div>
-          </form>
-          {(envelopes ?? []).length >= 2 ? (
+                Allocate envelope
+                <select
+                  id="allocate-envelope"
+                  name="envelopeId"
+                  className={selectClass}
+                  defaultValue=""
+                >
+                  <option value="">Choose an envelope</option>
+                  {(envelopes ?? []).map((envelope) => (
+                    <option key={envelope.id} value={envelope.id}>
+                      {envelope.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Input
+                id="allocation-amount"
+                name="amount"
+                label="Allocation amount"
+                inputMode="decimal"
+              />
+              <div className="md:col-span-2">
+                <Button
+                  type="submit"
+                  disabled={pending || selectedPeriod.status !== 'open'}
+                >
+                  Allocate
+                </Button>
+              </div>
+            </form>
+          )}
+          {(envelopes ?? []).length >= 2 && !readOnly ? (
             <form
               className="mt-6 grid max-w-xl gap-4 md:grid-cols-2"
               onSubmit={onTransfer}
@@ -909,7 +913,7 @@ export function BudgetPanel() {
               linked envelope.
             </p>
           </section>
-          {selectedPeriod.status === 'open' ? (
+          {selectedPeriod.status === 'open' && !readOnly ? (
             <Button
               className="mt-6"
               variant="outline"

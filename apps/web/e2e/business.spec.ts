@@ -97,7 +97,10 @@ test('enrolled user invoices without changing cash until posted income is linked
 
   await expect(page.getByRole('link', { name: 'Business' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
   await expect(
     page.getByText(/no businesses, clients, or invoices yet/i),
   ).toBeVisible();
@@ -178,7 +181,10 @@ test('enrolled user invoices without changing cash until posted income is linked
   await expect(business.getByText(/Invoice 100.00 LKR · paid/)).toBeVisible();
   await expect(page.getByText(/Cash tin · LKR · 300.00/).first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
-  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+  await expect(
+    page.getByText(/Developer-platform — unavailable/),
+  ).toBeVisible();
 
   await expectNoSeriousAxeViolations(page);
 });

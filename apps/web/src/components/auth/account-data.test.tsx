@@ -36,7 +36,7 @@ test('exports account data and deletes the account after password confirmation',
 
   expect(
     screen.getByText(
-      /includes identity, preference, FX, ledger, import, budget, planning, investment, and business records/i,
+      /includes identity, preference, FX, ledger, import, budget, planning, investment, business, intelligence, and household records/i,
     ),
   ).toBeInTheDocument();
   expect(

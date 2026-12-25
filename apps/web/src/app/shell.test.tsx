@@ -99,7 +99,11 @@ test('signed-in users without TOTP cannot open the workspace and can log out', a
     screen.getByRole('link', { name: 'Intelligence' }),
   ).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Reports' })).toBeInTheDocument();
-  expect(screen.getByText(/Household — unavailable/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Household' })).toBeInTheDocument();
+  expect(
+    screen.getByText(/Developer-platform — unavailable/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Household — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Budgets — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Planning — unavailable/)).not.toBeInTheDocument();
@@ -230,6 +234,19 @@ test('the signed-in shell shows no fake finance figures', async () => {
       }
       if (url === '/api/fx/rates') {
         return jsonResponse({ rates: [] });
+      }
+      if (url === '/api/workspaces') {
+        return jsonResponse({
+          workspaces: [
+            {
+              id: 'personal-user-1',
+              kind: 'personal',
+              name: 'Personal',
+              role: 'owner',
+              revision: 1,
+            },
+          ],
+        });
       }
       if (url === '/api/ledger/accounts') {
         return jsonResponse({ accounts: [] });
@@ -413,7 +430,14 @@ test('the signed-in shell shows no fake finance figures', async () => {
     screen.getByText(/no merchants, rules, or suggestions yet/i),
   ).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Reports' })).toBeInTheDocument();
-  expect(screen.getByText(/Household — unavailable/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Household' })).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'Household' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/Developer-platform — unavailable/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Household — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Budgets — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Planning — unavailable/)).not.toBeInTheDocument();

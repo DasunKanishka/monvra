@@ -29,6 +29,7 @@ export function TransactionList({
   tags = [],
   onAssignTag,
   onToggleBudget,
+  readOnly = false,
 }: {
   transactions: ListedTransaction[];
   minorUnits: Map<string, number>;
@@ -36,6 +37,7 @@ export function TransactionList({
   tags?: TransactionTag[];
   onAssignTag?: (transactionId: string, tagId: string) => void;
   onToggleBudget?: (transactionId: string, excludedFromBudget: boolean) => void;
+  readOnly?: boolean;
 }) {
   const [selectedTags, setSelectedTags] = useState<Record<string, string>>({});
 
@@ -71,7 +73,7 @@ export function TransactionList({
                 Tags: {assigned.map((tag) => tag.name).join(', ')}
               </p>
             ) : null}
-            {transaction.reversed ? null : (
+            {transaction.reversed || readOnly ? null : (
               <div className="mt-2 flex flex-col gap-2">
                 <Button
                   variant="outline"

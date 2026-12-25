@@ -85,7 +85,7 @@ function parseNonNegativeMajor(value: string): number | null {
   return parseMajorToMinor(value, 2);
 }
 
-export function PlanningPanel() {
+export function PlanningPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [currency, setCurrency] = useState('LKR');
   const [bills, setBills] = useState<Bill[] | null>(null);
   const [goals, setGoals] = useState<Goal[] | null>(null);
@@ -304,45 +304,47 @@ export function PlanningPanel() {
         </section>
       ) : null}
 
-      <form
-        className="mt-6 grid gap-3"
-        onSubmit={(event) => void onCreateBill(event)}
-      >
-        <Input id="bill-name" name="name" label="Bill name" required />
-        <Input
-          id="bill-amount"
-          name="amount"
-          label="Bill amount"
-          inputMode="decimal"
-          required
-        />
-        <label
-          className="flex flex-col gap-2 text-sm text-ink"
-          htmlFor="bill-cadence"
+      {readOnly ? null : (
+        <form
+          className="mt-6 grid gap-3"
+          onSubmit={(event) => void onCreateBill(event)}
         >
-          Bill cadence
-          <select
-            id="bill-cadence"
-            name="cadence"
-            className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
-            defaultValue="monthly"
+          <Input id="bill-name" name="name" label="Bill name" required />
+          <Input
+            id="bill-amount"
+            name="amount"
+            label="Bill amount"
+            inputMode="decimal"
+            required
+          />
+          <label
+            className="flex flex-col gap-2 text-sm text-ink"
+            htmlFor="bill-cadence"
           >
-            <option value="weekly">Weekly</option>
-            <option value="monthly">Monthly</option>
-            <option value="yearly">Yearly</option>
-          </select>
-        </label>
-        <Input
-          id="bill-next-due"
-          name="nextDueOn"
-          label="Bill next due"
-          type="date"
-          required
-        />
-        <Button type="submit" disabled={pending}>
-          Create bill
-        </Button>
-      </form>
+            Bill cadence
+            <select
+              id="bill-cadence"
+              name="cadence"
+              className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
+              defaultValue="monthly"
+            >
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </label>
+          <Input
+            id="bill-next-due"
+            name="nextDueOn"
+            label="Bill next due"
+            type="date"
+            required
+          />
+          <Button type="submit" disabled={pending}>
+            Create bill
+          </Button>
+        </form>
+      )}
 
       {bills && bills.length > 0 ? (
         <ul className="mt-6 flex flex-col gap-4">
@@ -358,7 +360,7 @@ export function PlanningPanel() {
                     <span>
                       {occurrence.dueOn} · {occurrence.status}
                     </span>
-                    {occurrence.status === 'unpaid' ? (
+                    {occurrence.status === 'unpaid' && !readOnly ? (
                       <>
                         <Button
                           type="button"
@@ -412,104 +414,110 @@ export function PlanningPanel() {
         </ul>
       ) : null}
 
-      <form
-        className="mt-8 grid gap-3"
-        onSubmit={(event) => void onCreateGoal(event)}
-      >
-        <Input id="goal-name" name="name" label="Goal name" required />
-        <Input
-          id="goal-target"
-          name="target"
-          label="Goal target"
-          inputMode="decimal"
-          required
-        />
-        <Input
-          id="goal-planned"
-          name="planned"
-          label="Planned contribution"
-          inputMode="decimal"
-          required
-        />
-        <Button type="submit" disabled={pending}>
-          Create goal
-        </Button>
-      </form>
+      {readOnly ? null : (
+        <form
+          className="mt-8 grid gap-3"
+          onSubmit={(event) => void onCreateGoal(event)}
+        >
+          <Input id="goal-name" name="name" label="Goal name" required />
+          <Input
+            id="goal-target"
+            name="target"
+            label="Goal target"
+            inputMode="decimal"
+            required
+          />
+          <Input
+            id="goal-planned"
+            name="planned"
+            label="Planned contribution"
+            inputMode="decimal"
+            required
+          />
+          <Button type="submit" disabled={pending}>
+            Create goal
+          </Button>
+        </form>
+      )}
       {goals && goals.length > 0 ? (
         <ul className="mt-4 flex flex-col gap-3 text-sm">
           {goals.map((goal) => (
             <li key={goal.id}>
               {goal.name} · progress {money(goal.progressMinor, goal.currency)}{' '}
               · remaining {money(goal.remainingMinor, goal.currency)}
-              <label
-                className="mt-2 flex flex-col gap-1"
-                htmlFor={`goal-link-${goal.id}`}
-              >
-                Link posted contribution
-                <select
-                  id={`goal-link-${goal.id}`}
-                  className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-                  defaultValue=""
-                  onChange={(event) => {
-                    if (!event.target.value) {
-                      return;
-                    }
-                    void postJson(
-                      `/api/planning/goals/${goal.id}/contributions`,
-                      { transactionId: event.target.value },
-                    );
-                  }}
+              {readOnly ? null : (
+                <label
+                  className="mt-2 flex flex-col gap-1"
+                  htmlFor={`goal-link-${goal.id}`}
                 >
-                  <option value="">Choose a posted row</option>
-                  {transactions.map((transaction) => (
-                    <option key={transaction.id} value={transaction.id}>
-                      {transaction.payee || transaction.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  Link posted contribution
+                  <select
+                    id={`goal-link-${goal.id}`}
+                    className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                    defaultValue=""
+                    onChange={(event) => {
+                      if (!event.target.value) {
+                        return;
+                      }
+                      void postJson(
+                        `/api/planning/goals/${goal.id}/contributions`,
+                        { transactionId: event.target.value },
+                      );
+                    }}
+                  >
+                    <option value="">Choose a posted row</option>
+                    {transactions.map((transaction) => (
+                      <option key={transaction.id} value={transaction.id}>
+                        {transaction.payee || transaction.id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </li>
           ))}
         </ul>
       ) : null}
 
-      <form
-        className="mt-8 grid gap-3"
-        onSubmit={(event) => void onCreateLoan(event)}
-      >
-        <Input id="loan-name" name="name" label="Loan name" required />
-        <Input
-          id="loan-principal"
-          name="principal"
-          label="Loan principal"
-          inputMode="decimal"
-          required
-        />
-        <Input
-          id="loan-rate"
-          name="rate"
-          label="Annual interest percent"
-          inputMode="decimal"
-          required
-        />
-        <Input
-          id="loan-payment"
-          name="payment"
-          label="Loan payment"
-          inputMode="decimal"
-          required
-        />
-        <Input
-          id="loan-next-due"
-          name="nextDueOn"
-          label="Loan next due"
-          type="date"
-          required
-        />
-        <Button type="submit" disabled={pending}>
-          Create loan
-        </Button>
-      </form>
+      {readOnly ? null : (
+        <form
+          className="mt-8 grid gap-3"
+          onSubmit={(event) => void onCreateLoan(event)}
+        >
+          <Input id="loan-name" name="name" label="Loan name" required />
+          <Input
+            id="loan-principal"
+            name="principal"
+            label="Loan principal"
+            inputMode="decimal"
+            required
+          />
+          <Input
+            id="loan-rate"
+            name="rate"
+            label="Annual interest percent"
+            inputMode="decimal"
+            required
+          />
+          <Input
+            id="loan-payment"
+            name="payment"
+            label="Loan payment"
+            inputMode="decimal"
+            required
+          />
+          <Input
+            id="loan-next-due"
+            name="nextDueOn"
+            label="Loan next due"
+            type="date"
+            required
+          />
+          <Button type="submit" disabled={pending}>
+            Create loan
+          </Button>
+        </form>
+      )}
       {loans && loans.length > 0 ? (
         <ul className="mt-4 flex flex-col gap-3 text-sm">
           {loans.map((loan) => (
@@ -519,36 +527,38 @@ export function PlanningPanel() {
               {loan.schedule
                 .filter((payment) => payment.status === 'unpaid')
                 .slice(0, 1)
-                .map((payment) => (
-                  <label
-                    key={payment.id}
-                    className="mt-2 flex flex-col gap-1"
-                    htmlFor={`loan-link-${payment.id}`}
-                  >
-                    Link posted loan payment
-                    <select
-                      id={`loan-link-${payment.id}`}
-                      className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
-                      defaultValue=""
-                      onChange={(event) => {
-                        if (!event.target.value) {
-                          return;
-                        }
-                        void postJson(
-                          `/api/planning/loan-payments/${payment.id}/link`,
-                          { transactionId: event.target.value },
-                        );
-                      }}
+                .map((payment) =>
+                  readOnly ? null : (
+                    <label
+                      key={payment.id}
+                      className="mt-2 flex flex-col gap-1"
+                      htmlFor={`loan-link-${payment.id}`}
                     >
-                      <option value="">Choose a posted row</option>
-                      {transactions.map((transaction) => (
-                        <option key={transaction.id} value={transaction.id}>
-                          {transaction.payee || transaction.id}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
+                      Link posted loan payment
+                      <select
+                        id={`loan-link-${payment.id}`}
+                        className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3"
+                        defaultValue=""
+                        onChange={(event) => {
+                          if (!event.target.value) {
+                            return;
+                          }
+                          void postJson(
+                            `/api/planning/loan-payments/${payment.id}/link`,
+                            { transactionId: event.target.value },
+                          );
+                        }}
+                      >
+                        <option value="">Choose a posted row</option>
+                        {transactions.map((transaction) => (
+                          <option key={transaction.id} value={transaction.id}>
+                            {transaction.payee || transaction.id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ),
+                )}
             </li>
           ))}
         </ul>
