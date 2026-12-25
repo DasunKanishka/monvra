@@ -27,7 +27,8 @@ function sqlBeforeLedger(
         migration.id !== '0008_budgeting' &&
         migration.id !== '0009_planning' &&
         migration.id !== '0010_investments' &&
-        migration.id !== '0011_business',
+        migration.id !== '0011_business' &&
+        migration.id !== '0012_intelligence',
     )
     .map((migration) => migration.sql)
     .join('\n');
@@ -244,6 +245,35 @@ test('business migrations create owner-scoped tables and no sample inserts', () 
   }
 });
 
+test('intelligence migrations create owner-scoped tables and no sample inserts', () => {
+  const postgres = POSTGRES_MIGRATIONS.find(
+    (migration) => migration.id === '0012_intelligence',
+  );
+  const d1 = D1_MIGRATIONS.find(
+    (migration) => migration.id === '0012_intelligence',
+  );
+
+  expect(postgres).toBeDefined();
+  expect(d1).toBeDefined();
+
+  for (const sql of [postgres!.sql, d1!.sql]) {
+    expect(sql).toMatch(/create table if not exists "merchant"/i);
+    expect(sql).toMatch(/create table if not exists "merchant_alias"/i);
+    expect(sql).toMatch(/create table if not exists "categorisation_rule"/i);
+    expect(sql).toMatch(/create table if not exists "health_score_snapshot"/i);
+    expect(sql).toMatch(/ON DELETE CASCADE/i);
+    expect(sql).not.toMatch(/insert into "merchant"/i);
+    expect(sql).not.toMatch(/insert into "categorisation_rule"/i);
+  }
+
+  const beforePostgres = POSTGRES_MIGRATIONS.filter(
+    (migration) => migration.id !== '0012_intelligence',
+  )
+    .map((migration) => migration.sql)
+    .join('\n');
+  expect(beforePostgres).not.toMatch(/create table if not exists "merchant"/i);
+});
+
 test('applies pending migrations once', async () => {
   const applied: string[] = [];
   const statements: string[] = [];
@@ -273,6 +303,7 @@ test('applies pending migrations once', async () => {
     '0009_planning',
     '0010_investments',
     '0011_business',
+    '0012_intelligence',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
@@ -285,6 +316,7 @@ test('applies pending migrations once', async () => {
   expect(statements[8]).toContain('recurring_bill');
   expect(statements[9]).toContain('investment_portfolio');
   expect(statements[10]).toContain('business_profile');
+  expect(statements[11]).toContain('merchant');
 
   statements.length = 0;
   await applyMigrations(
@@ -312,6 +344,7 @@ test('applies pending migrations once', async () => {
     '0009_planning',
     '0010_investments',
     '0011_business',
+    '0012_intelligence',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');
