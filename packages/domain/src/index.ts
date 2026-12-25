@@ -125,6 +125,15 @@ export {
   type RecurrenceCadence,
 } from './recurrence.js';
 export {
+  detectRecurringCandidates,
+  visibleRecurringCandidates,
+  type RecurrenceBillMatch,
+  type RecurrenceCandidate,
+  type RecurrenceDismissal,
+  type RecurrenceHistoryKind,
+  type RecurrenceHistoryRow,
+} from './recurrence-detect.js';
+export {
   linkOccurrence,
   occurrenceStatus,
   skipOccurrence,
