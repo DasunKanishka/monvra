@@ -48,8 +48,15 @@ import {
   reassignHouseholdActor,
   registerHouseholdRoutes,
 } from './household.js';
+import { requireApiKeyActor } from './api-key-auth.js';
+import {
+  loadDeveloperPlatformExport,
+  registerDeveloperPlatformRoutes,
+} from './developer-platform.js';
 import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
+import { publicLedgerOpenApi } from './openapi.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
+import { dispatchLedgerWebhooks } from './webhooks.js';
 
 type AuthInstance = MonvraAuth;
 
@@ -63,12 +70,14 @@ type CreateAppOptions = {
 };
 
 export function createApp({
+  env,
   persistence,
   auth,
   database,
   files,
   turnstileSiteKey,
 }: CreateAppOptions) {
+  const allowLoopbackHttp = env.MONVRA_ENV !== 'production';
   const app = new Hono();
   const fileStore = files ?? createMemoryFileStore();
 
@@ -584,6 +593,9 @@ export function createApp({
         ...intelligence,
         ...household,
         householdRecords,
+        ...(database
+          ? await loadDeveloperPlatformExport(database, userId)
+          : { apiKeys: [], webhooks: [] }),
       });
     });
 
@@ -649,6 +661,53 @@ export function createApp({
     registerLedgerRoutes(app, {
       database,
       requireEnrolledSession,
+      onLedgerEvent: async (event) => {
+        if (!database) {
+          return;
+        }
+        await dispatchLedgerWebhooks(
+          database,
+          event.userId,
+          {
+            eventType: event.eventType,
+            transactionId: event.transactionId,
+            workspaceId: event.workspaceId,
+          },
+          allowLoopbackHttp,
+        );
+      },
+    });
+    registerLedgerRoutes(app, {
+      database,
+      prefix: '/api/v1/ledger',
+      publicSurface: true,
+      requireEnrolledSession: async (headers) => {
+        const key = await requireApiKeyActor(database, headers, false);
+        if ('error' in key) {
+          return key;
+        }
+        return { session: { user: { id: key.actor.userId } } };
+      },
+      onLedgerEvent: async (event) => {
+        if (!database) {
+          return;
+        }
+        await dispatchLedgerWebhooks(
+          database,
+          event.userId,
+          {
+            eventType: event.eventType,
+            transactionId: event.transactionId,
+            workspaceId: event.workspaceId,
+          },
+          allowLoopbackHttp,
+        );
+      },
+    });
+    registerDeveloperPlatformRoutes(app, {
+      database,
+      requireEnrolledSession,
+      allowLoopbackHttp,
     });
     registerImportRoutes(app, {
       database,
@@ -1038,7 +1097,42 @@ export function createApp({
     app.post('/api/ledger/transactions/:id/comments', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
+    app.get('/api/developer-platform/keys', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/developer-platform/keys', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/developer-platform/keys/:id/revoke', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/developer-platform/webhooks', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/developer-platform/webhooks', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/developer-platform/webhooks/:id/disable', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/v1/ledger/accounts', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/v1/ledger/categories', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/v1/ledger/transactions', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/v1/ledger/transactions', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/v1/ledger/transactions/:id/reverse', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
   }
+
+  app.get('/api/v1/openapi.json', (c) => c.json(publicLedgerOpenApi()));
 
   app.notFound(() => jsonError('not_found', 'Route not found', 404));
 

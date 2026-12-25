@@ -170,6 +170,8 @@ test('redacts household names, invitee emails, invite tokens, and comment bodies
       inviteeEmail: 'member@example.com',
       inviteToken: 'abc123',
       commentBody: 'paid together',
+      apiKey: 'mvk_secret',
+      signingSecret: 'hook-secret',
       action: 'household.invite',
     }),
   ).toEqual({
@@ -178,6 +180,8 @@ test('redacts household names, invitee emails, invite tokens, and comment bodies
     inviteeEmail: '[redacted]',
     inviteToken: '[redacted]',
     commentBody: '[redacted]',
+    apiKey: '[redacted]',
+    signingSecret: '[redacted]',
     action: 'household.invite',
   });
 });

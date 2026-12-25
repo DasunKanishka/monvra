@@ -22,6 +22,7 @@ import type { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { jsonError } from './errors.js';
+import { requireApiKeyActor } from './api-key-auth.js';
 import {
   resolveWorkspaceAccess,
   workspaceIdForActor,
@@ -750,15 +751,35 @@ export function registerLedgerRoutes(
   options: {
     database?: Pool | undefined;
     requireEnrolledSession: SessionGate;
+    prefix?: string;
+    publicSurface?: boolean;
+    onLedgerEvent?: (input: {
+      userId: string;
+      eventType: 'transaction.posted' | 'transaction.reversed';
+      transactionId: string;
+      workspaceId: string;
+    }) => Promise<void>;
   },
 ): void {
-  const { database, requireEnrolledSession } = options;
+  const {
+    database,
+    requireEnrolledSession,
+    prefix = '/api/ledger',
+    publicSurface = false,
+    onLedgerEvent,
+  } = options;
 
   async function scopedAccess(headers: Headers, userId: string, write = false) {
+    if (publicSurface && write) {
+      const keyCheck = await requireApiKeyActor(database, headers, true);
+      if ('error' in keyCheck) {
+        return keyCheck;
+      }
+    }
     return resolveWorkspaceAccess(database!, headers, userId, { write });
   }
 
-  app.get('/api/ledger/accounts', async (c) => {
+  app.get(`${prefix}/accounts`, async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
       return result.error;
@@ -783,98 +804,100 @@ export function registerLedgerRoutes(
     });
   });
 
-  app.post('/api/ledger/accounts', async (c) => {
-    const result = await requireEnrolledSession(c.req.raw.headers);
-    if ('error' in result) {
-      return result.error;
-    }
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return jsonError('invalid_account', 'Account is invalid', 400);
-    }
-    const parsed = accountCreateSchema.safeParse(body);
-    if (!parsed.success) {
-      return jsonError('invalid_account', 'Account is invalid', 400);
-    }
-    try {
-      getCurrency(parsed.data.currency);
-    } catch {
-      return jsonError('invalid_account', 'Account is invalid', 400);
-    }
-    if (!database) {
-      return jsonError('not_found', 'Ledger accounts are unavailable', 404);
-    }
-    const access = await scopedAccess(
-      c.req.raw.headers,
-      result.session.user.id,
-      true,
-    );
-    if ('error' in access) {
-      return access.error;
-    }
+  if (!publicSurface) {
+    app.post(`${prefix}/accounts`, async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
+        return jsonError('invalid_account', 'Account is invalid', 400);
+      }
+      const parsed = accountCreateSchema.safeParse(body);
+      if (!parsed.success) {
+        return jsonError('invalid_account', 'Account is invalid', 400);
+      }
+      try {
+        getCurrency(parsed.data.currency);
+      } catch {
+        return jsonError('invalid_account', 'Account is invalid', 400);
+      }
+      if (!database) {
+        return jsonError('not_found', 'Ledger accounts are unavailable', 404);
+      }
+      const access = await scopedAccess(
+        c.req.raw.headers,
+        result.session.user.id,
+        true,
+      );
+      if ('error' in access) {
+        return access.error;
+      }
 
-    const userId = access.access.userId;
-    const workspaceId = access.access.workspaceId;
-    await ensureSystemAccounts(database, userId, workspaceId);
-    const ledgerAccountId = crypto.randomUUID();
-    const accountId = crypto.randomUUID();
-    const ledgerType =
-      parsed.data.kind === 'credit_card' ? 'liability' : 'asset';
-    const client = await database.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(
-        'INSERT INTO "ledger_account" (id, "userId", "workspaceId", name, type, system, currency) VALUES ($1, $2, $3, $4, $5, false, $6)',
-        [
-          ledgerAccountId,
+      const userId = access.access.userId;
+      const workspaceId = access.access.workspaceId;
+      await ensureSystemAccounts(database, userId, workspaceId);
+      const ledgerAccountId = crypto.randomUUID();
+      const accountId = crypto.randomUUID();
+      const ledgerType =
+        parsed.data.kind === 'credit_card' ? 'liability' : 'asset';
+      const client = await database.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          'INSERT INTO "ledger_account" (id, "userId", "workspaceId", name, type, system, currency) VALUES ($1, $2, $3, $4, $5, false, $6)',
+          [
+            ledgerAccountId,
+            userId,
+            workspaceId,
+            parsed.data.name,
+            ledgerType,
+            parsed.data.currency,
+          ],
+        );
+        await client.query(
+          'INSERT INTO "financial_account" (id, "userId", "workspaceId", name, kind, currency, "ledgerAccountId") VALUES ($1, $2, $3, $4, $5, $6, $7)',
+          [
+            accountId,
+            userId,
+            workspaceId,
+            parsed.data.name,
+            parsed.data.kind,
+            parsed.data.currency,
+            ledgerAccountId,
+          ],
+        );
+        await writeAuditEvent(client, {
           userId,
           workspaceId,
-          parsed.data.name,
-          ledgerType,
-          parsed.data.currency,
-        ],
-      );
-      await client.query(
-        'INSERT INTO "financial_account" (id, "userId", "workspaceId", name, kind, currency, "ledgerAccountId") VALUES ($1, $2, $3, $4, $5, $6, $7)',
-        [
-          accountId,
-          userId,
-          workspaceId,
-          parsed.data.name,
-          parsed.data.kind,
-          parsed.data.currency,
-          ledgerAccountId,
-        ],
-      );
-      await writeAuditEvent(client, {
-        userId,
-        workspaceId,
-        action: 'account.create',
-        entityType: 'financial_account',
-        entityId: accountId,
+          action: 'account.create',
+          entityType: 'financial_account',
+          entityId: accountId,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      return c.json({
+        id: accountId,
+        name: parsed.data.name,
+        kind: parsed.data.kind,
+        currency: parsed.data.currency,
+        ledgerAccountId,
+        archived: false,
+        balanceMinor: 0,
       });
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
-
-    return c.json({
-      id: accountId,
-      name: parsed.data.name,
-      kind: parsed.data.kind,
-      currency: parsed.data.currency,
-      ledgerAccountId,
-      archived: false,
-      balanceMinor: 0,
     });
-  });
+  }
 
-  app.get('/api/ledger/categories', async (c) => {
+  app.get(`${prefix}/categories`, async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
       return result.error;
@@ -901,93 +924,95 @@ export function registerLedgerRoutes(
     return c.json({ categories: rows.rows.map(serializeCategory) });
   });
 
-  app.post('/api/ledger/categories', async (c) => {
-    const result = await requireEnrolledSession(c.req.raw.headers);
-    if ('error' in result) {
-      return result.error;
-    }
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return jsonError('invalid_category', 'Category is invalid', 400);
-    }
-    const parsed = categoryCreateSchema.safeParse(body);
-    if (!parsed.success) {
-      return jsonError('invalid_category', 'Category is invalid', 400);
-    }
-    if (!database) {
-      return jsonError('not_found', 'Ledger categories are unavailable', 404);
-    }
-    const access = await scopedAccess(
-      c.req.raw.headers,
-      result.session.user.id,
-      true,
-    );
-    if ('error' in access) {
-      return access.error;
-    }
-
-    const userId = access.access.userId;
-    const workspaceId = access.access.workspaceId;
-    await ensureSystemAccounts(database, userId, workspaceId);
-
-    if (parsed.data.parentId) {
-      const parent = await database.query<{ id: string; kind: string }>(
-        'SELECT id, kind FROM "category" WHERE id = $1 AND "workspaceId" = $2',
-        [parsed.data.parentId, workspaceId],
-      );
-      if (!parent.rows[0] || parent.rows[0].kind !== parsed.data.kind) {
+  if (!publicSurface) {
+    app.post(`${prefix}/categories`, async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
         return jsonError('invalid_category', 'Category is invalid', 400);
       }
-    }
-
-    const ledgerAccountId = crypto.randomUUID();
-    const categoryId = crypto.randomUUID();
-    const client = await database.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(
-        'INSERT INTO "ledger_account" (id, "userId", "workspaceId", name, type, system) VALUES ($1, $2, $3, $4, $5, false)',
-        [
-          ledgerAccountId,
-          userId,
-          workspaceId,
-          parsed.data.name,
-          parsed.data.kind,
-        ],
+      const parsed = categoryCreateSchema.safeParse(body);
+      if (!parsed.success) {
+        return jsonError('invalid_category', 'Category is invalid', 400);
+      }
+      if (!database) {
+        return jsonError('not_found', 'Ledger categories are unavailable', 404);
+      }
+      const access = await scopedAccess(
+        c.req.raw.headers,
+        result.session.user.id,
+        true,
       );
-      await client.query(
-        'INSERT INTO "category" (id, "userId", "workspaceId", name, kind, "parentId", "ledgerAccountId") VALUES ($1, $2, $3, $4, $5, $6, $7)',
-        [
-          categoryId,
-          userId,
-          workspaceId,
-          parsed.data.name,
-          parsed.data.kind,
-          parsed.data.parentId ?? null,
-          ledgerAccountId,
-        ],
-      );
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+      if ('error' in access) {
+        return access.error;
+      }
 
-    return c.json({
-      id: categoryId,
-      name: parsed.data.name,
-      kind: parsed.data.kind,
-      parentId: parsed.data.parentId ?? null,
-      ledgerAccountId,
-      archived: false,
+      const userId = access.access.userId;
+      const workspaceId = access.access.workspaceId;
+      await ensureSystemAccounts(database, userId, workspaceId);
+
+      if (parsed.data.parentId) {
+        const parent = await database.query<{ id: string; kind: string }>(
+          'SELECT id, kind FROM "category" WHERE id = $1 AND "workspaceId" = $2',
+          [parsed.data.parentId, workspaceId],
+        );
+        if (!parent.rows[0] || parent.rows[0].kind !== parsed.data.kind) {
+          return jsonError('invalid_category', 'Category is invalid', 400);
+        }
+      }
+
+      const ledgerAccountId = crypto.randomUUID();
+      const categoryId = crypto.randomUUID();
+      const client = await database.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          'INSERT INTO "ledger_account" (id, "userId", "workspaceId", name, type, system) VALUES ($1, $2, $3, $4, $5, false)',
+          [
+            ledgerAccountId,
+            userId,
+            workspaceId,
+            parsed.data.name,
+            parsed.data.kind,
+          ],
+        );
+        await client.query(
+          'INSERT INTO "category" (id, "userId", "workspaceId", name, kind, "parentId", "ledgerAccountId") VALUES ($1, $2, $3, $4, $5, $6, $7)',
+          [
+            categoryId,
+            userId,
+            workspaceId,
+            parsed.data.name,
+            parsed.data.kind,
+            parsed.data.parentId ?? null,
+            ledgerAccountId,
+          ],
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      return c.json({
+        id: categoryId,
+        name: parsed.data.name,
+        kind: parsed.data.kind,
+        parentId: parsed.data.parentId ?? null,
+        ledgerAccountId,
+        archived: false,
+      });
     });
-  });
+  }
 
-  app.get('/api/ledger/transactions', async (c) => {
+  app.get(`${prefix}/transactions`, async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
       return result.error;
@@ -1049,49 +1074,51 @@ export function registerLedgerRoutes(
     });
   });
 
-  app.patch('/api/ledger/transactions/:id/budget', async (c) => {
-    const result = await requireEnrolledSession(c.req.raw.headers);
-    if ('error' in result) {
-      return result.error;
-    }
-    if (!database) {
-      return jsonError('not_found', 'Ledger posting is unavailable', 404);
-    }
-    const access = await scopedAccess(
-      c.req.raw.headers,
-      result.session.user.id,
-      true,
-    );
-    if ('error' in access) {
-      return access.error;
-    }
-    const parsed = z
-      .object({ excludedFromBudget: z.boolean() })
-      .safeParse(await c.req.json());
-    if (!parsed.success) {
-      return jsonError('invalid_request', 'Budget exclusion is invalid', 400);
-    }
-    const updated = await database.query<{
-      id: string;
-      excludedFromBudget: boolean;
-    }>(
-      `UPDATE "ledger_transaction"
+  if (!publicSurface) {
+    app.patch(`${prefix}/transactions/:id/budget`, async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      if (!database) {
+        return jsonError('not_found', 'Ledger posting is unavailable', 404);
+      }
+      const access = await scopedAccess(
+        c.req.raw.headers,
+        result.session.user.id,
+        true,
+      );
+      if ('error' in access) {
+        return access.error;
+      }
+      const parsed = z
+        .object({ excludedFromBudget: z.boolean() })
+        .safeParse(await c.req.json());
+      if (!parsed.success) {
+        return jsonError('invalid_request', 'Budget exclusion is invalid', 400);
+      }
+      const updated = await database.query<{
+        id: string;
+        excludedFromBudget: boolean;
+      }>(
+        `UPDATE "ledger_transaction"
        SET "excludedFromBudget" = $1
        WHERE id = $2 AND "workspaceId" = $3
        RETURNING id, "excludedFromBudget"`,
-      [
-        parsed.data.excludedFromBudget,
-        c.req.param('id'),
-        access.access.workspaceId,
-      ],
-    );
-    if (!updated.rows[0]) {
-      return jsonError('not_found', 'Transaction not found', 404);
-    }
-    return c.json(updated.rows[0]);
-  });
+        [
+          parsed.data.excludedFromBudget,
+          c.req.param('id'),
+          access.access.workspaceId,
+        ],
+      );
+      if (!updated.rows[0]) {
+        return jsonError('not_found', 'Transaction not found', 404);
+      }
+      return c.json(updated.rows[0]);
+    });
+  }
 
-  app.post('/api/ledger/transactions', async (c) => {
+  app.post(`${prefix}/transactions`, async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
       return result.error;
@@ -1545,6 +1572,15 @@ export function registerLedgerRoutes(
 
     const accounts = await listAccounts(database, workspaceId);
     const updated = accounts.find((item) => item.id === balanceAccountId);
+    const postedId = posted.transactionIds[0];
+    if (postedId && onLedgerEvent) {
+      await onLedgerEvent({
+        userId,
+        eventType: 'transaction.posted',
+        transactionId: postedId,
+        workspaceId,
+      });
+    }
     return c.json({
       id: posted.transactionIds[0],
       journalId: posted.journalId,
@@ -1569,7 +1605,7 @@ export function registerLedgerRoutes(
     });
   });
 
-  app.post('/api/ledger/transactions/:id/reverse', async (c) => {
+  app.post(`${prefix}/transactions/:id/reverse`, async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
       return result.error;
@@ -1726,6 +1762,14 @@ export function registerLedgerRoutes(
     const updated = accounts.find(
       (item) => item.id === transaction.financialAccountId,
     );
+    if (onLedgerEvent) {
+      await onLedgerEvent({
+        userId,
+        eventType: 'transaction.reversed',
+        transactionId: transaction.id,
+        workspaceId,
+      });
+    }
     return c.json({
       id: posted.transactionIds[0],
       reversedTransactionId: transaction.id,
@@ -1735,280 +1779,282 @@ export function registerLedgerRoutes(
     });
   });
 
-  app.patch('/api/ledger/journals/:id', async (c) => {
-    const result = await requireEnrolledSession(c.req.raw.headers);
-    if ('error' in result) {
-      return result.error;
-    }
-    if (!database) {
-      return jsonError('not_found', 'Ledger posting is unavailable', 404);
-    }
-    const access = await scopedAccess(
-      c.req.raw.headers,
-      result.session.user.id,
-      true,
-    );
-    if ('error' in access) {
-      return access.error;
-    }
-    const journal = await database.query<{ id: string }>(
-      'SELECT id FROM "journal_entry" WHERE id = $1 AND "workspaceId" = $2',
-      [c.req.param('id'), access.access.workspaceId],
-    );
-    if (!journal.rows[0]) {
-      return jsonError('not_found', 'Journal not found', 404);
-    }
-    return jsonError(
-      'journal_immutable',
-      'Posted journals cannot be edited in place',
-      409,
-    );
-  });
+  if (!publicSurface) {
+    app.patch(`${prefix}/journals/:id`, async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      if (!database) {
+        return jsonError('not_found', 'Ledger posting is unavailable', 404);
+      }
+      const access = await scopedAccess(
+        c.req.raw.headers,
+        result.session.user.id,
+        true,
+      );
+      if ('error' in access) {
+        return access.error;
+      }
+      const journal = await database.query<{ id: string }>(
+        'SELECT id FROM "journal_entry" WHERE id = $1 AND "workspaceId" = $2',
+        [c.req.param('id'), access.access.workspaceId],
+      );
+      if (!journal.rows[0]) {
+        return jsonError('not_found', 'Journal not found', 404);
+      }
+      return jsonError(
+        'journal_immutable',
+        'Posted journals cannot be edited in place',
+        409,
+      );
+    });
 
-  app.post('/api/ledger/reconciliations', async (c) => {
-    const result = await requireEnrolledSession(c.req.raw.headers);
-    if ('error' in result) {
-      return result.error;
-    }
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return jsonError(
-        'invalid_reconciliation',
-        'Reconciliation is invalid',
-        400,
+    app.post(`${prefix}/reconciliations`, async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
+        return jsonError(
+          'invalid_reconciliation',
+          'Reconciliation is invalid',
+          400,
+        );
+      }
+      const parsed = reconciliationStartSchema.safeParse(body);
+      if (!parsed.success) {
+        return jsonError(
+          'invalid_reconciliation',
+          'Reconciliation is invalid',
+          400,
+        );
+      }
+      if (!database) {
+        return jsonError('not_found', 'Reconciliation is unavailable', 404);
+      }
+      const access = await scopedAccess(
+        c.req.raw.headers,
+        result.session.user.id,
+        true,
       );
-    }
-    const parsed = reconciliationStartSchema.safeParse(body);
-    if (!parsed.success) {
-      return jsonError(
-        'invalid_reconciliation',
-        'Reconciliation is invalid',
-        400,
+      if ('error' in access) {
+        return access.error;
+      }
+      const workspaceId = access.access.workspaceId;
+      const account = await loadFinancialAccount(
+        database,
+        workspaceId,
+        parsed.data.accountId,
       );
-    }
-    if (!database) {
-      return jsonError('not_found', 'Reconciliation is unavailable', 404);
-    }
-    const access = await scopedAccess(
-      c.req.raw.headers,
-      result.session.user.id,
-      true,
-    );
-    if ('error' in access) {
-      return access.error;
-    }
-    const workspaceId = access.access.workspaceId;
-    const account = await loadFinancialAccount(
-      database,
-      workspaceId,
-      parsed.data.accountId,
-    );
-    if (!account || account.currency !== parsed.data.statementCurrency) {
-      return jsonError(
-        'invalid_reconciliation',
-        'Reconciliation is invalid',
-        400,
-      );
-    }
-    const sessionId = crypto.randomUUID();
-    await database.query(
-      `INSERT INTO "reconciliation_session"
+      if (!account || account.currency !== parsed.data.statementCurrency) {
+        return jsonError(
+          'invalid_reconciliation',
+          'Reconciliation is invalid',
+          400,
+        );
+      }
+      const sessionId = crypto.randomUUID();
+      await database.query(
+        `INSERT INTO "reconciliation_session"
         (id, "userId", "workspaceId", "financialAccountId", "statementDate", "statementBalanceMinor", "statementCurrency", status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'open')`,
-      [
-        sessionId,
-        access.access.userId,
+        [
+          sessionId,
+          access.access.userId,
+          workspaceId,
+          account.id,
+          parsed.data.statementDate,
+          parsed.data.statementBalanceMinor,
+          parsed.data.statementCurrency,
+        ],
+      );
+      const clearedTotalMinor = await clearedAccountTotal(
+        database,
         workspaceId,
         account.id,
         parsed.data.statementDate,
-        parsed.data.statementBalanceMinor,
-        parsed.data.statementCurrency,
-      ],
-    );
-    const clearedTotalMinor = await clearedAccountTotal(
-      database,
-      workspaceId,
-      account.id,
-      parsed.data.statementDate,
-    );
-    return c.json({
-      id: sessionId,
-      accountId: account.id,
-      statementDate: parsed.data.statementDate,
-      statementBalanceMinor: parsed.data.statementBalanceMinor,
-      statementCurrency: parsed.data.statementCurrency,
-      status: 'open',
-      clearedTotalMinor,
-      differenceMinor: clearedTotalMinor - parsed.data.statementBalanceMinor,
+      );
+      return c.json({
+        id: sessionId,
+        accountId: account.id,
+        statementDate: parsed.data.statementDate,
+        statementBalanceMinor: parsed.data.statementBalanceMinor,
+        statementCurrency: parsed.data.statementCurrency,
+        status: 'open',
+        clearedTotalMinor,
+        differenceMinor: clearedTotalMinor - parsed.data.statementBalanceMinor,
+      });
     });
-  });
 
-  app.post('/api/ledger/reconciliations/:id/clear', async (c) => {
-    const result = await requireEnrolledSession(c.req.raw.headers);
-    if ('error' in result) {
-      return result.error;
-    }
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return jsonError(
-        'invalid_reconciliation',
-        'Reconciliation is invalid',
-        400,
+    app.post(`${prefix}/reconciliations/:id/clear`, async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
+        return jsonError(
+          'invalid_reconciliation',
+          'Reconciliation is invalid',
+          400,
+        );
+      }
+      const parsed = reconciliationClearSchema.safeParse(body);
+      if (!parsed.success) {
+        return jsonError(
+          'invalid_reconciliation',
+          'Reconciliation is invalid',
+          400,
+        );
+      }
+      if (!database) {
+        return jsonError('not_found', 'Reconciliation is unavailable', 404);
+      }
+      const access = await scopedAccess(
+        c.req.raw.headers,
+        result.session.user.id,
+        true,
       );
-    }
-    const parsed = reconciliationClearSchema.safeParse(body);
-    if (!parsed.success) {
-      return jsonError(
-        'invalid_reconciliation',
-        'Reconciliation is invalid',
-        400,
-      );
-    }
-    if (!database) {
-      return jsonError('not_found', 'Reconciliation is unavailable', 404);
-    }
-    const access = await scopedAccess(
-      c.req.raw.headers,
-      result.session.user.id,
-      true,
-    );
-    if ('error' in access) {
-      return access.error;
-    }
-    const session = await database.query<{
-      id: string;
-      financialAccountId: string;
-      statementDate: string;
-      statementBalanceMinor: string | number;
-      status: string;
-    }>(
-      `SELECT id, "financialAccountId", "statementDate"::text AS "statementDate", "statementBalanceMinor", status
+      if ('error' in access) {
+        return access.error;
+      }
+      const session = await database.query<{
+        id: string;
+        financialAccountId: string;
+        statementDate: string;
+        statementBalanceMinor: string | number;
+        status: string;
+      }>(
+        `SELECT id, "financialAccountId", "statementDate"::text AS "statementDate", "statementBalanceMinor", status
        FROM "reconciliation_session"
        WHERE id = $1 AND "workspaceId" = $2`,
-      [c.req.param('id'), access.access.workspaceId],
-    );
-    const row = session.rows[0];
-    if (!row || row.status !== 'open') {
-      return jsonError(
-        'invalid_reconciliation',
-        'Reconciliation is invalid',
-        400,
+        [c.req.param('id'), access.access.workspaceId],
       );
-    }
-    await database.query(
-      `UPDATE "ledger_transaction"
+      const row = session.rows[0];
+      if (!row || row.status !== 'open') {
+        return jsonError(
+          'invalid_reconciliation',
+          'Reconciliation is invalid',
+          400,
+        );
+      }
+      await database.query(
+        `UPDATE "ledger_transaction"
        SET cleared = true
        WHERE "workspaceId" = $1
          AND "financialAccountId" = $2
          AND id = ANY($3::text[])`,
-      [
+        [
+          access.access.workspaceId,
+          row.financialAccountId,
+          parsed.data.transactionIds,
+        ],
+      );
+      const clearedTotalMinor = await clearedAccountTotal(
+        database,
         access.access.workspaceId,
         row.financialAccountId,
-        parsed.data.transactionIds,
-      ],
-    );
-    const clearedTotalMinor = await clearedAccountTotal(
-      database,
-      access.access.workspaceId,
-      row.financialAccountId,
-      row.statementDate.slice(0, 10),
-    );
-    const statementBalanceMinor = asSafeInteger(row.statementBalanceMinor);
-    return c.json({
-      id: row.id,
-      status: 'open',
-      clearedTotalMinor,
-      differenceMinor: clearedTotalMinor - statementBalanceMinor,
+        row.statementDate.slice(0, 10),
+      );
+      const statementBalanceMinor = asSafeInteger(row.statementBalanceMinor);
+      return c.json({
+        id: row.id,
+        status: 'open',
+        clearedTotalMinor,
+        differenceMinor: clearedTotalMinor - statementBalanceMinor,
+      });
     });
-  });
 
-  app.post('/api/ledger/reconciliations/:id/finish', async (c) => {
-    const result = await requireEnrolledSession(c.req.raw.headers);
-    if ('error' in result) {
-      return result.error;
-    }
-    if (!database) {
-      return jsonError('not_found', 'Reconciliation is unavailable', 404);
-    }
-    const access = await scopedAccess(
-      c.req.raw.headers,
-      result.session.user.id,
-      true,
-    );
-    if ('error' in access) {
-      return access.error;
-    }
-    const session = await database.query<{
-      id: string;
-      financialAccountId: string;
-      statementDate: string;
-      statementBalanceMinor: string | number;
-      status: string;
-    }>(
-      `SELECT id, "financialAccountId", "statementDate"::text AS "statementDate", "statementBalanceMinor", status
+    app.post(`${prefix}/reconciliations/:id/finish`, async (c) => {
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) {
+        return result.error;
+      }
+      if (!database) {
+        return jsonError('not_found', 'Reconciliation is unavailable', 404);
+      }
+      const access = await scopedAccess(
+        c.req.raw.headers,
+        result.session.user.id,
+        true,
+      );
+      if ('error' in access) {
+        return access.error;
+      }
+      const session = await database.query<{
+        id: string;
+        financialAccountId: string;
+        statementDate: string;
+        statementBalanceMinor: string | number;
+        status: string;
+      }>(
+        `SELECT id, "financialAccountId", "statementDate"::text AS "statementDate", "statementBalanceMinor", status
        FROM "reconciliation_session"
        WHERE id = $1 AND "workspaceId" = $2`,
-      [c.req.param('id'), access.access.workspaceId],
-    );
-    const row = session.rows[0];
-    if (!row || row.status !== 'open') {
-      return jsonError(
-        'invalid_reconciliation',
-        'Reconciliation is invalid',
-        400,
+        [c.req.param('id'), access.access.workspaceId],
       );
-    }
-    const clearedTotalMinor = await clearedAccountTotal(
-      database,
-      access.access.workspaceId,
-      row.financialAccountId,
-      row.statementDate.slice(0, 10),
-    );
-    const statementBalanceMinor = asSafeInteger(row.statementBalanceMinor);
-    const differenceMinor = clearedTotalMinor - statementBalanceMinor;
-    if (differenceMinor !== 0) {
-      return Response.json(
-        {
-          error: {
-            code: 'reconciliation_mismatch',
-            message: 'Cleared total does not match the statement',
+      const row = session.rows[0];
+      if (!row || row.status !== 'open') {
+        return jsonError(
+          'invalid_reconciliation',
+          'Reconciliation is invalid',
+          400,
+        );
+      }
+      const clearedTotalMinor = await clearedAccountTotal(
+        database,
+        access.access.workspaceId,
+        row.financialAccountId,
+        row.statementDate.slice(0, 10),
+      );
+      const statementBalanceMinor = asSafeInteger(row.statementBalanceMinor);
+      const differenceMinor = clearedTotalMinor - statementBalanceMinor;
+      if (differenceMinor !== 0) {
+        return Response.json(
+          {
+            error: {
+              code: 'reconciliation_mismatch',
+              message: 'Cleared total does not match the statement',
+            },
+            differenceMinor,
+            clearedTotalMinor,
           },
-          differenceMinor,
-          clearedTotalMinor,
-        },
-        { status: 400 },
-      );
-    }
-    const client = await database.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(
-        `UPDATE "reconciliation_session" SET status = 'finished' WHERE id = $1 AND "workspaceId" = $2`,
-        [row.id, access.access.workspaceId],
-      );
-      await writeAuditEvent(client, {
-        userId: access.access.userId,
-        workspaceId: access.access.workspaceId,
-        action: 'reconciliation.finish',
-        entityType: 'reconciliation_session',
-        entityId: row.id,
+          { status: 400 },
+        );
+      }
+      const client = await database.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `UPDATE "reconciliation_session" SET status = 'finished' WHERE id = $1 AND "workspaceId" = $2`,
+          [row.id, access.access.workspaceId],
+        );
+        await writeAuditEvent(client, {
+          userId: access.access.userId,
+          workspaceId: access.access.workspaceId,
+          action: 'reconciliation.finish',
+          entityType: 'reconciliation_session',
+          entityId: row.id,
+        });
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+      return c.json({
+        id: row.id,
+        status: 'finished',
+        clearedTotalMinor,
+        differenceMinor: 0,
       });
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
-    return c.json({
-      id: row.id,
-      status: 'finished',
-      clearedTotalMinor,
-      differenceMinor: 0,
     });
-  });
+  }
 }
