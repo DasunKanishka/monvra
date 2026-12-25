@@ -1,228 +1,280 @@
-# Tasks: household — V1
+# Tasks: developer-platform — V1
 
-Source spec: `spec/SPEC-household.md`  
+Source spec: `spec/SPEC-developer-platform.md`  
 Plan: `tasks/plan.md`
 
-## Task 1: Enforce workspace role permissions
+## Task 1: Enforce API key scopes
 
-**Description:** Put host-independent role checks in the domain package. A viewer can read. An editor, administrator, or owner can write financial records. An administrator can manage members other than the owner. Only the owner can transfer ownership or delete the household.
+**Description:** Put host-independent API key scope checks in the domain package. A `ledger:read` key can read. A `ledger:write` key can read and write. A read key cannot post or reverse.
 
 **Acceptance criteria:**
 
-- [x] A viewer can read and cannot write workspace records
-- [x] An editor can write records and cannot transfer ownership
+- [x] A `ledger:read` key can read and cannot write
+- [x] A `ledger:write` key can read and write
 - [x] `packages/domain` still has no host imports
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: role helpers write no journal
+- [x] Manual check: scope helpers write no journal
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `packages/domain/src/workspace-role.ts`
-- `packages/domain/src/workspace-role.test.ts`
+- `packages/domain/src/api-key-scope.ts`
+- `packages/domain/src/api-key-scope.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Small: 1-2 files
 
-## Task 2: Close unusable invitations
+## Task 2: Keep key writes inside workspace role
 
-**Description:** Treat an invitation as acceptable only when it is unexpired, unaccepted, and unrevoked. Default expiry is 7 days.
+**Description:** Combine key scopes with the existing workspace role checks. A key cannot exceed the owning user's rights. A viewer membership cannot write through a key even if the key has `ledger:write`.
 
 **Acceptance criteria:**
 
-- [x] An unexpired, unaccepted, unrevoked invitation is acceptable
-- [x] An expired, revoked, or already accepted invitation is refused
-- [x] Default expiry is 7 days from creation
+- [x] A write key on a viewer membership cannot write
+- [x] A write key on an editor, administrator, or owner membership can write
+- [x] A read key cannot write on any membership
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: invitation helpers write no journal
+- [x] Manual check: role-and-scope helpers write no journal
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/domain/src/workspace-invitation.ts`
-- `packages/domain/src/workspace-invitation.test.ts`
+- `packages/domain/src/api-key-access.ts`
+- `packages/domain/src/api-key-access.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Small: 1-2 files
 
-## Task 3: Reject stale household revisions
+## Task 3: Refuse unsafe webhook URLs
 
-**Description:** Reject a household write whose revision does not match the stored revision. The current record stays available for resolution.
+**Description:** Refuse a webhook URL that is not `https`, except loopback `http` when local dogfood allows it. Refuse private, link-local, and metadata addresses. Do not follow a redirect onto a refused address.
 
 **Acceptance criteria:**
 
-- [x] A matching revision is accepted
-- [x] A stale revision is rejected
-- [x] Posted journals stay outside this revision check
+- [x] An `https` public URL is allowed
+- [x] A private, link-local, or metadata URL is refused
+- [x] Loopback `http` is allowed only when local dogfood permits it
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: revision helpers write no journal
+- [x] Manual check: URL helpers write no journal
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/domain/src/workspace-revision.ts`
-- `packages/domain/src/workspace-revision.test.ts`
+- `packages/domain/src/webhook-url.ts`
+- `packages/domain/src/webhook-url.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Small: 1-2 files
 
 ## Checkpoint: Domain
 
-- [x] Viewer cannot write; editor can write; administrator cannot transfer ownership
-- [x] Expired, revoked, or accepted invitations cannot be reused
-- [x] A stale revision is rejected
-- [x] Domain household stays free of host imports
+- [x] A read key cannot write; a write key can write
+- [x] A viewer membership cannot write through a key
+- [x] A private, link-local, or metadata webhook URL is refused
+- [x] Domain developer-platform stays free of host imports
 - [x] Review with human before HTTP and UI work
 
-## Task 4: Add household schema and backfill personal workspaces
+## Task 4: Add API key, webhook, and event-log schema
 
-**Description:** Add PostgreSQL and D1 migrations for workspaces, memberships, invitations, comments, and `workspaceId` on existing financial tables. Backfill each existing user's rows to a personal workspace. Insert no sample households. Keep posted amounts, dates, and journal snapshots unchanged.
+**Description:** Add PostgreSQL and D1 migrations for hashed API keys, webhook endpoints, and webhook event logs. Insert no sample keys or webhooks.
 
 **Acceptance criteria:**
 
-- [x] Household tables exist on PostgreSQL, and matching D1 SQL exists
-- [x] Existing financial rows backfill to the owner's personal workspace
-- [x] Posted amounts, currencies, dates, and journal snapshots stay unchanged after backfill
+- [x] API key, webhook, and event-log tables exist on PostgreSQL, and matching D1 SQL exists
+- [x] Keys store a hash and prefix, not the plaintext
+- [x] Migrations insert no sample key or webhook
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/infra-db test`
-- [x] Manual check: migrations insert no sample household
+- [x] Manual check: migrations insert no sample keys
 
 **Dependencies:** Task 1, Task 2, Task 3
 
 **Files likely touched:**
 
-- `packages/infra-db/migrations/0013_household.postgres.sql`
-- `packages/infra-db/migrations/0013_household.d1.sql`
+- `packages/infra-db/migrations/0014_developer_platform.postgres.sql`
+- `packages/infra-db/migrations/0014_developer_platform.d1.sql`
 - `packages/infra-db/src/migrate.ts`
 - `packages/infra-db/src/migrate.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 5: Create personal workspaces and empty households
+## Task 5: Create, list, and revoke API keys
 
-**Description:** Ensure every enrolled user has a personal workspace. Let an enrolled user list workspaces and create an empty household. Creating a household writes no journal and leaves personal balances unchanged. A missing workspace header uses the personal workspace.
+**Description:** Let an enrolled user create a named key with `ledger:read` or `ledger:write`, copy the plaintext once, list keys by prefix, and revoke a key. Later reads never show the plaintext or the hash. Creating or revoking a key writes no journal.
 
 **Acceptance criteria:**
 
 - [x] Unauthenticated requests return 401; a signed-in session without TOTP returns 403
-- [x] Creating a household creates an empty shared workspace and leaves the owner's personal balances unchanged
-- [x] A missing `X-Monvra-Workspace` header uses the personal workspace
+- [x] Create returns the plaintext once; later lists show the prefix and never the hash
+- [x] A revoked key stays listed as revoked
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: household create writes no journal
+- [x] Manual check: key create writes no journal
 
 **Dependencies:** Task 4
 
 **Files likely touched:**
 
-- `apps/api/src/household.ts`
-- `apps/api/src/app.household.test.ts`
+- `apps/api/src/developer-platform.ts`
+- `apps/api/src/app.developer-platform.test.ts`
 - `apps/api/src/app.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 6: Invite members and accept matching invitations
+## Task 6: Authenticate public V1 with bearer keys
 
-**Description:** Let an owner or administrator invite a role with a 7-day expiry. Return the accept token once and store only the hash. Let the matching enrolled invitee accept. Refuse expired, revoked, reused, or mismatched invitations. Do not claim email delivery.
+**Description:** Require `Authorization: Bearer` on `/api/v1` financial routes. A missing, unknown, or revoked key returns 401. An enrolled session cookie without a bearer key returns 401.
 
 **Acceptance criteria:**
 
-- [x] An owner or administrator can invite a role and copy the accept token once
-- [x] The matching enrolled invitee can accept; a mismatched email is refused
-- [x] An expired, revoked, or already accepted invitation is refused
+- [x] A missing, unknown, or revoked key returns 401
+- [x] An enrolled session cookie without a bearer key returns 401 on `/api/v1` financial routes
+- [x] A valid key identifies the owning enrolled user
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: invite create writes no journal and does not send mail
+- [x] Manual check: key authentication writes no journal
 
 **Dependencies:** Task 5
 
 **Files likely touched:**
 
-- `apps/api/src/household.ts`
-- `apps/api/src/app.household.test.ts`
+- `apps/api/src/api-key-auth.ts`
+- `apps/api/src/app.developer-platform.test.ts`
 
 **Estimated scope:** Small: 1-2 files
 
-## Task 7: Transfer ownership, change roles, remove members, and delete a household
+## Task 7: Expose public V1 ledger reads
 
-**Description:** Enforce role changes, ownership transfer, member removal, leaving, and household deletion on the server. Removing a member or deleting a household leaves other members' personal workspaces intact.
+**Description:** Let a valid key list accounts with derived balances, categories, and transactions on the selected workspace. A missing workspace header uses the key owner's personal workspace. A non-member cannot read household books. A public V1 read writes no journal.
 
 **Acceptance criteria:**
 
-- [x] Only the owner can transfer ownership or delete the household
-- [x] An administrator can change roles other than owner and remove members other than the owner
-- [x] Removing a member or deleting a household leaves other members' personal workspaces intact
+- [x] A `ledger:read` key can list personal LKR accounts, categories, and transactions
+- [x] A key cannot read a workspace the owner does not belong to, and one member cannot read another member's personal books
+- [x] A public V1 read writes no journal and changes no derived balance
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: membership changes write no journal
+- [x] Manual check: existing session ledger reads still work without an API key
 
-**Dependencies:** Task 5
+**Dependencies:** Task 6
 
 **Files likely touched:**
 
-- `apps/api/src/household.ts`
-- `apps/api/src/app.household.test.ts`
+- `apps/api/src/public-ledger.ts`
+- `apps/api/src/app.developer-platform.test.ts`
+- `apps/api/src/ledger.ts`
 
-**Estimated scope:** Small: 1-2 files
+**Estimated scope:** Medium: 3-5 files
 
-## Task 8: Add transaction comments and reject stale writes
+## Task 8: Expose public V1 ledger writes through the existing posting path
 
-**Description:** Let editors, administrators, and the owner add comments on a workspace transaction. Let viewers read comments. Reject a stale household write with 409 and the current record.
+**Description:** Let a `ledger:write` key post and reverse through the existing ledger path. A `ledger:read` key cannot post or reverse. A viewer membership cannot write. Posted amounts, currencies, journals, and derived balances stay honest.
 
 **Acceptance criteria:**
 
-- [x] An editor can add a comment; a viewer can read comments and cannot add one
-- [x] A non-member cannot read household comments
-- [x] A stale household write returns 409 and the current record
+- [x] A `ledger:write` key can post an LKR expense, and a `ledger:read` key write returns 403
+- [x] A viewer membership cannot post through a write key
+- [x] Public V1 posting uses the existing ledger path and leaves derived balances honest
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: adding a comment writes no journal
+- [x] Manual check: session posting still works without an API key
 
-**Dependencies:** Task 5, Task 11
+**Dependencies:** Task 7
 
 **Files likely touched:**
 
-- `apps/api/src/household.ts`
-- `apps/api/src/app.household.test.ts`
+- `apps/api/src/public-ledger.ts`
+- `apps/api/src/app.developer-platform.test.ts`
+- `apps/api/src/ledger.ts`
 
-**Estimated scope:** Small: 1-2 files
+**Estimated scope:** Medium: 3-5 files
 
-## Task 9: Fail closed unauthenticated household routes and redact household logs
+## Task 9: Register HMAC webhooks and retry failed deliveries
 
-**Description:** When auth is not configured, every household route stubs 401. Routine logs redact comment bodies, household names, invitee emails, and invite tokens as well as the existing sensitive fields.
+**Description:** Let an enrolled user register a webhook for `transaction.posted` and `transaction.reversed`, copy the signing secret once, and disable a webhook. Deliver HMAC-signed events after public or session ledger writes. Record failed attempts and retry. Refuse unsafe URLs. Do not claim reliable Workers delivery.
 
 **Acceptance criteria:**
 
-- [x] Unauthenticated household requests return 401 rather than 404
-- [x] Log redaction covers comment bodies, household names, invitee emails, and invite tokens
-- [x] Routine logs do not contain payees, notes, balances, or invite tokens
+- [x] Registering a webhook returns the signing secret once; later reads hide it
+- [x] A local dogfood delivery is HMAC-signed, and a private or metadata URL is refused
+- [x] A failed delivery is recorded and retried without writing a second journal
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: household stubs match the reporting fail-closed pattern
+- [x] Manual check: webhook registration writes no journal
+
+**Dependencies:** Task 8
+
+**Files likely touched:**
+
+- `apps/api/src/developer-platform.ts`
+- `apps/api/src/webhooks.ts`
+- `apps/api/src/app.developer-platform.test.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 10: Serve versioned OpenAPI docs
+
+**Description:** Serve `GET /api/v1/openapi.json` describing the public ledger contract. The document contains no keys, secrets, or financial records.
+
+**Acceptance criteria:**
+
+- [x] `GET /api/v1/openapi.json` returns the versioned public contract
+- [x] The document contains no keys, secrets, or financial records
+- [x] Session `/api` routes stay undocumented as public key routes unless they are also on `/api/v1`
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: `curl -sS http://127.0.0.1:8787/api/v1/openapi.json` contains no secrets
+
+**Dependencies:** Task 7
+
+**Files likely touched:**
+
+- `apps/api/src/openapi.ts`
+- `apps/api/src/app.ts`
+- `apps/api/src/app.developer-platform.test.ts`
+
+**Estimated scope:** Small: 1-2 files
+
+## Task 11: Fail closed unauthenticated developer-platform routes and redact secrets
+
+**Description:** When auth is not configured, key-management, webhook-management, and `/api/v1` financial routes stub 401. Routine logs redact API keys and webhook secrets as well as the existing sensitive fields.
+
+**Acceptance criteria:**
+
+- [x] Unauthenticated key, webhook, and `/api/v1` financial requests return 401 rather than 404
+- [x] Log redaction covers API keys and webhook secrets
+- [x] Routine logs do not contain keys, secrets, payees, notes, or balances
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: developer-platform stubs match the household fail-closed pattern
 
 **Dependencies:** Task 5
 
@@ -235,258 +287,54 @@ Plan: `tasks/plan.md`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 10: Export allowed household records and refuse unsafe account deletion
+## Task 12: Export key metadata and delete keys with the account
 
-**Description:** Include memberships and household records the user is allowed to read in account export. Refuse password-confirmed deletion while the user owns a household that still has other members.
+**Description:** Include key and webhook metadata in account export without plaintext keys, key hashes, or webhook secrets. Password-confirmed account deletion removes that user's keys and webhooks.
 
 **Acceptance criteria:**
 
-- [x] Account export includes memberships and readable household records without invite token hashes
-- [x] Account deletion is refused while the user owns a household with other members
-- [x] After a permitted deletion, other members' personal workspaces remain
+- [x] Account export includes key and webhook metadata without hashes or secrets
+- [x] Account deletion removes that user's keys, webhooks, and event logs
+- [x] Export copy mentions developer-platform records
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: export does not include another member's personal books
+- [x] Manual check: export does not include another user's keys
 
-**Dependencies:** Task 5, Task 7
+**Dependencies:** Task 5, Task 9
 
 **Files likely touched:**
 
 - `apps/api/src/app.ts`
-- `apps/api/src/household.ts`
-- `apps/api/src/app.household.test.ts`
+- `apps/api/src/developer-platform.ts`
+- `apps/api/src/app.developer-platform.test.ts`
+- `apps/web/src/components/auth/account-data.tsx`
+- `apps/web/src/components/auth/account-data.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: Membership
+## Checkpoint: Public API
 
-- [x] Creating a household leaves the owner's personal balances unchanged
-- [x] A matching enrolled invitee can accept; an expired invitation is refused
-- [x] Account deletion is refused while the user owns a household with other members
-- [x] Unauthenticated household requests return 401
+- [x] A read key can list personal LKR accounts and cannot post
+- [x] A write key can post an LKR expense through the existing ledger path
+- [x] A revoked key returns 401
+- [x] Unauthenticated key-management requests return 401
 
-## Task 11: Scope ledger reads and writes to the selected workspace
+## Task 13: Open Developer-platform with keys, copy-once, and revoke
 
-**Description:** Filter ledger accounts, categories, transactions, balances, and reconciliations by the selected workspace and membership. An editor can post a household LKR expense. A viewer cannot post. A non-member cannot read household books. Personal-book tests keep working without a workspace header.
-
-**Acceptance criteria:**
-
-- [x] An editor can post a household LKR expense, and a viewer write returns 403
-- [x] A non-member cannot read household books, and one member cannot read another member's personal books
-- [x] Existing personal ledger tests still pass without `X-Monvra-Workspace`
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: a household ledger read writes no journal
-
-**Dependencies:** Task 5
-
-**Files likely touched:**
-
-- `apps/api/src/ledger.ts`
-- `apps/api/src/app.ledger.test.ts`
-- `apps/api/src/app.household.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 12: Scope import-export to the selected workspace
-
-**Description:** Scope import preview, commit, reverse, restore, and posted-transaction downloads to the selected workspace and role. A viewer cannot import.
+**Description:** Open Developer-platform in the signed-in shell. Let the user create a key, copy the plaintext once, list prefixes, and revoke a key. Empty key lists show an honest empty state. The first-party session ledger UI still works without an API key.
 
 **Acceptance criteria:**
 
-- [x] An editor can import into the selected household workspace
-- [x] A viewer cannot import, and a non-member cannot read household batches
-- [x] Existing personal import tests still pass without `X-Monvra-Workspace`
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: restore still requires an empty workspace of the selected books
-
-**Dependencies:** Task 11
-
-**Files likely touched:**
-
-- `apps/api/src/import-export.ts`
-- `apps/api/src/app.import.test.ts`
-- `apps/api/src/app.household.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 13: Scope budgeting to the selected workspace
-
-**Description:** Scope budget periods, envelopes, allocations, tags, and watchlists to the selected workspace and role. A viewer cannot allocate.
-
-**Acceptance criteria:**
-
-- [x] Household budget figures follow household posted rows
-- [x] A viewer cannot allocate, and a non-member cannot read household envelopes
-- [x] Existing personal budget tests still pass without `X-Monvra-Workspace`
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: household allocation still writes no journal
-
-**Dependencies:** Task 11
-
-**Files likely touched:**
-
-- `apps/api/src/budgeting.ts`
-- `apps/api/src/app.budget.test.ts`
-- `apps/api/src/app.household.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 14: Scope planning to the selected workspace
-
-**Description:** Scope bills, goals, loans, cash-flow, reminders, and safe-to-spend to the selected workspace and role. Shared goals live in the selected workspace.
-
-**Acceptance criteria:**
-
-- [x] Household goals and bills belong to the selected household workspace
-- [x] A viewer cannot create a goal, and a non-member cannot read household planning records
-- [x] Existing personal planning tests still pass without `X-Monvra-Workspace`
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: household planning writes still leave posted balances unchanged unless a payment is linked
-
-**Dependencies:** Task 11
-
-**Files likely touched:**
-
-- `apps/api/src/planning.ts`
-- `apps/api/src/app.planning.test.ts`
-- `apps/api/src/app.household.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 15: Scope investments to the selected workspace
-
-**Description:** Scope portfolios, securities, prices, lots, and trades to the selected workspace and role.
-
-**Acceptance criteria:**
-
-- [x] Household investment records belong to the selected household workspace
-- [x] A viewer cannot record a trade, and a non-member cannot read household portfolios
-- [x] Existing personal investment tests still pass without `X-Monvra-Workspace`
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: recording a household price still writes no journal
-
-**Dependencies:** Task 11
-
-**Files likely touched:**
-
-- `apps/api/src/investments.ts`
-- `apps/api/src/app.investments.test.ts`
-- `apps/api/src/app.household.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 16: Scope business to the selected workspace
-
-**Description:** Scope businesses, clients, invoices, mileage, and tax tables to the selected workspace and role.
-
-**Acceptance criteria:**
-
-- [x] Household business records belong to the selected household workspace
-- [x] A viewer cannot create an invoice, and a non-member cannot read household businesses
-- [x] Existing personal business tests still pass without `X-Monvra-Workspace`
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: creating a household invoice still writes no journal
-
-**Dependencies:** Task 11
-
-**Files likely touched:**
-
-- `apps/api/src/business.ts`
-- `apps/api/src/app.business.test.ts`
-- `apps/api/src/app.household.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 17: Scope intelligence to the selected workspace
-
-**Description:** Scope merchants, rules, suggestions, health score, insights, and the assistant to the selected workspace and role.
-
-**Acceptance criteria:**
-
-- [x] Household intelligence records belong to the selected household workspace
-- [x] A viewer cannot accept a category suggestion, and a non-member cannot read household merchants
-- [x] Existing personal intelligence tests still pass without `X-Monvra-Workspace`
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: creating a household merchant still writes no journal
-
-**Dependencies:** Task 11
-
-**Files likely touched:**
-
-- `apps/api/src/intelligence.ts`
-- `apps/api/src/app.intelligence.test.ts`
-- `apps/api/src/app.household.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 18: Scope reporting to the selected workspace
-
-**Description:** Scope report reads and CSV or JSON downloads to the selected workspace and membership. Combined household spending uses the household's posted figures.
-
-**Acceptance criteria:**
-
-- [x] A household report matches that household's posted books
-- [x] A non-member cannot read household report figures, and a member still cannot read another member's personal report
-- [x] Existing personal reporting tests still pass without `X-Monvra-Workspace`
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: a household report read writes no journal
-
-**Dependencies:** Task 11, Task 13, Task 14, Task 15, Task 16
-
-**Files likely touched:**
-
-- `apps/api/src/reporting.ts`
-- `apps/api/src/app.reporting.test.ts`
-- `apps/api/src/app.household.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Checkpoint: Isolation
-
-- [x] An editor can post a household LKR expense; a viewer cannot post
-- [x] One member cannot read another member's personal workspace
-- [x] Existing personal-book tests still pass without a workspace header
-
-## Task 19: Open Household with create, empty state, and workspace switcher
-
-**Description:** Open Household in the signed-in shell. Let the user create an empty household and switch between personal and household workspaces. Existing financial surfaces follow the selected workspace. Developer-platform stays unavailable.
-
-**Acceptance criteria:**
-
-- [x] The signed-in shell can open Household and switch workspaces
-- [x] Empty household books show an honest empty state
-- [x] Developer-platform remains unavailable
+- [x] The signed-in shell can open Developer-platform
+- [x] Create UI copies the plaintext once and later reads hide it
+- [x] Empty key lists show an honest empty state
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: no sample households appear
+- [x] Manual check: no sample keys appear
 
 **Dependencies:** Task 5
 
@@ -494,82 +342,82 @@ Plan: `tasks/plan.md`
 
 - `apps/web/src/app/app.tsx`
 - `apps/web/src/app/shell.test.tsx`
-- `apps/web/src/components/household/household-panel.tsx`
-- `apps/web/src/components/household/household-panel.test.tsx`
+- `apps/web/src/components/developer-platform/developer-platform-panel.tsx`
+- `apps/web/src/components/developer-platform/developer-platform-panel.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 20: Show invites, roles, comments, and viewer restrictions
+## Task 14: Show webhooks, secret copy-once, and the docs link
 
-**Description:** Let an owner or administrator invite a member, copy the accept token once, and manage roles. Let eligible members comment. Show viewer restrictions. Do not claim email delivery.
+**Description:** Let the user register and disable a webhook, copy the signing secret once, and open the versioned docs. Do not claim reliable cloud delivery.
 
 **Acceptance criteria:**
 
-- [x] Invite UI copies a token once and does not claim email delivery
-- [x] Role labels and comment controls match the signed-in member's role
-- [x] A viewer sees household books without write controls
+- [x] Webhook UI copies the signing secret once and does not show it later
+- [x] The docs link opens the versioned OpenAPI contract
+- [x] Empty webhook lists show an honest empty state
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: keyboard can switch workspace and open Household
+- [x] Manual check: keyboard can open Developer-platform
 
-**Dependencies:** Task 6, Task 7, Task 8, Task 19
+**Dependencies:** Task 9, Task 10, Task 13
 
 **Files likely touched:**
 
-- `apps/web/src/components/household/household-panel.tsx`
-- `apps/web/src/components/household/household-panel.test.tsx`
+- `apps/web/src/components/developer-platform/developer-platform-panel.tsx`
+- `apps/web/src/components/developer-platform/developer-platform-panel.test.tsx`
 
 **Estimated scope:** Small: 1-2 files
 
 ## Checkpoint: Surfaces
 
-- [x] Empty household books show an honest empty state
-- [x] Invite UI copies a token and does not claim email delivery
-- [x] Developer-platform remains unavailable
+- [x] Empty key and webhook lists show an honest empty state
+- [x] Create UI copies a secret once and later reads hide it
+- [x] The first-party session ledger UI still works without an API key
 
-## Task 21: Add household e2e coverage and keep developer-platform unopened
+## Task 15: Add developer-platform e2e coverage and open the shell assertions
 
-**Description:** Cover the enrolled household path in Playwright: owner creates a household, a second enrolled user accepts, an editor posts an LKR expense, household books or reports show that expense, a viewer cannot post, personal books stay separate, and developer-platform stays unopened. Update existing e2e and shell assertions that currently expect Household unavailable.
+**Description:** Cover the enrolled developer-platform path in Playwright: create a read key, list accounts through `/api/v1`, see a write refused, post with a write key, and keep the session ledger UI working. Update existing e2e and shell assertions that currently expect Developer-platform unavailable.
 
 **Acceptance criteria:**
 
-- [x] Two enrolled users can share a household LKR expense according to role
-- [x] Personal books stay separate; a viewer cannot post; keyboard can switch workspace
-- [x] axe or equivalent runs on the household screen; developer-platform remains unopened
+- [x] An enrolled user can create a key, list `/api/v1` accounts, and post with a write key
+- [x] A read key write is refused; session ledger UI still works; keyboard can open Developer-platform
+- [x] axe or equivalent runs on the Developer-platform screen
 
 **Verification:**
 
 - [x] `pnpm test:e2e`
-- [x] Manual check: mobile viewport still reaches Household
+- [x] Manual check: mobile viewport still reaches Developer-platform
 
-**Dependencies:** Task 11, Task 18, Task 19, Task 20
+**Dependencies:** Task 8, Task 13, Task 14
 
 **Files likely touched:**
 
-- `apps/web/e2e/household.spec.ts`
+- `apps/web/e2e/developer-platform.spec.ts`
 - `apps/web/src/app/shell.test.tsx`
-- Existing e2e specs that assert `Household — unavailable`
+- Existing e2e specs that assert `Developer-platform — unavailable`
 
-**Estimated scope:** Medium: assertion updates plus household e2e
+**Estimated scope:** Medium: assertion updates plus developer-platform e2e
 
-## Task 22: Update household docs, security model, privacy draft, and checklist
+## Task 16: Update developer-platform docs, security model, privacy draft, and checklist
 
-**Description:** Document workspaces, invites without claimed email delivery, roles, comments, personal-book privacy, and remaining unavailable developer-platform. Mark E1 present only after the criteria pass. Invite mail stays CONDITIONAL.
+**Description:** Document API keys, the versioned ledger API, HMAC webhooks, versioned docs, and remaining later hardening. Mark E5 present for APIs only after the criteria pass. Independent backups and production deploy stay unclaimed.
 
 **Acceptance criteria:**
 
-- [x] README, CHANGELOG, security model, and privacy draft describe household behaviour and remaining unavailable developer-platform
-- [x] Feature checklist records E1 as household and notes that invite mail stays CONDITIONAL
-- [x] Docs do not claim invite email delivery, copied personal books, API keys, production deploy, or sample households
+- [x] README, CHANGELOG, security model, and privacy draft describe API keys, `/api/v1`, HMAC webhooks, versioned docs, and remaining later hardening
+- [x] Feature checklist records E5 APIs as present only after the criteria pass
+- [x] Docs do not claim plaintext key storage, reliable Workers webhook delivery, production deploy, or sample keys
 
 **Verification:**
 
-- [x] Manual check: docs do not claim invite mail, API keys, or production deploy
+- [x] Manual check: docs do not claim production deploy or sample keys
 - [x] Manual check: checklist still excludes bank aggregation and asset tracking
 
-**Dependencies:** Task 9, Task 21
+**Dependencies:** Task 11, Task 15
 
 **Files likely touched:**
 
@@ -581,28 +429,28 @@ Plan: `tasks/plan.md`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 23: Review household against the spec
+## Task 17: Review developer-platform against the spec
 
-**Description:** Run the household success criteria and fix gaps without expanding into invite mail, copied personal books, API keys, sample households, conflict-free sync, or paid services.
+**Description:** Run the developer-platform success criteria and fix gaps without expanding into later-module public routes, OAuth apps, a paid gateway, sample keys, or production hardening.
 
 **Acceptance criteria:**
 
 - [x] Spec success criteria 1–12 pass
-- [x] No invite mail, copied personal books, API keys, sample household, conflict-free sync claim, or paid service was added
+- [x] No plaintext key storage, session-cookie public financial auth, sample keys, paid gateway, or production-hardening claim was added
 - [x] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
 - [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
 - [x] `pnpm test:e2e`
-- [x] Docker Compose household path
+- [x] Docker Compose developer-platform path
 - [x] Manual check: `resources/` remains gitignored
 
-**Dependencies:** Task 22
+**Dependencies:** Task 16
 
 **Files likely touched:**
 
-- Household files only if a success criterion fails
+- Developer-platform files only if a success criterion fails
 
 **Estimated scope:** Medium: review plus small fixes
 
