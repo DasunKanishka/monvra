@@ -30,7 +30,8 @@ function sqlBeforeLedger(
         migration.id !== '0011_business' &&
         migration.id !== '0012_intelligence' &&
         migration.id !== '0013_household' &&
-        migration.id !== '0014_developer_platform',
+        migration.id !== '0014_developer_platform' &&
+        migration.id !== '0015_spreadsheet_import',
     )
     .map((migration) => migration.sql)
     .join('\n');
@@ -331,6 +332,24 @@ test('developer-platform migrations create hashed keys and webhook logs with no 
   }
 });
 
+test('spreadsheet-import migrations allow xls and xlsx parsers with no sample batches', () => {
+  const postgres = POSTGRES_MIGRATIONS.find(
+    (migration) => migration.id === '0015_spreadsheet_import',
+  );
+  const d1 = D1_MIGRATIONS.find(
+    (migration) => migration.id === '0015_spreadsheet_import',
+  );
+
+  expect(postgres).toBeDefined();
+  expect(d1).toBeDefined();
+
+  for (const sql of [postgres!.sql, d1!.sql]) {
+    expect(sql).toContain("'xls'");
+    expect(sql).toContain("'xlsx'");
+    expect(sql).not.toMatch(/insert into "import_batch"/i);
+  }
+});
+
 test('applies pending migrations once', async () => {
   const applied: string[] = [];
   const statements: string[] = [];
@@ -363,6 +382,7 @@ test('applies pending migrations once', async () => {
     '0012_intelligence',
     '0013_household',
     '0014_developer_platform',
+    '0015_spreadsheet_import',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
@@ -378,6 +398,7 @@ test('applies pending migrations once', async () => {
   expect(statements[11]).toContain('merchant');
   expect(statements[12]).toContain('workspace_membership');
   expect(statements[13]).toContain('api_key');
+  expect(statements[14]).toContain("'xlsx'");
 
   statements.length = 0;
   await applyMigrations(
@@ -408,6 +429,7 @@ test('applies pending migrations once', async () => {
     '0012_intelligence',
     '0013_household',
     '0014_developer_platform',
+    '0015_spreadsheet_import',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');
