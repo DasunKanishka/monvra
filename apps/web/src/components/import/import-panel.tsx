@@ -38,7 +38,30 @@ const PARSERS = [
   { value: 'qif', label: 'QIF' },
   { value: 'camt053', label: 'CAMT.053' },
   { value: 'mt940', label: 'MT940' },
+  { value: 'xls', label: 'XLS' },
+  { value: 'xlsx', label: 'XLSX' },
 ] as const;
+
+type SpreadsheetSheet = {
+  name: string;
+  headers: string[];
+};
+
+function isSpreadsheetParser(
+  parser: (typeof PARSERS)[number]['value'],
+): parser is 'xls' | 'xlsx' {
+  return parser === 'xls' || parser === 'xlsx';
+}
+
+async function fileToBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  const chunk = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+  }
+  return btoa(binary);
+}
 
 const selectClass =
   'min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink';
@@ -60,6 +83,9 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [parser, setParser] =
     useState<(typeof PARSERS)[number]['value']>('csv');
   const [contents, setContents] = useState('');
+  const [contentsBase64, setContentsBase64] = useState('');
+  const [sheets, setSheets] = useState<SpreadsheetSheet[]>([]);
+  const [worksheet, setWorksheet] = useState('');
   const [dateColumn, setDateColumn] = useState('');
   const [amountColumn, setAmountColumn] = useState('');
   const [descriptionColumn, setDescriptionColumn] = useState('');
@@ -72,7 +98,13 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  const headers = useMemo(() => csvHeaders(contents), [contents]);
+  const spreadsheet = isSpreadsheetParser(parser);
+  const headers = useMemo(() => {
+    if (spreadsheet) {
+      return sheets.find((sheet) => sheet.name === worksheet)?.headers ?? [];
+    }
+    return csvHeaders(contents);
+  }, [contents, sheets, spreadsheet, worksheet]);
   const selectedAccount = accounts?.find((account) => account.id === accountId);
 
   async function loadAccounts() {
@@ -120,20 +152,34 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
         method: 'POST',
         credentials: 'include',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          accountId,
-          parser,
-          contents,
-          ...(parser === 'csv'
+        body: JSON.stringify(
+          spreadsheet
             ? {
+                accountId,
+                parser,
+                contentsBase64,
+                worksheet,
                 mapping: {
                   date: dateColumn,
                   amount: amountColumn,
                   description: descriptionColumn,
                 },
               }
-            : {}),
-        }),
+            : {
+                accountId,
+                parser,
+                contents,
+                ...(parser === 'csv'
+                  ? {
+                      mapping: {
+                        date: dateColumn,
+                        amount: amountColumn,
+                        description: descriptionColumn,
+                      },
+                    }
+                  : {}),
+              },
+        ),
       });
       if (!response.ok) {
         setError(
@@ -376,11 +422,18 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
               id="import-parser"
               className={selectClass}
               value={parser}
-              onChange={(event) =>
+              onChange={(event) => {
                 setParser(
                   event.target.value as (typeof PARSERS)[number]['value'],
-                )
-              }
+                );
+                setContents('');
+                setContentsBase64('');
+                setSheets([]);
+                setWorksheet('');
+                setDateColumn('');
+                setAmountColumn('');
+                setDescriptionColumn('');
+              }}
             >
               {PARSERS.map((item) => (
                 <option key={item.value} value={item.value}>
@@ -403,23 +456,85 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
                 if (!file) {
                   return;
                 }
-                void file.text().then(setContents);
+                if (!spreadsheet) {
+                  void file.text().then(setContents);
+                  return;
+                }
+                setError(null);
+                void (async () => {
+                  try {
+                    const encoded = await fileToBase64(file);
+                    setContentsBase64(encoded);
+                    const response = await fetch('/api/import/spreadsheet', {
+                      method: 'POST',
+                      credentials: 'include',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({
+                        parser,
+                        contentsBase64: encoded,
+                      }),
+                    });
+                    if (!response.ok) {
+                      setSheets([]);
+                      setWorksheet('');
+                      setError(
+                        'Could not read the workbook. Check the file and format.',
+                      );
+                      return;
+                    }
+                    const payload = (await response.json()) as {
+                      sheets: SpreadsheetSheet[];
+                    };
+                    setSheets(payload.sheets);
+                    const preferred =
+                      payload.sheets.find(
+                        (sheet) => sheet.headers.length > 0,
+                      ) ?? payload.sheets[0];
+                    setWorksheet(preferred?.name ?? '');
+                  } catch {
+                    setError(
+                      'Could not read the workbook. Check the file and format.',
+                    );
+                  }
+                })();
               }}
             />
           </label>
-          <label
-            className="flex flex-col gap-2 text-sm text-ink"
-            htmlFor="import-contents"
-          >
-            Statement contents
-            <textarea
-              id="import-contents"
-              className="min-h-32 rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2 text-ink"
-              value={contents}
-              onChange={(event) => setContents(event.target.value)}
-            />
-          </label>
-          {parser === 'csv' ? (
+          {spreadsheet ? (
+            <label
+              className="flex flex-col gap-2 text-sm text-ink"
+              htmlFor="import-worksheet"
+            >
+              Worksheet
+              <select
+                id="import-worksheet"
+                className={selectClass}
+                value={worksheet}
+                onChange={(event) => setWorksheet(event.target.value)}
+              >
+                <option value="">Choose a worksheet</option>
+                {sheets.map((sheet) => (
+                  <option key={sheet.name} value={sheet.name}>
+                    {sheet.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label
+              className="flex flex-col gap-2 text-sm text-ink"
+              htmlFor="import-contents"
+            >
+              Statement contents
+              <textarea
+                id="import-contents"
+                className="min-h-32 rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2 text-ink"
+                value={contents}
+                onChange={(event) => setContents(event.target.value)}
+              />
+            </label>
+          )}
+          {parser === 'csv' || spreadsheet ? (
             <>
               <label
                 className="flex flex-col gap-2 text-sm text-ink"
@@ -480,7 +595,14 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
               </label>
             </>
           ) : null}
-          <Button type="submit" disabled={pending || !accountId || !contents}>
+          <Button
+            type="submit"
+            disabled={
+              pending ||
+              !accountId ||
+              (spreadsheet ? !contentsBase64 || !worksheet : !contents)
+            }
+          >
             Preview statement
           </Button>
         </form>

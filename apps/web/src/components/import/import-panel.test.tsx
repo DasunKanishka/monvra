@@ -413,3 +413,92 @@ test('downloads posted transactions as CSV and JSON', async () => {
     expect.objectContaining({ credentials: 'include' }),
   );
 });
+
+test('offers XLSX, inspects a workbook, maps columns, and keeps PDF unclaimed', async () => {
+  const user = userEvent.setup();
+  const fetchMock = vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+    const url = String(input);
+    if (url === '/api/ledger/accounts') {
+      return jsonResponse({ accounts: [cashAccount] });
+    }
+    if (url === '/api/import/spreadsheet' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as {
+        parser: string;
+        contentsBase64: string;
+      };
+      expect(body.parser).toBe('xlsx');
+      expect(body.contentsBase64.length).toBeGreaterThan(0);
+      return jsonResponse({
+        sheets: [
+          { name: 'Notes', headers: [] },
+          { name: 'Statement', headers: ['Date', 'Amount', 'Description'] },
+        ],
+      });
+    }
+    if (url === '/api/import/preview' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as {
+        parser: string;
+        worksheet: string;
+        mapping: { date: string; amount: string; description: string };
+        contents?: string;
+        contentsBase64?: string;
+      };
+      expect(body.parser).toBe('xlsx');
+      expect(body.worksheet).toBe('Statement');
+      expect(body.contents).toBeUndefined();
+      expect(body.contentsBase64?.length).toBeGreaterThan(0);
+      expect(body.mapping).toEqual({
+        date: 'Date',
+        amount: 'Amount',
+        description: 'Description',
+      });
+      return jsonResponse({
+        id: 'batch-xlsx',
+        status: 'preview',
+        warnings: [],
+        lines: [
+          {
+            id: 'line-xlsx',
+            description: 'Market',
+            postedOn: '2026-12-23',
+            amountMinor: -2500,
+            currency: 'LKR',
+            skipped: false,
+            duplicate: false,
+          },
+        ],
+      });
+    }
+    return jsonResponse({}, false);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<ImportPanel />);
+
+  expect(await screen.findByLabelText('Import account')).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'XLS' })).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'XLSX' })).toBeInTheDocument();
+  expect(
+    screen.queryByRole('option', { name: /pdf/i }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/pdf import/i)).not.toBeInTheDocument();
+
+  await user.selectOptions(screen.getByLabelText('Import account'), 'acct-1');
+  await user.selectOptions(screen.getByLabelText('Statement format'), 'xlsx');
+  const file = new File(['xlsx-bytes'], 'statement.xlsx', {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  await user.upload(screen.getByLabelText('Statement file'), file);
+  await user.selectOptions(
+    await screen.findByLabelText('Worksheet'),
+    'Statement',
+  );
+  await user.selectOptions(screen.getByLabelText('Date column'), 'Date');
+  await user.selectOptions(screen.getByLabelText('Amount column'), 'Amount');
+  await user.selectOptions(
+    screen.getByLabelText('Description column'),
+    'Description',
+  );
+  await user.click(screen.getByRole('button', { name: 'Preview statement' }));
+  expect(await screen.findByText('Market')).toBeInTheDocument();
+});
