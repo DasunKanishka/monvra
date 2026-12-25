@@ -96,7 +96,8 @@ test('enrolled user records a buy and sees market value distinct from cash', asy
   await enrollFromRegister(page, email);
 
   await expect(page.getByRole('link', { name: 'Investments' })).toBeVisible();
-  await expect(page.getByText(/Reports — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
+  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
   await expect(
     page.getByText(/no portfolios or securities yet/i),
   ).toBeVisible();
@@ -154,7 +155,8 @@ test('enrolled user records a buy and sees market value distinct from cash', asy
   await investments.getByRole('button', { name: 'Record price' }).click();
   await expect(investments.getByText(/market value 120.00 LKR/i)).toBeVisible();
   await expect(page.getByText(/Cash tin · LKR · 100.00/).first()).toBeVisible();
-  await expect(page.getByText(/Reports — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
+  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
 
   await expectNoSeriousAxeViolations(page);
 });

@@ -6,6 +6,7 @@ import { PlanningPanel } from '../components/planning/planning-panel';
 import { InvestmentsPanel } from '../components/investments/investments-panel';
 import { BusinessPanel } from '../components/business/business-panel';
 import { IntelligencePanel } from '../components/intelligence/intelligence-panel';
+import { ReportsPanel } from '../components/reporting/reports-panel';
 import { ImportPanel } from '../components/import/import-panel';
 import { AccountList } from '../components/ledger/account-list';
 import { Reconciliation } from '../components/ledger/reconciliation';
@@ -27,7 +28,7 @@ import { getSession, signOut, type AuthSession } from '../lib/auth';
 import { ThemeProvider } from '../theme/theme-provider';
 import { ThemeToggle } from '../theme/theme-toggle';
 
-const unavailableModules = ['Reports'];
+const unavailableModules = ['Household'];
 
 export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -117,6 +118,9 @@ export function App() {
             <a href="#intelligence" className="pl-3 text-sm text-ink">
               Intelligence
             </a>
+            <a href="#reports" className="pl-3 text-sm text-ink">
+              Reports
+            </a>
             <a href="#rate-book" className="pl-3 text-sm text-ink">
               FX rates
             </a>
@@ -192,6 +196,7 @@ export function App() {
                 <InvestmentsPanel />
                 <BusinessPanel />
                 <IntelligencePanel />
+                <ReportsPanel />
                 <div id="rate-book">
                   <RateBook />
                 </div>

@@ -98,7 +98,8 @@ test('signed-in users without TOTP cannot open the workspace and can log out', a
   expect(
     screen.getByRole('link', { name: 'Intelligence' }),
   ).toBeInTheDocument();
-  expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Reports' })).toBeInTheDocument();
+  expect(screen.getByText(/Household — unavailable/)).toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Budgets — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Planning — unavailable/)).not.toBeInTheDocument();
@@ -311,6 +312,42 @@ test('the signed-in shell shows no fake finance figures', async () => {
       if (url === '/api/intelligence/insights') {
         return jsonResponse({ insights: [] });
       }
+      if (url.startsWith('/api/reports/overview')) {
+        return jsonResponse({
+          currency: 'LKR',
+          fromOn: '2026-12-01',
+          toOn: '2026-12-31',
+          incomeMinor: 0,
+          expenseMinor: 0,
+          netMinor: 0,
+          categories: [],
+          uncategorisedMinor: 0,
+          heatmap: [],
+          comparison: {
+            currentMinor: 0,
+            previousMinor: 0,
+            deltaMinor: 0,
+            previousFromOn: '2026-10-31',
+            previousToOn: '2026-11-30',
+          },
+          empty: true,
+        });
+      }
+      if (url.startsWith('/api/reports/budget')) {
+        return jsonResponse({ status: 'unavailable' });
+      }
+      if (url.startsWith('/api/reports/cash')) {
+        return jsonResponse({
+          postedCashAndBank: [],
+          projectedCash: { startingSpendableMinor: 0, months: [] },
+        });
+      }
+      if (url.startsWith('/api/reports/investments')) {
+        return jsonResponse({ status: 'unavailable' });
+      }
+      if (url.startsWith('/api/reports/business')) {
+        return jsonResponse({ status: 'unavailable' });
+      }
       return jsonResponse({}, false);
     }),
   );
@@ -375,7 +412,8 @@ test('the signed-in shell shows no fake finance figures', async () => {
   expect(
     screen.getByText(/no merchants, rules, or suggestions yet/i),
   ).toBeInTheDocument();
-  expect(screen.getByText(/Reports — unavailable/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Reports' })).toBeInTheDocument();
+  expect(screen.getByText(/Household — unavailable/)).toBeInTheDocument();
   expect(screen.queryByText(/Imports — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Budgets — unavailable/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Planning — unavailable/)).not.toBeInTheDocument();

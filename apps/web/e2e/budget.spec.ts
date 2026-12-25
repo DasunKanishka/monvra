@@ -81,7 +81,7 @@ async function expectNoSeriousAxeViolations(page: Page): Promise<void> {
   expect(serious).toEqual([]);
 }
 
-test('enrolled user budgets an LKR expense and keeps reports unavailable', async ({
+test('enrolled user budgets an LKR expense and keeps household unavailable', async ({
   page,
 }, testInfo) => {
   test.setTimeout(120000);
@@ -89,7 +89,8 @@ test('enrolled user budgets an LKR expense and keeps reports unavailable', async
   await enrollFromRegister(page, email);
 
   await expect(page.getByRole('link', { name: 'Budgets' })).toBeVisible();
-  await expect(page.getByText(/Reports — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
+  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
   await expect(page.getByText(/no budget periods yet/i)).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
 
@@ -206,7 +207,8 @@ test('enrolled user budgets an LKR expense and keeps reports unavailable', async
     ),
   ).toBeVisible();
   await expect(page.getByText(/Cash tin · LKR · 175.00/).first()).toBeVisible();
-  await expect(page.getByText(/Reports — unavailable/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
+  await expect(page.getByText(/Household — unavailable/)).toBeVisible();
 
   await expectNoSeriousAxeViolations(page);
 });
