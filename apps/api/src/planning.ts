@@ -551,6 +551,58 @@ export async function loadOwnerPlanningExport(database: Pool, userId: string) {
   };
 }
 
+export async function loadOwnerCashFlow(
+  database: Pool,
+  userId: string,
+  whatIf?: {
+    whatIfAmountMinor: number | null;
+    whatIfDueOn: string | null;
+  },
+) {
+  const prefs = await ownerPrefs(database, userId);
+  const balances = await listPlanningBalances(database, userId, prefs.currency);
+  const unconverted = [...balances.unconverted];
+  const unpaid = await unpaidItems(
+    database,
+    userId,
+    prefs.currency,
+    unconverted,
+  );
+  const whatIfAmountMinor = whatIf?.whatIfAmountMinor ?? null;
+  const whatIfDueOn = whatIf?.whatIfDueOn ?? null;
+  const projection = projectCashFlow({
+    todayOn: prefs.todayOn,
+    months: 12,
+    cashAndBank: balances.accounts
+      .filter((account) => account.kind === 'cash' || account.kind === 'bank')
+      .map((account) => ({
+        accountId: account.accountId,
+        kind: account.kind as 'cash' | 'bank',
+        balanceMinor: account.balanceMinor,
+      })),
+    cards: balances.accounts
+      .filter((account) => account.kind === 'credit_card')
+      .map((account) => ({
+        accountId: account.accountId,
+        balanceMinor: account.balanceMinor,
+      })),
+    unpaidItems: unpaid,
+    ...(whatIfAmountMinor && whatIfDueOn
+      ? {
+          whatIfItems: [
+            ...unpaid,
+            {
+              dueOn: whatIfDueOn,
+              amountMinor: whatIfAmountMinor,
+              kind: 'bill' as const,
+            },
+          ],
+        }
+      : {}),
+  });
+  return { ...projection, unconverted };
+}
+
 export async function loadOwnerSafeToSpend(
   database: Pool,
   userId: string,
@@ -1125,19 +1177,6 @@ export function registerPlanningRoutes(
       return jsonError('not_found', 'Cash-flow is unavailable', 404);
     }
     const userId = result.session.user.id;
-    const prefs = await ownerPrefs(database, userId);
-    const balances = await listPlanningBalances(
-      database,
-      userId,
-      prefs.currency,
-    );
-    const unconverted = [...balances.unconverted];
-    const unpaid = await unpaidItems(
-      database,
-      userId,
-      prefs.currency,
-      unconverted,
-    );
     const whatIfAmount = c.req.query('whatIfAmountMinor');
     const whatIfDueOn = c.req.query('whatIfDueOn');
     const whatIfAmountMinor = whatIfAmount ? Number(whatIfAmount) : null;
@@ -1157,37 +1196,12 @@ export function registerPlanningRoutes(
         return jsonError('invalid_request', 'What-if override is invalid', 400);
       }
     }
-    const projection = projectCashFlow({
-      todayOn: prefs.todayOn,
-      months: 12,
-      cashAndBank: balances.accounts
-        .filter((account) => account.kind === 'cash' || account.kind === 'bank')
-        .map((account) => ({
-          accountId: account.accountId,
-          kind: account.kind as 'cash' | 'bank',
-          balanceMinor: account.balanceMinor,
-        })),
-      cards: balances.accounts
-        .filter((account) => account.kind === 'credit_card')
-        .map((account) => ({
-          accountId: account.accountId,
-          balanceMinor: account.balanceMinor,
-        })),
-      unpaidItems: unpaid,
-      ...(whatIfAmountMinor && whatIfDueOn
-        ? {
-            whatIfItems: [
-              ...unpaid,
-              {
-                dueOn: whatIfDueOn,
-                amountMinor: whatIfAmountMinor,
-                kind: 'bill' as const,
-              },
-            ],
-          }
-        : {}),
-    });
-    return c.json({ ...projection, unconverted });
+    return c.json(
+      await loadOwnerCashFlow(database, userId, {
+        whatIfAmountMinor,
+        whatIfDueOn: whatIfDueOn ?? null,
+      }),
+    );
   });
 
   app.get('/api/planning/reminders', async (c) => {

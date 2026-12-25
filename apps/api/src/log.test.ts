@@ -140,6 +140,28 @@ test('redacts merchant names, rule text, and assistant questions from log fields
   });
 });
 
+test('redacts category names and report totals from log fields', () => {
+  expect(
+    redactLogFields({
+      categoryName: 'Food',
+      reportTotal: 2500,
+      incomeMinor: 10000,
+      expenseMinor: 2500,
+      netMinor: 7500,
+      spentMinor: 2500,
+      action: 'report.read',
+    }),
+  ).toEqual({
+    categoryName: '[redacted]',
+    reportTotal: '[redacted]',
+    incomeMinor: '[redacted]',
+    expenseMinor: '[redacted]',
+    netMinor: '[redacted]',
+    spentMinor: '[redacted]',
+    action: 'report.read',
+  });
+});
+
 test('redacts statement bodies from log fields', () => {
   expect(
     redactLogFields({

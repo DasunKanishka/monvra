@@ -333,6 +333,35 @@ async function loadPostedTransaction(
   };
 }
 
+export async function loadOwnerBusinessPnl(
+  database: Pool,
+  userId: string,
+  businessId: string,
+  fromOn: string,
+  toOn: string,
+) {
+  const business = await requireOwnedBusiness(database, userId, businessId);
+  if (!business) {
+    return null;
+  }
+  const linked = await linkedAccountIds(database, userId, business.id);
+  const rows = await loadPostedBusinessRows(
+    database,
+    userId,
+    linked,
+    fromOn,
+    toOn,
+    business.defaultCurrency,
+  );
+  return businessProfitAndLoss({
+    businessCurrency: business.defaultCurrency,
+    linkedAccountIds: linked,
+    fromOn,
+    toOn,
+    rows,
+  });
+}
+
 export async function loadOwnerBusinessExport(
   database: Pool,
   userId: string,
@@ -1069,36 +1098,17 @@ export function registerBusinessRoutes(
     if (!businessId || !fromOn || !toOn) {
       return jsonError('invalid', 'Business and date range are required', 400);
     }
-    const business = await requireOwnedBusiness(
+    const pnl = await loadOwnerBusinessPnl(
       result.database,
       result.session.user.id,
       businessId,
-    );
-    if (!business) {
-      return jsonError('not_found', 'Business not found', 404);
-    }
-    const linked = await linkedAccountIds(
-      result.database,
-      result.session.user.id,
-      business.id,
-    );
-    const rows = await loadPostedBusinessRows(
-      result.database,
-      result.session.user.id,
-      linked,
       fromOn,
       toOn,
-      business.defaultCurrency,
     );
-    return c.json(
-      businessProfitAndLoss({
-        businessCurrency: business.defaultCurrency,
-        linkedAccountIds: linked,
-        fromOn,
-        toOn,
-        rows,
-      }),
-    );
+    if (!pnl) {
+      return jsonError('not_found', 'Business not found', 404);
+    }
+    return c.json(pnl);
   });
 
   app.get('/api/business/cash', async (c) => {

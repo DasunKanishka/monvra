@@ -17,6 +17,19 @@ test('GET /health returns the foundation health payload', async () => {
   });
 });
 
+test('reporting requests fail closed without auth', async () => {
+  const app = createApp({
+    env: { MONVRA_ENV: 'test' },
+    persistence: { health: async () => 'up' },
+  });
+
+  const overview = await app.request('/api/reports/overview');
+  const download = await app.request('/api/reports/download.json');
+
+  expect(overview.status).toBe(401);
+  expect(download.status).toBe(401);
+});
+
 test('intelligence requests fail closed without auth', async () => {
   const app = createApp({
     env: { MONVRA_ENV: 'test' },

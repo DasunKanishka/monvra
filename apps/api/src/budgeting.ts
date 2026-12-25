@@ -1256,6 +1256,111 @@ export async function loadOwnerBudgetExport(database: Pool, userId: string) {
   };
 }
 
+export async function loadOwnerBudgetPeriodReport(
+  database: Pool,
+  userId: string,
+  periodId?: string | null,
+): Promise<
+  | { status: 'unavailable' }
+  | {
+      status: 'available';
+      periodId: string;
+      envelopes: Array<{
+        id: string;
+        name: string;
+        allocatedMinor: number;
+        spentMinor: number;
+        remainingMinor: number;
+      }>;
+    }
+> {
+  const period = periodId
+    ? await database.query<PeriodRow>(
+        'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "userId" = $2',
+        [periodId, userId],
+      )
+    : await database.query<PeriodRow>(
+        `SELECT id, "startOn", "endOn", currency, status
+         FROM "budget_period" WHERE "userId" = $1 AND status = 'open'
+         ORDER BY "startOn" DESC LIMIT 1`,
+        [userId],
+      );
+  if (!period.rows[0]) {
+    return { status: 'unavailable' };
+  }
+  const bounds = {
+    startOn: asDateOnly(period.rows[0].startOn),
+    endOn: asDateOnly(period.rows[0].endOn),
+  };
+  const activity = await loadConvertedActivity(
+    database,
+    userId,
+    period.rows[0].currency,
+  );
+  const envelopes = await database.query<EnvelopeRow>(
+    `SELECT id, name, "categoryId", "rolloverMode", archived
+     FROM "envelope" WHERE "userId" = $1 AND archived = false ORDER BY name`,
+    [userId],
+  );
+  const allocations = await database.query<{
+    envelopeId: string;
+    allocatedMinor: string | number;
+    rolloverMinor: string | number;
+  }>(
+    `SELECT "envelopeId", "allocatedMinor", "rolloverMinor"
+     FROM "budget_allocation" WHERE "userId" = $1 AND "periodId" = $2`,
+    [userId, period.rows[0].id],
+  );
+  const transfers = await database.query<{
+    fromEnvelopeId: string;
+    toEnvelopeId: string;
+    amountMinor: string | number;
+  }>(
+    `SELECT "fromEnvelopeId", "toEnvelopeId", "amountMinor"
+     FROM "envelope_transfer" WHERE "userId" = $1 AND "periodId" = $2`,
+    [userId, period.rows[0].id],
+  );
+  return {
+    status: 'available',
+    periodId: period.rows[0].id,
+    envelopes: envelopes.rows.map((envelope) => {
+      const allocation = allocations.rows.find(
+        (row) => row.envelopeId === envelope.id,
+      );
+      const allocatedMinor = allocation
+        ? asSafeInteger(allocation.allocatedMinor)
+        : 0;
+      const rolloverMinor = allocation
+        ? asSafeInteger(allocation.rolloverMinor)
+        : 0;
+      const transferNet = transfers.rows.reduce((sum, transfer) => {
+        const amount = asSafeInteger(transfer.amountMinor);
+        if (transfer.toEnvelopeId === envelope.id) {
+          return sum + amount;
+        }
+        if (transfer.fromEnvelopeId === envelope.id) {
+          return sum - amount;
+        }
+        return sum;
+      }, 0);
+      const spentMinor = envelope.categoryId
+        ? spentForCategory(activity.lines, envelope.categoryId, bounds)
+        : 0;
+      return {
+        id: envelope.id,
+        name: envelope.name,
+        allocatedMinor,
+        spentMinor,
+        remainingMinor: envelopeAvailable({
+          allocatedMinor: allocatedMinor + transferNet,
+          rolloverMinor,
+          spentMinor,
+        }),
+      };
+    }),
+  };
+}
+
 export async function loadOwnerBudgetSignals(
   database: Pool,
   userId: string,

@@ -41,6 +41,7 @@ import {
   loadOwnerIntelligenceExport,
   registerIntelligenceRoutes,
 } from './intelligence.js';
+import { registerReportingRoutes } from './reporting.js';
 import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
@@ -608,6 +609,10 @@ export function createApp({
       database,
       requireEnrolledSession,
     });
+    registerReportingRoutes(app, {
+      database,
+      requireEnrolledSession,
+    });
   } else {
     app.get('/api/workspace', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
@@ -904,6 +909,27 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/import/lines/:id/keep-suggestion', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/reports/overview', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/reports/budget', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/reports/cash', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/reports/investments', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/reports/business', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/reports/download.json', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/reports/download.csv', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

@@ -487,6 +487,125 @@ function parsePriceCsv(csv: string): Array<{
   });
 }
 
+export async function loadOwnerHoldings(
+  database: Pool,
+  userId: string,
+  portfolioId: string,
+  asOfQuery?: string,
+) {
+  const asOf =
+    asOfQuery ??
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(
+      new Date(),
+    );
+  const portfolio = await database.query<{
+    quoteCurrency: string;
+    settlementAccountId: string;
+  }>(
+    `SELECT "quoteCurrency", "settlementAccountId"
+     FROM "investment_portfolio" WHERE id = $1 AND "userId" = $2`,
+    [portfolioId, userId],
+  );
+  if (!portfolio.rows[0]) {
+    return null;
+  }
+  const trades = await loadPortfolioTrades(database, userId, portfolioId);
+  const valued = await valuePortfolioAsOf(
+    database,
+    userId,
+    portfolio.rows[0].quoteCurrency,
+    asOf,
+    trades,
+  );
+  const cash = await database.query<{ balanceMinor: string | number }>(
+    `SELECT COALESCE(SUM(CASE WHEN p.direction = 'debit' THEN p."amountMinor" ELSE -p."amountMinor" END), 0) AS "balanceMinor"
+     FROM "financial_account" fa
+     JOIN "posting" p ON p."ledgerAccountId" = fa."ledgerAccountId"
+     JOIN "journal_entry" j ON j.id = p."journalId"
+     WHERE fa.id = $1 AND fa."userId" = $2 AND j.status = 'posted'`,
+    [portfolio.rows[0].settlementAccountId, userId],
+  );
+  return {
+    asOf,
+    settlementCashMinor: asSafeInteger(cash.rows[0]?.balanceMinor ?? 0),
+    holdings: valued.holdings,
+    allocation: valued.allocation,
+  };
+}
+
+export async function loadOwnerReturns(
+  database: Pool,
+  userId: string,
+  portfolioId: string,
+) {
+  const portfolio = await database.query<{ quoteCurrency: string }>(
+    `SELECT "quoteCurrency"
+     FROM "investment_portfolio" WHERE id = $1 AND "userId" = $2`,
+    [portfolioId, userId],
+  );
+  if (!portfolio.rows[0]) {
+    return null;
+  }
+  const trades = await loadPortfolioTrades(database, userId, portfolioId);
+  if (trades.length === 0) {
+    return {
+      twr: { status: 'unavailable' as const },
+      mwr: { status: 'unavailable' as const },
+    };
+  }
+  const cashFlowByDate = new Map<string, number>();
+  for (const trade of trades) {
+    const on = asDateOnly(trade.tradeOn);
+    const cash = asSafeInteger(trade.cashAmountMinor);
+    const current = cashFlowByDate.get(on) ?? 0;
+    if (trade.kind === 'buy' || trade.kind === 'fee') {
+      cashFlowByDate.set(on, current + cash);
+    } else if (trade.kind === 'sell' || trade.kind === 'dividend') {
+      cashFlowByDate.set(on, current - cash);
+    }
+  }
+  if (cashFlowByDate.size === 0) {
+    return {
+      twr: { status: 'unavailable' as const },
+      mwr: { status: 'unavailable' as const },
+    };
+  }
+  const points = [];
+  for (const [on, cashFlowMinor] of [...cashFlowByDate.entries()].sort()) {
+    const valued = await valuePortfolioAsOf(
+      database,
+      userId,
+      portfolio.rows[0].quoteCurrency,
+      on,
+      trades,
+    );
+    points.push({
+      on,
+      valueMinor: valued.valueMinor,
+      cashFlowMinor,
+    });
+  }
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Colombo',
+  }).format(new Date());
+  const current = await valuePortfolioAsOf(
+    database,
+    userId,
+    portfolio.rows[0].quoteCurrency,
+    today,
+    trades,
+  );
+  points.push({
+    on: today,
+    valueMinor: current.valueMinor,
+    cashFlowMinor: 0,
+  });
+  return {
+    twr: timeWeightedReturn(points),
+    mwr: moneyWeightedReturn(points),
+  };
+}
+
 export async function loadOwnerInvestmentsExport(
   database: Pool,
   userId: string,
@@ -1239,45 +1358,16 @@ export function registerInvestmentsRoutes(
     if (!portfolioId) {
       return jsonError('invalid', 'Portfolio is required', 400);
     }
-    const userId = result.session.user.id;
-    const asOf =
-      c.req.query('asOf') ??
-      new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(
-        new Date(),
-      );
-    const portfolio = await database.query<{
-      quoteCurrency: string;
-      settlementAccountId: string;
-    }>(
-      `SELECT "quoteCurrency", "settlementAccountId"
-       FROM "investment_portfolio" WHERE id = $1 AND "userId" = $2`,
-      [portfolioId, userId],
+    const loaded = await loadOwnerHoldings(
+      database,
+      result.session.user.id,
+      portfolioId,
+      c.req.query('asOf'),
     );
-    if (!portfolio.rows[0]) {
+    if (!loaded) {
       return jsonError('not_found', 'Portfolio not found', 404);
     }
-    const trades = await loadPortfolioTrades(database, userId, portfolioId);
-    const valued = await valuePortfolioAsOf(
-      database,
-      userId,
-      portfolio.rows[0].quoteCurrency,
-      asOf,
-      trades,
-    );
-    const cash = await database.query<{ balanceMinor: string | number }>(
-      `SELECT COALESCE(SUM(CASE WHEN p.direction = 'debit' THEN p."amountMinor" ELSE -p."amountMinor" END), 0) AS "balanceMinor"
-       FROM "financial_account" fa
-       JOIN "posting" p ON p."ledgerAccountId" = fa."ledgerAccountId"
-       JOIN "journal_entry" j ON j.id = p."journalId"
-       WHERE fa.id = $1 AND fa."userId" = $2 AND j.status = 'posted'`,
-      [portfolio.rows[0].settlementAccountId, userId],
-    );
-    return c.json({
-      asOf,
-      settlementCashMinor: asSafeInteger(cash.rows[0]?.balanceMinor ?? 0),
-      holdings: valued.holdings,
-      allocation: valued.allocation,
-    });
+    return c.json(loaded);
   });
 
   app.get('/api/investments/returns', async (c) => {
@@ -1292,73 +1382,15 @@ export function registerInvestmentsRoutes(
     if (!portfolioId) {
       return jsonError('invalid', 'Portfolio is required', 400);
     }
-    const userId = result.session.user.id;
-    const portfolio = await database.query<{ quoteCurrency: string }>(
-      `SELECT "quoteCurrency"
-       FROM "investment_portfolio" WHERE id = $1 AND "userId" = $2`,
-      [portfolioId, userId],
+    const loaded = await loadOwnerReturns(
+      database,
+      result.session.user.id,
+      portfolioId,
     );
-    if (!portfolio.rows[0]) {
+    if (!loaded) {
       return jsonError('not_found', 'Portfolio not found', 404);
     }
-    const trades = await loadPortfolioTrades(database, userId, portfolioId);
-    if (trades.length === 0) {
-      return c.json({
-        twr: { status: 'unavailable' },
-        mwr: { status: 'unavailable' },
-      });
-    }
-    const cashFlowByDate = new Map<string, number>();
-    for (const trade of trades) {
-      const on = asDateOnly(trade.tradeOn);
-      const cash = asSafeInteger(trade.cashAmountMinor);
-      const current = cashFlowByDate.get(on) ?? 0;
-      if (trade.kind === 'buy' || trade.kind === 'fee') {
-        cashFlowByDate.set(on, current + cash);
-      } else if (trade.kind === 'sell' || trade.kind === 'dividend') {
-        cashFlowByDate.set(on, current - cash);
-      }
-    }
-    if (cashFlowByDate.size === 0) {
-      return c.json({
-        twr: { status: 'unavailable' },
-        mwr: { status: 'unavailable' },
-      });
-    }
-    const points = [];
-    for (const [on, cashFlowMinor] of [...cashFlowByDate.entries()].sort()) {
-      const valued = await valuePortfolioAsOf(
-        database,
-        userId,
-        portfolio.rows[0].quoteCurrency,
-        on,
-        trades,
-      );
-      points.push({
-        on,
-        valueMinor: valued.valueMinor,
-        cashFlowMinor,
-      });
-    }
-    const today = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Colombo',
-    }).format(new Date());
-    const current = await valuePortfolioAsOf(
-      database,
-      userId,
-      portfolio.rows[0].quoteCurrency,
-      today,
-      trades,
-    );
-    points.push({
-      on: today,
-      valueMinor: current.valueMinor,
-      cashFlowMinor: 0,
-    });
-    return c.json({
-      twr: timeWeightedReturn(points),
-      mwr: moneyWeightedReturn(points),
-    });
+    return c.json(loaded);
   });
 
   app.get('/api/investments/benchmarks', async (c) => {
