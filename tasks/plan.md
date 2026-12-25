@@ -1,52 +1,51 @@
-# Implementation Plan: reporting — V1
+# Implementation Plan: household — V1
 
-Source spec: `spec/SPEC-reporting.md`
+Source spec: `spec/SPEC-household.md`
 
 ## Overview
 
-Add owner-scoped derived reports on top of ledger, budgeting, planning, investments, and business: date, account, category, and tag filters; income, expense, and net; spend by category; a daily expense heatmap; a prior equal-length range comparison; budget versus actual; posted cash beside the planning projection; investment allocation and TWR or MWR; and business P&L. Each chart has a numeric table of the same integer figures. The signed-in user can download the current filtered report as CSV and JSON. A report reads posted and already-computed figures. It writes no journal and changes no derived balance. Dogfood on local/Docker PostgreSQL. Do not add PDF or XLSX, a charting library, merchant filters, saved report definitions, household reports, or sample charts.
+Add private personal workspaces and optional empty households on top of identity, ledger, and budgeting. An enrolled owner can invite a second enrolled user with a copyable token, assign viewer, editor, administrator, or owner roles, switch workspaces, comment on household transactions, and keep personal books hidden from other members. Existing ledger, import-export, budgeting, planning, investments, business, intelligence, and reporting surfaces operate on the selected workspace according to role. Creating a household, inviting, accepting, commenting, or switching workspace writes no journal and changes no derived balance. Dogfood on local/Docker PostgreSQL. Do not send invite mail, copy personal books into a household, add API keys, claim conflict-free sync, or insert sample households.
 
 ## Architecture Decisions
 
-These follow the approved reporting spec, the data model, ADR-003, and ADR-004.
+These follow the approved household spec, the data model, ADR-003, ADR-004, and ADR-005.
 
-- Domain owns report inclusion, filters, default month, prior equal-length range, heatmap dates, integer comparison, and fail-closed conversion. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
-- Report queries belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
-- V1 stores no report snapshot table and no saved report definitions. Migrations insert no sample report rows. Account export needs no new reporting table because reports are derived.
-- Money stays integer minor units. Allocation shares use integer basis points. Converted reporting amounts use the user's `primaryCurrency` and the FX snapshot stored on the journal. A missing snapshot lists that amount as unconverted and omits it from converted totals. Historical reports use the stored snapshot. They do not revalue with today's rate.
-- Income and expense reports include `income`, `expense`, and `refund`. Refunds reduce expense. They omit `transfer`, `card_payment`, `opening_balance`, reversed rows, and rows where `excludedFromReport` is true. Split lines count in their own categories. Uncategorised posted spend is listed in a separate Uncategorised bucket.
-- Journal `date` is already a date-only value. Reports treat that date as the posted day. The default range is the current calendar month in the user's timezone, default `Asia/Colombo`. Heatmap cells cover every inclusive date in the selected range, including zero-spend days, and each cell exposes its integer amount as text.
-- The prior comparison range is the immediately preceding inclusive range of equal day length. For a current range `fromOn` to `toOn` of `N` days, the previous range ends the day before `fromOn` and starts `N` days earlier. Comparison uses integer minor units only: current, previous, and delta.
-- Filters are an inclusive date range plus optional financial account, posting category, and tag. A named category filter keeps that category's lines. Uncategorised spend stays in its own bucket when no category filter is set. Merchant filters stay out because reporting does not depend on intelligence.
-- Budget, planning, investment, and business report kinds reuse the figures those modules already compute: budget period allocated, spent, and remaining; posted cash and bank beside `planning` cash-flow; investment `allocateHoldings` and stored-price TWR or MWR; and `businessProfitAndLoss`. A missing source figure leaves that report unavailable. Posted cash stays distinct from projected cash, investment market value, and business P&L.
-- Charts and the heatmap are semantic HTML or SVG drawn from the integer series already returned by the report. Colour is not the only encoding. V1 adds no charting library. The browser does not load a user's full history to draw a chart.
-- Downloadable reports are CSV and JSON of the current filtered report. Generated files are not kept after the download completes. PDF and XLSX stay unclaimed. Report downloads do not replace the existing posted-transaction CSV and JSON downloads from `import-export`.
-- Reporting endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403. When auth is not configured, every reporting route still stubs 401 rather than 404.
-- The signed-in shell opens Reports. Household stays unopened and is listed as unavailable. Intelligence remains available. Generative answers stay unavailable.
-- Routine logs redact payees, raw descriptions, notes, balances, category names, and report totals. Extend the existing log redaction keys for those fields.
-- Existing e2e and shell tests that currently assert `Reports — unavailable` change to the open Reports surface. Household stays unopened.
+- Domain owns role checks, invitation expiry, and stale-revision rejection. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
+- Every enrolled user has one private personal workspace. Existing financial rows keep `userId` as the actor and gain `workspaceId`. Existing rows backfill to the owner's personal workspace. Posted amounts, currencies, dates, journals, and FX snapshots stay unchanged.
+- Creating a household creates a new empty shared workspace. Personal accounts, transactions, and balances are not copied or moved.
+- The selected workspace is sent as `X-Monvra-Workspace`. A missing header uses the signed-in user's personal workspace so existing personal-book tests keep working. A workspace the user does not belong to returns 403. UI hiding is not access control.
+- Once a workspace is selected, ledger, import-export, budgeting, planning, investments, business, intelligence, and reporting queries filter by that workspace and membership. FX rates and identity preferences stay personal. A household posting uses the acting user's FX rates and stores the journal snapshot as today. A missing rate still fails closed.
+- Roles are `owner`, `administrator`, `editor`, and `viewer`. A viewer can read workspace records, reports, and comments. An editor can write financial records and add comments. An administrator can invite, change roles other than owner, and remove members other than the owner. Only the owner can transfer ownership or delete the household. The new owner must already be a member. The previous owner becomes an administrator.
+- Invitations store invitee email, role, expiry, hashed accept token, and acceptance state. Default expiry is 7 days. The invitee accepts while signed in with an enrolled session whose email matches. The inviter can copy the plaintext token once. The UI never claims that invite mail was delivered. Email delivery stays CONDITIONAL.
+- Transaction comments belong to a workspace transaction. Viewers can read comments. Editors, administrators, and the owner can add a comment. Comment bodies stay out of routine logs.
+- Concurrent household writes carry a stored revision. A stale write returns 409 and the current record. Posted journals stay immutable. Comments are append-only.
+- Removing a member or deleting a household leaves every member's personal workspace intact. Password-confirmed account deletion is refused while the user owns a household that still has other members.
+- Household endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403. When auth is not configured, every household route still stubs 401 rather than 404.
+- The signed-in shell opens Household and a workspace switcher. Developer-platform stays unopened. Generative answers stay unavailable.
+- Routine logs redact comment bodies, household names, invitee emails, invite tokens, payees, notes, and balances. Extend the existing log redaction keys for those fields.
+- Existing e2e and shell tests that currently assert `Household — unavailable` change to the open Household surface. Developer-platform stays unopened.
+- Account export includes personal records, memberships, and household records the user is allowed to read.
 - Work stays on `develop`. `master` stays protected. Pilot recurring cost stays USD 0 / LKR 0.
 
 ## Dependency Graph
 
 ```
-inclusion and filter rules
+role, invitation, and revision rules
         │
-        ├── heatmap dates, default month, prior range, integer comparison
-        └── fail-closed snapshot conversion
+        ▼
+household schema and personal-workspace backfill
+        │
+        ├── create household, invite, accept
+        ├── roles, transfer, remove, delete
+        ├── comments and stale writes
+        └── stubs, redaction, export, deletion refusal
                 │
                 ▼
-        filtered income, expense, category, heatmap, and comparison reads
+        workspace-scoped ledger, import, budget, planning,
+        investments, business, intelligence, and reporting
                 │
-                ├── budget, cash, investment, and business report kinds
-                ├── CSV and JSON downloads
-                └── unauthenticated stubs and log redaction
-                        │
-                        ├── Reports UI: filters, totals, empty state
-                        └── charts, heatmap, module reports, downloads
-                                │
-                                ▼
-                          e2e, docs, spec review
+                ├── Household UI, switcher, invites, comments
+                └── e2e, docs, spec review
 ```
 
 ## Task List
@@ -55,77 +54,99 @@ See `tasks/todo.md`.
 
 ### Phase 1: Domain
 
-- [x] Task 1: Include eligible rows in income and expense reports
-- [x] Task 2: Filter posted rows and list uncategorised spend
-- [x] Task 3: Bucket heatmap dates and compare equal-length ranges
-- [x] Task 4: Convert reporting amounts fail-closed from the stored snapshot
+- [x] Task 1: Enforce workspace role permissions
+- [x] Task 2: Close unusable invitations
+- [x] Task 3: Reject stale household revisions
 
 ### Checkpoint: Domain
 
-- [x] Inclusion, filters, heatmap dates, comparison, and conversion use integer units
-- [x] A missing FX snapshot leaves that amount unconverted
-- [x] Domain reporting stays free of host imports
+- [x] Viewer cannot write; editor can write; administrator cannot transfer ownership
+- [x] Expired, revoked, or accepted invitations cannot be reused
+- [x] A stale revision is rejected
+- [x] Domain household stays free of host imports
 - [x] Review with human before HTTP and UI work
 
-### Phase 2: Reporting API
+### Phase 2: Schema and household API
 
-- [x] Task 5: Read filtered income, expense, category, heatmap, and comparison reports
-- [x] Task 6: Read budget, cash, investment, and business report kinds
-- [x] Task 7: Download the current filtered report as CSV and JSON
-- [x] Task 8: Fail closed unauthenticated reporting routes and redact report logs
+- [x] Task 4: Add household schema and backfill personal workspaces
+- [x] Task 5: Create personal workspaces and empty households
+- [x] Task 6: Invite members and accept matching invitations
+- [x] Task 7: Transfer ownership, change roles, remove members, and delete a household
+- [x] Task 8: Add transaction comments and reject stale writes
+- [x] Task 9: Fail closed unauthenticated household routes and redact household logs
+- [x] Task 10: Export allowed household records and refuse unsafe account deletion
 
-### Checkpoint: Derived figures
+### Checkpoint: Membership
 
-- [x] A filtered LKR report matches posted books and leaves balances unchanged
-- [x] Another user cannot read these figures
-- [x] Budget, planning, investment, and business kinds reuse those modules' figures
-- [x] Unauthenticated reporting requests return 401
+- [x] Creating a household leaves the owner's personal balances unchanged
+- [x] A matching enrolled invitee can accept; an expired invitation is refused
+- [x] Account deletion is refused while the user owns a household with other members
+- [x] Unauthenticated household requests return 401
 
-### Phase 3: UI
+### Phase 3: Workspace-scoped financial surfaces
 
-- [x] Task 9: Open Reports with filters, default month, and an honest empty state
-- [x] Task 10: Show the category chart, heatmap, and comparison with numeric tables
-- [x] Task 11: Show budget, cash, investment, and business reports and downloads
+- [x] Task 11: Scope ledger reads and writes to the selected workspace
+- [x] Task 12: Scope import-export to the selected workspace
+- [x] Task 13: Scope budgeting to the selected workspace
+- [x] Task 14: Scope planning to the selected workspace
+- [x] Task 15: Scope investments to the selected workspace
+- [x] Task 16: Scope business to the selected workspace
+- [x] Task 17: Scope intelligence to the selected workspace
+- [x] Task 18: Scope reporting to the selected workspace
+
+### Checkpoint: Isolation
+
+- [x] An editor can post a household LKR expense; a viewer cannot post
+- [x] One member cannot read another member's personal workspace
+- [x] Existing personal-book tests still pass without a workspace header
+
+### Phase 4: UI
+
+- [x] Task 19: Open Household with create, empty state, and workspace switcher
+- [x] Task 20: Show invites, roles, comments, and viewer restrictions
 
 ### Checkpoint: Surfaces
 
-- [x] Empty books show an honest empty reports state
-- [x] Every chart has a numeric table
-- [x] Household remains unavailable
+- [x] Empty household books show an honest empty state
+- [x] Invite UI copies a token and does not claim email delivery
+- [x] Developer-platform remains unavailable
 
-### Phase 4: Verification and docs
+### Phase 5: Verification and docs
 
-- [x] Task 12: Add reporting e2e coverage and keep household unopened
-- [x] Task 13: Update reporting docs, security model, privacy draft, and checklist
-- [x] Task 14: Review reporting against the spec
+- [x] Task 21: Add household e2e coverage and keep developer-platform unopened
+- [x] Task 22: Update household docs, security model, privacy draft, and checklist
+- [x] Task 23: Review household against the spec
 
 ### Checkpoint: Complete
 
 - [x] Spec success criteria 1–12 are met
-- [x] No PDF, XLSX, charting library, merchant filter, saved report definition, household report, sample chart, or paid service was added
+- [x] No invite mail, copied personal books, API keys, sample household, or paid service was added
 - [x] Ready for review
 
 ## Parallelization Opportunities
 
-- Tasks 2 through 4 can proceed after Task 1 if they do not share one source file.
-- Task 5 depends on Tasks 1 through 4. Task 6 depends on Task 5's enrolled-session route pattern. Task 7 depends on Task 5. Task 8 can land with Task 5 if stubs and redaction stay in the same files as the first routes.
-- Task 9 depends on Task 5. Task 10 depends on Tasks 5 and 9. Task 11 depends on Tasks 6, 7, and 9.
+- Tasks 2 and 3 can proceed after Task 1 if they do not share one source file.
+- Task 4 depends on Tasks 1 through 3. Task 5 depends on Task 4. Task 6 depends on Task 5. Task 7 depends on Task 5. Task 8 depends on Tasks 5 and 11 because comments attach to workspace transactions. Task 9 can land with Task 5 if stubs and redaction stay in the same files as the first routes. Task 10 depends on Tasks 5 and 7.
+- Tasks 11 through 18 depend on Task 5's workspace gate. They touch different module files and can proceed in parallel after Task 11 if `apps/api/src/app.ts` route mounting stays serial. Task 8 can wait until Task 11 exists.
+- Task 19 depends on Task 5. Task 20 depends on Tasks 6, 7, 8, and 19.
 - Do not parallelize route-mount changes in `apps/api/src/app.ts`.
+- Do not parallelize migration registration in `packages/infra-db/src/migrate.ts`.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| A report writes a journal or changes a derived balance | High | API tests read balances before and after a report and download |
-| Transfers, card payments, or reversed rows enter income or expense | High | Domain inclusion tests omit those kinds and reversed rows |
-| A missing FX snapshot is invented at 1:1 or today's rate | High | Conversion tests list the amount as unconverted and omit it from converted totals |
-| Budget remaining is recomputed with report inclusion instead of budget figures | High | Budget report tests reuse period allocated, spent, and remaining |
-| Projected cash is shown as posted cash | High | Cash report tests keep posted cash and bank beside the planning projection |
-| Empty books show sample charts | Medium | Empty-state tests and e2e cover a new workspace |
-| Unauthenticated reporting routes return 404 | Medium | Unauthenticated stubs return 401 for every reporting path |
-| Existing e2e still expect Reports unavailable after the shell opens Reports | Medium | Task 12 updates those assertions and keeps household unopened |
-| Routine logs include category names or report totals | Medium | Log redaction tests cover category names and report total keys |
+| Creating a household copies or changes personal balances | High | API tests read personal balances before and after household create |
+| A query still filters only by user id and leaks or hides household books | High | Isolation tests use two enrolled users and a missing workspace header |
+| A viewer write succeeds because the UI hid a button | High | API tests post as a viewer and expect 403 |
+| Backfill rewrites posted amounts or journal snapshots | High | Migration tests compare posted amounts, dates, and snapshots before and after |
+| Invite token is stored in plaintext or logged | High | Persist only the token hash; redaction tests cover invite tokens |
+| Account deletion removes a household that still has other members | High | Deletion tests refuse while the owner still has other members |
+| Existing personal-book tests break after workspace scoping | Medium | Missing `X-Monvra-Workspace` defaults to the personal workspace |
+| Unauthenticated household routes return 404 | Medium | Unauthenticated stubs return 401 for every household path |
+| Existing e2e still expect Household unavailable after the shell opens Household | Medium | Task 21 updates those assertions and keeps developer-platform unopened |
+| Routine logs include comment bodies, household names, or invitee emails | Medium | Log redaction tests cover those keys |
 
 ## Open Questions
 
-None blocking if these plan assumptions are accepted with the spec: reports are derived and write no journal, filters stay date, account, category, and tag, the default range is the current calendar month in the user's timezone, the prior range is the immediately preceding equal-length range, journal dates are the posted days, heatmap cells include zero-spend days, converted totals use `primaryCurrency` and the journal snapshot, missing snapshots fail closed, budget and other module reports reuse existing figures, charts have numeric tables, downloads stay CSV and JSON, and household stays unavailable. Correct a range, conversion, or reuse rule now if it is wrong.
+None blocking if these plan assumptions are accepted with the spec: personal books stay private, a new household starts empty, `X-Monvra-Workspace` selects the workspace and a missing header uses the personal workspace, existing financial surfaces become workspace-scoped by role, invites work without claimed email delivery, comments and roles are enforced on the server, stale writes fail closed, and developer-platform stays unavailable. Correct a workspace-selection, invite, or isolation rule now if it is wrong.
