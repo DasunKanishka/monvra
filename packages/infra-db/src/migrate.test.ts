@@ -31,7 +31,8 @@ function sqlBeforeLedger(
         migration.id !== '0012_intelligence' &&
         migration.id !== '0013_household' &&
         migration.id !== '0014_developer_platform' &&
-        migration.id !== '0015_spreadsheet_import',
+        migration.id !== '0015_spreadsheet_import' &&
+        migration.id !== '0016_third_party_migration',
     )
     .map((migration) => migration.sql)
     .join('\n');
@@ -350,6 +351,32 @@ test('spreadsheet-import migrations allow xls and xlsx parsers with no sample ba
   }
 });
 
+test('third-party-migration migrations store preview status with no sample batches', () => {
+  const postgres = POSTGRES_MIGRATIONS.find(
+    (migration) => migration.id === '0016_third_party_migration',
+  );
+  const d1 = D1_MIGRATIONS.find(
+    (migration) => migration.id === '0016_third_party_migration',
+  );
+
+  expect(postgres).toBeDefined();
+  expect(d1).toBeDefined();
+
+  for (const sql of [postgres!.sql, d1!.sql]) {
+    expect(sql).toMatch(/create table if not exists "migration_batch"/i);
+    expect(sql).toMatch(/create table if not exists "migration_report_item"/i);
+    expect(sql).toMatch(/"source"/i);
+    expect(sql).toMatch(/"fileHash"/i);
+    expect(sql).toMatch(/preview/);
+    expect(sql).toMatch(/committed/);
+    expect(sql).toMatch(/discarded/);
+    expect(sql).toMatch(/actual/);
+    expect(sql).toMatch(/firefly/);
+    expect(sql).not.toMatch(/insert into "migration_batch"/i);
+    expect(sql).not.toMatch(/insert into "migration_report_item"/i);
+  }
+});
+
 test('applies pending migrations once', async () => {
   const applied: string[] = [];
   const statements: string[] = [];
@@ -383,6 +410,7 @@ test('applies pending migrations once', async () => {
     '0013_household',
     '0014_developer_platform',
     '0015_spreadsheet_import',
+    '0016_third_party_migration',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
@@ -399,6 +427,7 @@ test('applies pending migrations once', async () => {
   expect(statements[12]).toContain('workspace_membership');
   expect(statements[13]).toContain('api_key');
   expect(statements[14]).toContain("'xlsx'");
+  expect(statements[15]).toContain('migration_batch');
 
   statements.length = 0;
   await applyMigrations(
@@ -430,6 +459,7 @@ test('applies pending migrations once', async () => {
     '0013_household',
     '0014_developer_platform',
     '0015_spreadsheet_import',
+    '0016_third_party_migration',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');
