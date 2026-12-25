@@ -1,428 +1,344 @@
-# Tasks: intelligence — V1
+# Tasks: reporting — V1
 
-Source spec: `spec/SPEC-intelligence.md`  
+Source spec: `spec/SPEC-reporting.md`  
 Plan: `tasks/plan.md`
 
-## Task 1: Match merchants from normalised aliases
+## Task 1: Include eligible rows in income and expense reports
 
-**Description:** Put host-independent merchant alias matching in the domain package. Matching trims and ignores case. A linked merchant does not rewrite the original raw description.
+**Description:** Put host-independent income and expense inclusion in the domain package. Income, expense, and refunds can enter a report. Transfers, card payments, opening balances, reversed rows, and `excludedFromReport` rows stay out. Refunds reduce expense.
 
 **Acceptance criteria:**
 
-- [x] An alias matches a payee or raw description after trim and case normalisation
-- [x] A non-matching string does not select that merchant
+- [x] A transfer, card payment, opening balance, reversed row, or `excludedFromReport` row is omitted
+- [x] An income or expense row is included, and a refund reduces expense
 - [x] `packages/domain` still has no host imports
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: matching helpers do not rewrite original descriptions
+- [x] Manual check: inclusion helpers write no journal
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `packages/domain/src/merchant.ts`
-- `packages/domain/src/merchant.test.ts`
+- `packages/domain/src/report-inclusion.ts`
+- `packages/domain/src/report-inclusion.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Small: 1-2 files
 
-## Task 2: Evaluate rules and refuse ineligible suggestions
+## Task 2: Filter posted rows and list uncategorised spend
 
-**Description:** Evaluate a prioritised rule against a posted row using V1 conditions. Reversed rows never match. Transfers and credit-card payments receive no income or expense category suggestion.
+**Description:** Apply an inclusive date range and optional account, category, and tag filters. Split lines count in their own categories. Uncategorised posted spend stays in a separate bucket.
 
 **Acceptance criteria:**
 
-- [x] A rule matches only when its enabled conditions match, including an integer amount range
-- [x] A reversed row produces no suggestion
-- [x] A transfer or credit-card payment produces no income or expense category suggestion
+- [x] A row outside the inclusive date range, account, category, or tag filter is omitted
+- [x] Split lines count in their own categories
+- [x] Uncategorised spend is listed separately and is not assigned a named category
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: amount conditions use integer minor units
+- [x] Manual check: filters use posted dates and integer minor units
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/domain/src/categorisation-rule.ts`
-- `packages/domain/src/categorisation-rule.test.ts`
+- `packages/domain/src/report-filter.ts`
+- `packages/domain/src/report-filter.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Small: 1-2 files
 
-## Task 3: Build a reclassification journal that leaves cash unchanged
+## Task 3: Bucket heatmap dates and compare equal-length ranges
 
-**Description:** Build a balanced reclassification journal that moves a posted income, expense, or refund amount from the current category account to a new category account. Cash, bank, and card accounts are not posted.
+**Description:** Build the default current-month range in the user's timezone, heatmap cells for every inclusive date in the selected range, and a prior range of equal length. Comparison stays in integer minor units.
 
 **Acceptance criteria:**
 
-- [x] An expense reclassification debits the new category account and credits the old category account for the same integer amount
-- [x] The journal has no cash, bank, or card posting
-- [x] A reversed, transfer, or card-payment row is refused
+- [x] The default range is the current calendar month in the user's timezone
+- [x] Heatmap dates cover every inclusive day in the selected range, including zero-spend days
+- [x] The prior range is the immediately preceding range of equal day length, and comparison uses integer minor units
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: original posted journals stay immutable in the domain helper
-
-**Dependencies:** Task 2
-
-**Files likely touched:**
-
-- `packages/domain/src/reclassification.ts`
-- `packages/domain/src/reclassification.test.ts`
-- `packages/domain/src/index.ts`
-
-**Estimated scope:** Small: 1-2 files
-
-## Task 4: Compute health-score factors in integer basis points
-
-**Description:** Compute the five labelled health-score factors and an overall integer score. Omit unavailable factors. Return unavailable when no factor can be computed. Do not invent a peer comparison.
-
-**Acceptance criteria:**
-
-- [x] Each available factor lists integer inputs and a basis-point result using the plan formulas
-- [x] A missing input leaves that factor unavailable and omits it from the overall score
-- [x] The score is unavailable when no factor can be computed
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: no floating-point score arithmetic and no population comparison
+- [x] Manual check: default timezone fallback is `Asia/Colombo`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/domain/src/health-score.ts`
-- `packages/domain/src/health-score.test.ts`
+- `packages/domain/src/report-range.ts`
+- `packages/domain/src/report-range.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Small: 1-2 files
 
-## Task 5: Derive insights and bounded assistant answers
+## Task 4: Convert reporting amounts fail-closed from the stored snapshot
 
-**Description:** Derive local insights and answer the bounded assistant queries from posted, budget, and planning figures. Answers are labelled calculated and write no journal.
+**Description:** Convert a posted amount into the user's primary currency with the journal FX snapshot. Same-currency amounts stay as posted. A missing snapshot lists the amount as unconverted.
 
 **Acceptance criteria:**
 
-- [x] Insights name uncategorised posted spend, a negative envelope remaining, a watchlist breach, or a bill due within 7 days, and cite the records used
-- [x] The assistant answers safe-to-spend, named-category spend, unpaid bills due, and cash plus bank balances from the supplied figures
-- [x] An assistant answer is labelled calculated and does not invent a missing figure
+- [x] A same-currency amount stays in integer minor units of that currency
+- [x] A foreign-currency amount with a stored snapshot converts with that snapshot
+- [x] A missing snapshot lists the amount as unconverted and does not invent a rate
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/domain test`
-- [x] Manual check: assistant helpers contain no posting path
-
-**Dependencies:** Task 4
-
-**Files likely touched:**
-
-- `packages/domain/src/insights.ts`
-- `packages/domain/src/assistant.ts`
-- `packages/domain/src/insights.test.ts`
-- `packages/domain/src/assistant.test.ts`
-- `packages/domain/src/index.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 6: Add intelligence migrations for PostgreSQL and D1
-
-**Description:** Add explicit `0012_intelligence` migrations for merchants, aliases, rules, conditions, actions, transaction-merchant links, category corrections, and health-score snapshots. Create no sample merchants or rules.
-
-**Acceptance criteria:**
-
-- [x] PostgreSQL and D1 SQL create owner-scoped intelligence tables with integer minor units and basis points
-- [x] Merchant, rule, link, correction, and snapshot rows belong to a user id
-- [x] Existing migrate tests still forbid sample inserts, and pre-intelligence SQL still creates no intelligence tables
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/infra-db test`
-- [x] Manual check: Docker PostgreSQL applies `0012_intelligence`
+- [x] Manual check: conversion helpers do not use today's rate for a historical report
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/infra-db/migrations/0012_intelligence.postgres.sql`
-- `packages/infra-db/migrations/0012_intelligence.d1.sql`
-- `packages/infra-db/src/migrate.ts`
-- `packages/infra-db/src/migrate.test.ts`
+- `packages/domain/src/report-fx.ts`
+- `packages/domain/src/report-fx.test.ts`
+- `packages/domain/src/index.ts`
 
-**Estimated scope:** Medium: 3-5 files
+**Estimated scope:** Small: 1-2 files
 
-## Checkpoint: Domain and schema
+## Checkpoint: Domain
 
-- [x] Merchant matching, rules, reclassification, health score, insights, and assistant use integer units
-- [x] Creating a merchant or rule implies no journal
-- [x] Intelligence migrations insert no sample merchants or rules
+- [x] Inclusion, filters, heatmap dates, comparison, and conversion use integer units
+- [x] A missing FX snapshot leaves that amount unconverted
+- [x] Domain reporting stays free of host imports
 - [x] Review with human before HTTP and UI work
 
-## Task 7: Add gated merchant and rule routes
+## Task 5: Read filtered income, expense, category, heatmap, and comparison reports
 
-**Description:** Let an enrolled user create a merchant, an alias, and a rule. Creating these records writes no journal and does not recategorise existing transactions.
+**Description:** Add enrolled, owner-scoped reads for income, expense, net, spend by category, the daily expense heatmap, and the prior-range comparison. A report read writes no journal and changes no balance.
 
 **Acceptance criteria:**
 
-- [x] Unauthenticated requests return 401; a session without verified TOTP returns 403
-- [x] An enrolled user can create a merchant, an alias, and a prioritised rule
-- [x] Another user cannot read the intelligence rows; creating a rule leaves posted categories and balances unchanged
+- [x] Unauthenticated requests return 401; a signed-in session without TOTP returns 403
+- [x] A filtered LKR income and expense report matches posted books and omits transfers, card payments, reversed rows, and `excludedFromReport` rows
+- [x] Another user cannot read these figures, and a report read leaves balances unchanged
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: unauthenticated intelligence create returns 401 rather than 404
+- [x] Manual check: default filters use the current month in the user's timezone
 
-**Dependencies:** Task 6
+**Dependencies:** Task 1, Task 2, Task 3, Task 4
+
+**Files likely touched:**
+
+- `apps/api/src/reporting.ts`
+- `apps/api/src/app.reporting.test.ts`
+- `apps/api/src/app.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 6: Read budget, cash, investment, and business report kinds
+
+**Description:** Return budget allocated, spent, and remaining; posted cash and bank beside the planning projection; investment allocation and TWR or MWR from stored prices; and business P&L. Reuse the figures those modules already compute. A missing source figure leaves that report unavailable.
+
+**Acceptance criteria:**
+
+- [x] Budget, planning, investment, and business report kinds match the figures those modules already compute
+- [x] Posted cash stays distinct from projected cash, investment market value, and business P&L
+- [x] A missing period, projection input, stored price, or business leaves that report unavailable
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: a report read writes no journal
+
+**Dependencies:** Task 5
+
+**Files likely touched:**
+
+- `apps/api/src/reporting.ts`
+- `apps/api/src/app.reporting.test.ts`
+
+**Estimated scope:** Medium: 3-5 files
+
+## Task 7: Download the current filtered report as CSV and JSON
+
+**Description:** Let the enrolled owner download the current filtered report as CSV and JSON. Do not keep a generated file after the download completes. PDF and XLSX stay unclaimed.
+
+**Acceptance criteria:**
+
+- [x] CSV and JSON downloads contain the filtered figures for the current report
+- [x] A download writes no journal and changes no derived balance
+- [x] Another user cannot download these figures
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: downloads do not replace the existing posted-transaction CSV and JSON exports
+
+**Dependencies:** Task 5
+
+**Files likely touched:**
+
+- `apps/api/src/reporting.ts`
+- `apps/api/src/app.reporting.test.ts`
+
+**Estimated scope:** Small: 1-2 files
+
+## Task 8: Fail closed unauthenticated reporting routes and redact report logs
+
+**Description:** When auth is not configured, every reporting route stubs 401. Routine logs redact category names and report totals as well as the existing sensitive fields.
+
+**Acceptance criteria:**
+
+- [x] Unauthenticated reporting requests return 401 rather than 404
+- [x] Log redaction covers category names and report totals
+- [x] Routine logs do not contain payees, notes, balances, or report totals
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/api test`
+- [x] Manual check: reporting stubs match the intelligence fail-closed pattern
+
+**Dependencies:** Task 5
 
 **Files likely touched:**
 
 - `apps/api/src/app.ts`
-- `apps/api/src/intelligence.ts`
-- `apps/api/src/app.intelligence.test.ts`
 - `apps/api/src/app.test.ts`
-- `apps/api/src/log.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 8: List suggestions and accept a merchant without changing balances
-
-**Description:** Return derived merchant and category suggestions for matching posted rows. Accepting a merchant links it, keeps the original raw description, and leaves balances unchanged. Watchlists also match the linked merchant display name.
-
-**Acceptance criteria:**
-
-- [x] Matching posted rows produce suggestions that stay unapplied until accepted
-- [x] Accepting a merchant keeps `rawDescription` and does not change any derived account balance
-- [x] A watchlist payee filter matches the linked merchant display name
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: listing suggestions does not change categories
-
-**Dependencies:** Task 1, Task 2, Task 7
-
-**Files likely touched:**
-
-- `apps/api/src/intelligence.ts`
-- `apps/api/src/app.intelligence.test.ts`
-- `apps/api/src/budgeting.ts`
-- `packages/domain/src/watchlist.ts`
-- `packages/domain/src/watchlist.test.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 9: Accept a posted category through reclassification
-
-**Description:** Let an enrolled user accept a category suggestion on a posted, non-reversed income, expense, or refund. Write a reclassification journal, update the transaction or split category, and leave cash balances unchanged.
-
-**Acceptance criteria:**
-
-- [x] Accepting a category writes a reclassification journal and updates the posted category used by budget spent
-- [x] The original journal stays posted and the cash, bank, or card balance stays unchanged
-- [x] A reversed, transfer, mismatched, or another user's row fails closed
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: a failed category accept leaves the original category and balance
-
-**Dependencies:** Task 3, Task 8
-
-**Files likely touched:**
-
-- `apps/api/src/intelligence.ts`
-- `apps/api/src/app.intelligence.test.ts`
-- `apps/api/src/ledger.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 10: Show import preview suggestions without auto-posting
-
-**Description:** Let import preview show a proposed merchant or category from current rules. Commit posts only the values the user kept. Uncommitted preview changes no balances.
-
-**Acceptance criteria:**
-
-- [x] Preview may include a proposed merchant or category for a matching line
-- [x] Committing posts only the merchant or category the user kept
-- [x] An uncommitted preview writes no journal and changes no balances
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: discarding a preview leaves books unchanged
-
-**Dependencies:** Task 2, Task 8
-
-**Files likely touched:**
-
-- `apps/api/src/import-export.ts`
-- `apps/api/src/intelligence.ts`
-- `apps/api/src/app.intelligence.test.ts`
-- `apps/web/src/components/import/import-panel.tsx`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 11: Read health score, insights, and assistant answers
-
-**Description:** Return an owner-scoped health score, insights, and bounded assistant answers from posted, budget, and planning figures. Generative answers stay unavailable.
-
-**Acceptance criteria:**
-
-- [x] The health score lists available factors and stays unavailable when no factor can be computed
-- [x] Insights cite uncategorised spend, budget or watchlist breaches, and bills due within 7 days
-- [x] The assistant answers the bounded queries as calculated figures and writes no journal; generative answers stay unavailable
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: another user cannot read the score, insights, or assistant answers
-
-**Dependencies:** Task 4, Task 5, Task 7
-
-**Files likely touched:**
-
-- `apps/api/src/intelligence.ts`
-- `apps/api/src/app.intelligence.test.ts`
-- `apps/api/src/app.ts`
-
-**Estimated scope:** Medium: 3-5 files
-
-## Task 12: Include intelligence records in export and deletion
-
-**Description:** Include merchants, aliases, rules, conditions, actions, transaction-merchant links, category corrections, and health-score snapshots in account export, remove them on password-confirmed deletion, and audit intelligence changes.
-
-**Acceptance criteria:**
-
-- [x] Account export includes that user's intelligence records and no other user's rows
-- [x] Password-confirmed deletion removes those intelligence records
-- [x] Merchant, rule, correction, and snapshot changes write audit events without merchant names, rule text, payees, raw descriptions, assistant questions, balances, or notes in routine logs
-
-**Verification:**
-
-- [x] `pnpm --filter @monvra/api test`
-- [x] Manual check: deletion of one user leaves another user's intelligence rows
-
-**Dependencies:** Task 9, Task 11
-
-**Files likely touched:**
-
-- `apps/api/src/app.ts`
-- `apps/api/src/intelligence.ts`
-- `apps/api/src/app.intelligence.test.ts`
 - `apps/api/src/log.ts`
 - `apps/api/src/log.test.ts`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Checkpoint: Records and derived figures
+## Checkpoint: Derived figures
 
-- [x] Creating a rule leaves posted categories and balances unchanged
-- [x] Accepting a category writes a reclassification and leaves the cash balance unchanged
-- [x] Health score, insights, and assistant reads stay owner-scoped
+- [x] A filtered LKR report matches posted books and leaves balances unchanged
+- [x] Another user cannot read these figures
+- [x] Budget, planning, investment, and business kinds reuse those modules' figures
+- [x] Unauthenticated reporting requests return 401
 
-## Task 13: Add the signed-in intelligence surface for merchants, rules, and suggestions
+## Task 9: Open Reports with filters, default month, and an honest empty state
 
-**Description:** Open Intelligence in the signed-in shell. Let the user create a merchant and a rule, review suggestions, and accept a merchant or category. Empty books stay empty. Reports remain unavailable.
+**Description:** Open Reports in the signed-in shell. Let the user filter by date range, account, category, and tag. The default range is the current calendar month. Empty books stay empty. Household stays unavailable.
 
 **Acceptance criteria:**
 
-- [x] An enrolled user can open Intelligence, create a merchant and a rule, and see unapplied suggestions
-- [x] Accepting a category shows the cash balance unchanged and the category updated
-- [x] Reports remain unavailable; empty books show no fake merchants or sample rules
+- [x] The signed-in shell can open Reports
+- [x] The default range is the current calendar month, and the user can change date, account, category, and tag filters
+- [x] Empty books show an honest empty reports state; household remains unavailable
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: signed-in empty books show no invented intelligence figures
+- [x] Manual check: no sample charts appear
 
-**Dependencies:** Task 7, Task 8, Task 9
+**Dependencies:** Task 5
 
 **Files likely touched:**
 
 - `apps/web/src/app/app.tsx`
-- `apps/web/src/components/intelligence/intelligence-panel.tsx`
-- `apps/web/src/components/intelligence/intelligence-panel.test.tsx`
 - `apps/web/src/app/shell.test.tsx`
+- `apps/web/src/components/reporting/reports-panel.tsx`
+- `apps/web/src/components/reporting/reports-panel.test.tsx`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 14: Add health-score, insight, and assistant surfaces
+## Task 10: Show the category chart, heatmap, and comparison with numeric tables
 
-**Description:** Let the signed-in user read the labelled health score, local insights, and calculated assistant answers, including an honest unavailable state.
+**Description:** Draw spend by category, the daily expense heatmap, and the prior-range comparison from the integer series already returned by the report. Each chart has a numeric table. Colour is not the only encoding.
 
 **Acceptance criteria:**
 
-- [x] The health score shows listed factors or an honest unavailable state
-- [x] Insights and assistant answers appear as calculated local figures
-- [x] Generative answers stay unavailable; reports remain unavailable
+- [x] The category chart, heatmap, and comparison use the same integer figures as their tables
+- [x] Heatmap cells expose values as text
+- [x] Keyboard can change the date range
 
 **Verification:**
 
 - [x] `pnpm --filter @monvra/web test`
-- [x] Manual check: reports remain unavailable
+- [x] Manual check: no charting library was added
 
-**Dependencies:** Task 11, Task 13
+**Dependencies:** Task 5, Task 9
 
 **Files likely touched:**
 
-- `apps/web/src/components/intelligence/intelligence-panel.tsx`
-- `apps/web/src/components/intelligence/intelligence-panel.test.tsx`
+- `apps/web/src/components/reporting/reports-panel.tsx`
+- `apps/web/src/components/reporting/reports-panel.test.tsx`
+
+**Estimated scope:** Small: 1-2 files
+
+## Task 11: Show budget, cash, investment, and business reports and downloads
+
+**Description:** Let the signed-in user read budget, planning, investment, and business report kinds, including an honest unavailable state, and download the current filtered report as CSV and JSON.
+
+**Acceptance criteria:**
+
+- [x] Budget, cash, investment, and business reports show the reused figures or an honest unavailable state
+- [x] Posted cash stays labelled separately from projected cash
+- [x] CSV and JSON download controls are present; PDF and XLSX are not claimed
+
+**Verification:**
+
+- [x] `pnpm --filter @monvra/web test`
+- [x] Manual check: household remains unavailable
+
+**Dependencies:** Task 6, Task 7, Task 9
+
+**Files likely touched:**
+
+- `apps/web/src/components/reporting/reports-panel.tsx`
+- `apps/web/src/components/reporting/reports-panel.test.tsx`
 
 **Estimated scope:** Small: 1-2 files
 
 ## Checkpoint: Surfaces
 
-- [x] Empty books show an honest empty intelligence state
-- [x] Reports remain unavailable
-- [x] Accepted category changes do not appear as cash movement
+- [x] Empty books show an honest empty reports state
+- [x] Every chart has a numeric table
+- [x] Household remains unavailable
 
-## Task 15: Add intelligence e2e coverage and keep reports unavailable
+## Task 12: Add reporting e2e coverage and keep household unopened
 
-**Description:** Cover the enrolled intelligence path in Playwright: post an uncategorised LKR expense, create a matching rule, accept the category suggestion, and see the cash balance unchanged and the category updated.
+**Description:** Cover the enrolled reporting path in Playwright: post an LKR expense, open Reports, see the expense in the current-month total and category table, download CSV, and keep household unopened. Update existing e2e and shell assertions that currently expect Reports unavailable.
 
 **Acceptance criteria:**
 
-- [x] Enrolled user posts an uncategorised LKR expense, creates a matching rule, and accepts the category suggestion
-- [x] The cash balance stays unchanged and the expense category updates
-- [x] Keyboard can accept a suggestion; reports remain unavailable
-- [x] axe or equivalent runs on the intelligence screen
+- [x] Enrolled user posts an LKR expense, opens Reports, and sees the expense in the current-month total and category table
+- [x] The user can download CSV; keyboard can change the date range; household remains unopened
+- [x] axe or equivalent runs on the reports screen
 
 **Verification:**
 
 - [x] `pnpm test:e2e`
-- [x] Manual check: mobile viewport still reaches Intelligence
+- [x] Manual check: mobile viewport still reaches Reports
 
-**Dependencies:** Task 13, Task 14
+**Dependencies:** Task 9, Task 10, Task 11
 
 **Files likely touched:**
 
-- `apps/web/e2e/intelligence.spec.ts`
+- `apps/web/e2e/reporting.spec.ts`
 - `apps/web/src/app/shell.test.tsx`
+- `apps/web/e2e/ledger.spec.ts`
+- `apps/web/e2e/intelligence.spec.ts`
+- Existing e2e specs that assert `Reports — unavailable`
 
-**Estimated scope:** Small: 1-2 files
+**Estimated scope:** Medium: assertion updates plus reporting e2e
 
-## Task 16: Update intelligence docs, security model, privacy draft, and checklist
+## Task 13: Update reporting docs, security model, privacy draft, and checklist
 
-**Description:** Document merchants, rules, reclassification, the health score, the rule-based assistant, and remaining unavailable reports. Mark B6 and E3 present only after the criteria pass, and keep E2 CONDITIONAL.
+**Description:** Document filters, charts, the heatmap, downloadable CSV and JSON reports, and remaining unavailable household. Mark E4 present only after the criteria pass. PDF and XLSX stay unclaimed.
 
 **Acceptance criteria:**
 
-- [x] README, CHANGELOG, security model, and privacy draft describe intelligence behaviour and the remaining unavailable reports module
-- [x] Feature checklist records B6 and E3 as intelligence and notes that E2 stays CONDITIONAL while generative answers remain unavailable
-- [x] Docs do not claim charts, generative answers, production deploy, or sample merchants
+- [x] README, CHANGELOG, security model, and privacy draft describe reporting behaviour and remaining unavailable household
+- [x] Feature checklist records E4 as reporting and notes that PDF and XLSX stay unclaimed
+- [x] Docs do not claim merchant filters, household reports, production deploy, or sample charts
 
 **Verification:**
 
-- [x] Manual check: docs do not claim reports, generative answers, or production deploy
+- [x] Manual check: docs do not claim PDF, XLSX, household reports, or production deploy
 - [x] Manual check: checklist still excludes bank aggregation and asset tracking
 
-**Dependencies:** Task 12, Task 15
+**Dependencies:** Task 8, Task 12
 
 **Files likely touched:**
 
@@ -434,28 +350,28 @@ Plan: `tasks/plan.md`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 17: Review intelligence against the spec
+## Task 14: Review reporting against the spec
 
-**Description:** Run the intelligence success criteria and fix gaps without expanding into auto-applied rules, generative answers, charts, reports, sample merchants, or paid services.
+**Description:** Run the reporting success criteria and fix gaps without expanding into PDF, XLSX, merchant filters, saved report definitions, household reports, sample charts, or paid services.
 
 **Acceptance criteria:**
 
-- [x] Spec success criteria 1–15 pass
-- [x] No auto-applied rule, generative assistant, chart, report, household, sample merchant, or paid service was added
+- [x] Spec success criteria 1–12 pass
+- [x] No PDF, XLSX, charting library, merchant filter, saved report definition, household report, sample chart, or paid service was added
 - [x] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
 - [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
 - [x] `pnpm test:e2e`
-- [x] Docker Compose intelligence path
+- [x] Docker Compose reporting path
 - [x] Manual check: `resources/` remains gitignored
 
-**Dependencies:** Task 16
+**Dependencies:** Task 13
 
 **Files likely touched:**
 
-- Intelligence files only if a success criterion fails
+- Reporting files only if a success criterion fails
 
 **Estimated scope:** Medium: review plus small fixes
 

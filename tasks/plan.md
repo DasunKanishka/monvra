@@ -1,62 +1,49 @@
-# Implementation Plan: intelligence — V1
+# Implementation Plan: reporting — V1
 
-Source spec: `spec/SPEC-intelligence.md`
+Source spec: `spec/SPEC-reporting.md`
 
 ## Overview
 
-Add owner-scoped local intelligence on top of the ledger, budgets, and planning: merchants and aliases, user rules, unapplied categorisation suggestions, reclassification of accepted posted categories, a labelled health score, deterministic insights, and a rule-based assistant. Creating a merchant or rule writes no journal. Accepting a merchant leaves cash balances unchanged and keeps the original raw description. Accepting a posted category writes a reclassification journal that leaves cash, bank, and card balances unchanged. Dogfood on local/Docker PostgreSQL. Do not auto-apply rules, open a generative assistant, draw charts, or open reports.
+Add owner-scoped derived reports on top of ledger, budgeting, planning, investments, and business: date, account, category, and tag filters; income, expense, and net; spend by category; a daily expense heatmap; a prior equal-length range comparison; budget versus actual; posted cash beside the planning projection; investment allocation and TWR or MWR; and business P&L. Each chart has a numeric table of the same integer figures. The signed-in user can download the current filtered report as CSV and JSON. A report reads posted and already-computed figures. It writes no journal and changes no derived balance. Dogfood on local/Docker PostgreSQL. Do not add PDF or XLSX, a charting library, merchant filters, saved report definitions, household reports, or sample charts.
 
 ## Architecture Decisions
 
-These follow the approved intelligence spec, the data model, ADR-003, ADR-004, and ADR-006.
+These follow the approved reporting spec, the data model, ADR-003, and ADR-004.
 
-- Domain owns merchant matching, rule evaluation, reclassification eligibility and journal shape, health-score factors, insight derivation, and assistant query rules. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
-- Intelligence records belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
-- A new workspace starts with no merchants, aliases, rules, or health-score snapshots. Migrations insert no sample merchants or rules.
-- Money stays integer minor units. Confidence and health-score factors use integer basis points. Posted amounts convert only with the journal FX snapshot. A missing snapshot fails closed for that figure.
-- Merchant aliases match a trim-normalised, case-insensitive payee or raw description. Linking a merchant writes `transaction_merchant` and does not overwrite `rawDescription` or posted amounts. Watchlists that match a raw payee also match the linked merchant display name.
-- Rules have priority and V1 conditions and actions from the spec. Suggestions are derived on read. Creating a rule, posting, or importing does not recategorise books. Reversed rows are skipped. Transfers and credit-card payments receive no income or expense category suggestion.
-- Accepting a merchant writes no journal. Accepting a category on a posted, non-reversed income, expense, or refund writes a balanced reclassification journal whose postings touch only the old and new income or expense ledger accounts. The original journal stays immutable. `ledger_transaction.categoryId` or the matching split category is updated so budget spent follows the new category. Cash, bank, and card postings stay on the original journal.
-- Import preview may show a proposed merchant or category from current rules. Commit posts only the values the user kept. Uncommitted preview changes no balances.
-- Health-score V1 formulas, all integer:
-  - Savings rate uses the current calendar month in the user's timezone. Income and expense exclude transfers and card payments. Rate basis points equal `(incomeMinor - expenseMinor) * 10000 / incomeMinor`. Unavailable when income is 0.
-  - Emergency-fund coverage uses cash and bank posted balances and average monthly expense over the last three complete calendar months. Coverage is listed in hundredths of a month. A labelled local scale maps 6 months of coverage to 10000 basis points. Unavailable without three complete months of expense history or when average expense is 0. This scale is not a population comparison.
-  - Debt-to-income uses current-month loan payment amounts from `planning` and current-month income. Factor score is `max(0, 10000 - dtiBasisPoints)`. No loans is a zero debt-to-income, not an unavailable factor. Unavailable when income is 0.
-  - Budget adherence uses the current open budget period. Factor score is the share of envelopes whose remaining amount is not negative, in basis points. Unavailable when no period is open or no envelope exists.
-  - Cash-flow stability uses the last three complete calendar months. A month is stable when posted income minus posted expense is not negative. Score is `stableMonthCount * 10000 / 3`. Unavailable without three complete months.
-  - The overall score is the integer average of available factor scores. Unavailable factors are omitted. The score is unavailable when no factor can be computed. Snapshots store factor inputs and results.
-- Insights are derived observations: uncategorised posted spend, negative envelope remaining, watchlist breach, and bills due within 7 days. Each insight cites the records used.
-- The assistant accepts a bounded query set: current safe-to-spend, spend in a named category for the current period, unpaid bills due, and cash plus bank balances. Answers are labelled calculated. Generative answers stay unavailable. No assistant history table is required in V1.
-- Intelligence schema lands through Monvra migration `0012_intelligence` for PostgreSQL and D1. Existing migrate tests that inspect pre-intelligence SQL keep forbidding sample inserts.
-- Intelligence endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403. When auth is not configured, every intelligence route still stubs 401 rather than 404.
-- Account export includes this user's merchants, aliases, rules, conditions, actions, transaction-merchant links, category corrections, and health-score snapshots. Password-confirmed deletion removes them.
-- The signed-in shell opens Intelligence. Reports stay unavailable. Household stays unopened.
-- Routine logs redact merchant names, rule text, assistant questions, payees, raw descriptions, balances, and notes.
-- Work stays on `develop`. `master` stays protected.
+- Domain owns report inclusion, filters, default month, prior equal-length range, heatmap dates, integer comparison, and fail-closed conversion. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
+- Report queries belong to the signed-in user. Every query filters by that user id. Household workspace ids wait for `household`.
+- V1 stores no report snapshot table and no saved report definitions. Migrations insert no sample report rows. Account export needs no new reporting table because reports are derived.
+- Money stays integer minor units. Allocation shares use integer basis points. Converted reporting amounts use the user's `primaryCurrency` and the FX snapshot stored on the journal. A missing snapshot lists that amount as unconverted and omits it from converted totals. Historical reports use the stored snapshot. They do not revalue with today's rate.
+- Income and expense reports include `income`, `expense`, and `refund`. Refunds reduce expense. They omit `transfer`, `card_payment`, `opening_balance`, reversed rows, and rows where `excludedFromReport` is true. Split lines count in their own categories. Uncategorised posted spend is listed in a separate Uncategorised bucket.
+- Journal `date` is already a date-only value. Reports treat that date as the posted day. The default range is the current calendar month in the user's timezone, default `Asia/Colombo`. Heatmap cells cover every inclusive date in the selected range, including zero-spend days, and each cell exposes its integer amount as text.
+- The prior comparison range is the immediately preceding inclusive range of equal day length. For a current range `fromOn` to `toOn` of `N` days, the previous range ends the day before `fromOn` and starts `N` days earlier. Comparison uses integer minor units only: current, previous, and delta.
+- Filters are an inclusive date range plus optional financial account, posting category, and tag. A named category filter keeps that category's lines. Uncategorised spend stays in its own bucket when no category filter is set. Merchant filters stay out because reporting does not depend on intelligence.
+- Budget, planning, investment, and business report kinds reuse the figures those modules already compute: budget period allocated, spent, and remaining; posted cash and bank beside `planning` cash-flow; investment `allocateHoldings` and stored-price TWR or MWR; and `businessProfitAndLoss`. A missing source figure leaves that report unavailable. Posted cash stays distinct from projected cash, investment market value, and business P&L.
+- Charts and the heatmap are semantic HTML or SVG drawn from the integer series already returned by the report. Colour is not the only encoding. V1 adds no charting library. The browser does not load a user's full history to draw a chart.
+- Downloadable reports are CSV and JSON of the current filtered report. Generated files are not kept after the download completes. PDF and XLSX stay unclaimed. Report downloads do not replace the existing posted-transaction CSV and JSON downloads from `import-export`.
+- Reporting endpoints reuse `requireEnrolledSession`. Unauthenticated requests return 401; unverified TOTP returns 403. When auth is not configured, every reporting route still stubs 401 rather than 404.
+- The signed-in shell opens Reports. Household stays unopened and is listed as unavailable. Intelligence remains available. Generative answers stay unavailable.
+- Routine logs redact payees, raw descriptions, notes, balances, category names, and report totals. Extend the existing log redaction keys for those fields.
+- Existing e2e and shell tests that currently assert `Reports — unavailable` change to the open Reports surface. Household stays unopened.
+- Work stays on `develop`. `master` stays protected. Pilot recurring cost stays USD 0 / LKR 0.
 
 ## Dependency Graph
 
 ```
-merchant matching
+inclusion and filter rules
         │
-        ├── rule evaluation and suggestion eligibility
-        ├── reclassification journal
-        └── health score, insights, and assistant queries
+        ├── heatmap dates, default month, prior range, integer comparison
+        └── fail-closed snapshot conversion
                 │
                 ▼
-        intelligence migrations
+        filtered income, expense, category, heatmap, and comparison reads
                 │
-                ▼
-        merchant and rule API
-                │
-                ├── suggestion and merchant-accept API
-                ├── category reclassification API
-                ├── import preview suggestions
-                ├── health, insights, and assistant reads
-                └── export and deletion
+                ├── budget, cash, investment, and business report kinds
+                ├── CSV and JSON downloads
+                └── unauthenticated stubs and log redaction
                         │
-                        ├── intelligence UI: merchants, rules, suggestions
-                        └── health, insights, and assistant UI
+                        ├── Reports UI: filters, totals, empty state
+                        └── charts, heatmap, module reports, downloads
                                 │
                                 ▼
                           e2e, docs, spec review
@@ -66,82 +53,79 @@ merchant matching
 
 See `tasks/todo.md`.
 
-### Phase 1: Domain and schema
+### Phase 1: Domain
 
-- [x] Task 1: Match merchants from normalised aliases
-- [x] Task 2: Evaluate rules and refuse ineligible suggestions
-- [x] Task 3: Build a reclassification journal that leaves cash unchanged
-- [x] Task 4: Compute health-score factors in integer basis points
-- [x] Task 5: Derive insights and bounded assistant answers
-- [x] Task 6: Add intelligence migrations for PostgreSQL and D1
+- [x] Task 1: Include eligible rows in income and expense reports
+- [x] Task 2: Filter posted rows and list uncategorised spend
+- [x] Task 3: Bucket heatmap dates and compare equal-length ranges
+- [x] Task 4: Convert reporting amounts fail-closed from the stored snapshot
 
-### Checkpoint: Domain and schema
+### Checkpoint: Domain
 
-- [x] Merchant matching, rules, reclassification, health score, insights, and assistant use integer units
-- [x] Creating a merchant or rule implies no journal
-- [x] Intelligence migrations insert no sample merchants or rules
+- [x] Inclusion, filters, heatmap dates, comparison, and conversion use integer units
+- [x] A missing FX snapshot leaves that amount unconverted
+- [x] Domain reporting stays free of host imports
 - [x] Review with human before HTTP and UI work
 
-### Phase 2: Intelligence API
+### Phase 2: Reporting API
 
-- [x] Task 7: Add gated merchant and rule routes
-- [x] Task 8: List suggestions and accept a merchant without changing balances
-- [x] Task 9: Accept a posted category through reclassification
-- [x] Task 10: Show import preview suggestions without auto-posting
-- [x] Task 11: Read health score, insights, and assistant answers
-- [x] Task 12: Include intelligence records in export and deletion
+- [x] Task 5: Read filtered income, expense, category, heatmap, and comparison reports
+- [x] Task 6: Read budget, cash, investment, and business report kinds
+- [x] Task 7: Download the current filtered report as CSV and JSON
+- [x] Task 8: Fail closed unauthenticated reporting routes and redact report logs
 
-### Checkpoint: Records and derived figures
+### Checkpoint: Derived figures
 
-- [x] Creating a rule leaves posted categories and balances unchanged
-- [x] Accepting a category writes a reclassification and leaves the cash balance unchanged
-- [x] Health score, insights, and assistant reads stay owner-scoped
+- [x] A filtered LKR report matches posted books and leaves balances unchanged
+- [x] Another user cannot read these figures
+- [x] Budget, planning, investment, and business kinds reuse those modules' figures
+- [x] Unauthenticated reporting requests return 401
 
 ### Phase 3: UI
 
-- [x] Task 13: Add the signed-in intelligence surface for merchants, rules, and suggestions
-- [x] Task 14: Add health-score, insight, and assistant surfaces
+- [x] Task 9: Open Reports with filters, default month, and an honest empty state
+- [x] Task 10: Show the category chart, heatmap, and comparison with numeric tables
+- [x] Task 11: Show budget, cash, investment, and business reports and downloads
 
 ### Checkpoint: Surfaces
 
-- [x] Empty books show an honest empty intelligence state
-- [x] Reports remain unavailable
-- [x] Accepted category changes do not appear as cash movement
+- [x] Empty books show an honest empty reports state
+- [x] Every chart has a numeric table
+- [x] Household remains unavailable
 
 ### Phase 4: Verification and docs
 
-- [x] Task 15: Add intelligence e2e coverage and keep reports unavailable
-- [x] Task 16: Update intelligence docs, security model, privacy draft, and checklist
-- [x] Task 17: Review intelligence against the spec
+- [x] Task 12: Add reporting e2e coverage and keep household unopened
+- [x] Task 13: Update reporting docs, security model, privacy draft, and checklist
+- [x] Task 14: Review reporting against the spec
 
 ### Checkpoint: Complete
 
-- [x] Spec success criteria 1–15 are met
-- [x] No auto-applied rule, generative assistant, chart, report, household, sample merchant, or paid service was added
+- [x] Spec success criteria 1–12 are met
+- [x] No PDF, XLSX, charting library, merchant filter, saved report definition, household report, sample chart, or paid service was added
 - [x] Ready for review
 
 ## Parallelization Opportunities
 
-- Tasks 2 through 5 can proceed after Task 1 if they do not share one source file.
-- Task 6 can start after Task 1 if table names are already chosen.
-- Tasks 8 and 11 depend on Task 6 and Task 7's enrolled-session route pattern. Task 9 depends on Tasks 3, 7, and 8. Task 10 depends on Tasks 2 and 8.
-- Task 13 depends on Tasks 7 and 8. Task 14 depends on Tasks 11 and 13.
-- Do not parallelize migration work with API mount changes in the same files.
+- Tasks 2 through 4 can proceed after Task 1 if they do not share one source file.
+- Task 5 depends on Tasks 1 through 4. Task 6 depends on Task 5's enrolled-session route pattern. Task 7 depends on Task 5. Task 8 can land with Task 5 if stubs and redaction stay in the same files as the first routes.
+- Task 9 depends on Task 5. Task 10 depends on Tasks 5 and 9. Task 11 depends on Tasks 6, 7, and 9.
+- Do not parallelize route-mount changes in `apps/api/src/app.ts`.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Accepting a category rewrites a posted journal or changes a cash balance | High | Reclassification tests assert the original journal stays posted and cash, bank, and card balances stay unchanged |
-| Creating a rule or importing silently recategorises books | High | Suggestion reads stay derived; API tests assert rule create and import preview leave categories unchanged until accept or commit |
-| Merchant linking overwrites the original raw description | High | Link tests assert `rawDescription` stays unchanged |
-| Health score invents a missing factor or a peer comparison | High | Factor tests omit unavailable inputs and refuse a score when no factor can be computed |
-| Assistant answers post, reverse, or recategorise | High | Assistant tests assert a query writes no journal and changes no category |
-| Budget spent ignores a reclassified category | High | Reclassification updates `categoryId` or the split category; budget spent tests cover the new category |
-| Sample merchants appear in an empty workspace | Medium | Migrations insert no sample rows; empty-state tests and e2e cover a new workspace |
-| Unauthenticated intelligence routes return 404 | Medium | Unauthenticated stubs return 401 for every intelligence path, matching the business fail-closed pattern |
-| Watchlists keep matching only the raw payee after a merchant link | Medium | Watchlist matching tests include the linked merchant display name |
+| A report writes a journal or changes a derived balance | High | API tests read balances before and after a report and download |
+| Transfers, card payments, or reversed rows enter income or expense | High | Domain inclusion tests omit those kinds and reversed rows |
+| A missing FX snapshot is invented at 1:1 or today's rate | High | Conversion tests list the amount as unconverted and omit it from converted totals |
+| Budget remaining is recomputed with report inclusion instead of budget figures | High | Budget report tests reuse period allocated, spent, and remaining |
+| Projected cash is shown as posted cash | High | Cash report tests keep posted cash and bank beside the planning projection |
+| Empty books show sample charts | Medium | Empty-state tests and e2e cover a new workspace |
+| Unauthenticated reporting routes return 404 | Medium | Unauthenticated stubs return 401 for every reporting path |
+| Existing e2e still expect Reports unavailable after the shell opens Reports | Medium | Task 12 updates those assertions and keeps household unopened |
+| Routine logs include category names or report totals | Medium | Log redaction tests cover category names and report total keys |
 
 ## Open Questions
 
-None blocking if these plan assumptions are accepted with the spec: suggestions stay unapplied until accepted, merchant links keep the original raw description, posted category changes use a reclassification journal that leaves cash balances unchanged, the health score uses the listed integer formulas, the assistant stays rule-based, generative answers stay unavailable, and reports stay unavailable. Correct a health-score formula now if it is wrong.
+None blocking if these plan assumptions are accepted with the spec: reports are derived and write no journal, filters stay date, account, category, and tag, the default range is the current calendar month in the user's timezone, the prior range is the immediately preceding equal-length range, journal dates are the posted days, heatmap cells include zero-spend days, converted totals use `primaryCurrency` and the journal snapshot, missing snapshots fail closed, budget and other module reports reuse existing figures, charts have numeric tables, downloads stay CSV and JSON, and household stays unavailable. Correct a range, conversion, or reuse rule now if it is wrong.
