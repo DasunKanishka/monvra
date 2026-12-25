@@ -30,6 +30,12 @@ import {
   listOwnerImportBatchIds,
   loadOwnerImportExport,
 } from './import-export.js';
+import {
+  deleteOwnerMigrationFiles,
+  listOwnerMigrationBatchIds,
+  loadOwnerMigrationExport,
+  registerMigrationRoutes,
+} from './migration.js';
 import { loadOwnerBudgetExport, registerBudgetRoutes } from './budgeting.js';
 import { loadOwnerPlanningExport, registerPlanningRoutes } from './planning.js';
 import {
@@ -475,6 +481,7 @@ export function createApp({
       );
       const ledger = await loadOwnerLedgerExport(database, userId);
       const imports = await loadOwnerImportExport(database, userId);
+      const migrations = await loadOwnerMigrationExport(database, userId);
       const budgets = await loadOwnerBudgetExport(database, userId);
       const planning = await loadOwnerPlanningExport(database, userId);
       const investments = await loadOwnerInvestmentsExport(database, userId);
@@ -497,6 +504,11 @@ export function createApp({
             membership.workspaceId,
           )),
           ...(await loadOwnerImportExport(
+            database,
+            userId,
+            membership.workspaceId,
+          )),
+          ...(await loadOwnerMigrationExport(
             database,
             userId,
             membership.workspaceId,
@@ -586,6 +598,7 @@ export function createApp({
         })),
         ...ledger,
         ...imports,
+        ...migrations,
         ...budgets,
         ...planning,
         ...investments,
@@ -634,6 +647,9 @@ export function createApp({
       const batchIds = database
         ? await listOwnerImportBatchIds(database, result.session.user.id)
         : [];
+      const migrationBatchIds = database
+        ? await listOwnerMigrationBatchIds(database, result.session.user.id)
+        : [];
       const headers = new Headers(c.req.raw.headers);
       headers.set('content-type', 'application/json');
       const deleted = await authApi.handler(
@@ -654,6 +670,11 @@ export function createApp({
         fileStore,
         result.session.user.id,
         batchIds,
+      );
+      await deleteOwnerMigrationFiles(
+        fileStore,
+        result.session.user.id,
+        migrationBatchIds,
       );
       return deleted;
     });
@@ -710,6 +731,11 @@ export function createApp({
       allowLoopbackHttp,
     });
     registerImportRoutes(app, {
+      database,
+      files: fileStore,
+      requireEnrolledSession,
+    });
+    registerMigrationRoutes(app, {
       database,
       files: fileStore,
       requireEnrolledSession,
@@ -837,6 +863,15 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/import/restore', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/import/migration/preview', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/import/migration/:id/commit', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/import/migration/:id/discard', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.get('/api/budget/periods', () =>
