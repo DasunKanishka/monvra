@@ -47,6 +47,25 @@ type SpreadsheetSheet = {
   headers: string[];
 };
 
+type MigrationPreview = {
+  id: string;
+  status: string;
+  accounts: Array<{ name: string; currency: string }>;
+  transactions: Array<{
+    description: string;
+    postedOn: string;
+    amountMinor: number;
+    currency: string;
+    kind: string;
+  }>;
+  report: Array<{
+    sourceKind: string;
+    sourceId: string;
+    reason: string;
+    imported: boolean;
+  }>;
+};
+
 function isSpreadsheetParser(
   parser: (typeof PARSERS)[number]['value'],
 ): parser is 'xls' | 'xlsx' {
@@ -95,6 +114,14 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
   );
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const [restoreContents, setRestoreContents] = useState('');
+  const [migrationSource, setMigrationSource] = useState<'actual' | 'firefly'>(
+    'actual',
+  );
+  const [actualZipBase64, setActualZipBase64] = useState('');
+  const [fireflyFiles, setFireflyFiles] = useState<
+    Array<{ name: string; contents: string }>
+  >([]);
+  const [migration, setMigration] = useState<MigrationPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -322,6 +349,95 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
     }
   }
 
+  async function onMigrationPreview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setPending(true);
+    try {
+      const response = await fetch('/api/import/migration/preview', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(
+          migrationSource === 'actual'
+            ? { source: 'actual', contentsBase64: actualZipBase64 }
+            : { source: 'firefly', files: fireflyFiles },
+        ),
+      });
+      if (!response.ok) {
+        setError(
+          'Could not preview the migration. Use an empty workspace and an official export.',
+        );
+        return;
+      }
+      setMigration((await response.json()) as MigrationPreview);
+    } catch {
+      setError(
+        'Could not preview the migration. Use an empty workspace and an official export.',
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onMigrationCommit() {
+    if (!migration) {
+      return;
+    }
+    setError(null);
+    setPending(true);
+    try {
+      const response = await fetch(
+        `/api/import/migration/${migration.id}/commit`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({}),
+        },
+      );
+      if (!response.ok) {
+        setError('Could not commit the migration. The workspace is unchanged.');
+        return;
+      }
+      setMigration({ ...migration, status: 'committed' });
+      window.dispatchEvent(new Event('monvra:ledger-changed'));
+      await loadAccounts();
+    } catch {
+      setError('Could not commit the migration. The workspace is unchanged.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onMigrationDiscard() {
+    if (!migration) {
+      return;
+    }
+    setError(null);
+    setPending(true);
+    try {
+      const response = await fetch(
+        `/api/import/migration/${migration.id}/discard`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({}),
+        },
+      );
+      if (!response.ok) {
+        setError('Could not discard the migration preview.');
+        return;
+      }
+      setMigration(null);
+    } catch {
+      setError('Could not discard the migration preview.');
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function download(format: 'csv' | 'json') {
     setError(null);
     try {
@@ -385,7 +501,8 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
       </p>
       {accounts && accounts.length === 0 ? (
         <p className="mt-4 text-muted">
-          No accounts yet. Create an account first.
+          No accounts yet. Create an account, restore a Monvra export, or
+          migrate an Actual or Firefly export into this empty workspace.
         </p>
       ) : null}
       {error ? (
@@ -752,6 +869,208 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
           Download CSV
         </Button>
       </div>
+      {accounts && accounts.length === 0 && !readOnly ? (
+        <form
+          className="mt-6 grid max-w-xl gap-4"
+          onSubmit={onMigrationPreview}
+        >
+          <h3 className="font-serif text-xl text-ink">
+            Actual or Firefly migration
+          </h3>
+          <p className="text-sm text-muted">
+            Preview mapped books and the unsupported-field report, then commit.
+            Migration works only in an empty workspace.
+          </p>
+          <label
+            className="flex flex-col gap-2 text-sm text-ink"
+            htmlFor="migration-source"
+          >
+            Migration source
+            <select
+              id="migration-source"
+              className={selectClass}
+              value={migrationSource}
+              onChange={(event) => {
+                setMigrationSource(event.target.value as 'actual' | 'firefly');
+                setActualZipBase64('');
+                setFireflyFiles([]);
+                setMigration(null);
+              }}
+            >
+              <option value="actual">Actual Budget zip</option>
+              <option value="firefly">Firefly III CSV</option>
+            </select>
+          </label>
+          {migrationSource === 'actual' ? (
+            <label
+              className="flex flex-col gap-2 text-sm text-ink"
+              htmlFor="migration-actual-zip"
+            >
+              Actual export zip
+              <input
+                id="migration-actual-zip"
+                type="file"
+                accept=".zip,application/zip"
+                className="text-sm text-ink"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) {
+                    return;
+                  }
+                  void fileToBase64(file).then(setActualZipBase64);
+                }}
+              />
+            </label>
+          ) : (
+            <>
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="migration-firefly-transactions"
+              >
+                Firefly transactions CSV
+                <input
+                  id="migration-firefly-transactions"
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="text-sm text-ink"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) {
+                      return;
+                    }
+                    void file.text().then((contents) => {
+                      setFireflyFiles((current) => [
+                        { name: 'transactions.csv', contents },
+                        ...current.filter(
+                          (item) => item.name !== 'transactions.csv',
+                        ),
+                      ]);
+                    });
+                  }}
+                />
+              </label>
+              <label
+                className="flex flex-col gap-2 text-sm text-ink"
+                htmlFor="migration-firefly-companions"
+              >
+                Optional Firefly accounts, categories, budgets, or tags CSVs
+                <input
+                  id="migration-firefly-companions"
+                  type="file"
+                  accept=".csv,text/csv"
+                  multiple
+                  className="text-sm text-ink"
+                  onChange={(event) => {
+                    const files = [...(event.target.files ?? [])];
+                    void Promise.all(
+                      files.map(async (file) => ({
+                        name: file.name,
+                        contents: await file.text(),
+                      })),
+                    ).then((parts) => {
+                      setFireflyFiles((current) => [
+                        ...current.filter(
+                          (item) => item.name === 'transactions.csv',
+                        ),
+                        ...parts,
+                      ]);
+                    });
+                  }}
+                />
+              </label>
+            </>
+          )}
+          <Button
+            type="submit"
+            disabled={
+              pending ||
+              (migrationSource === 'actual'
+                ? !actualZipBase64
+                : !fireflyFiles.some(
+                    (file) => file.name === 'transactions.csv',
+                  ))
+            }
+          >
+            Preview migration
+          </Button>
+        </form>
+      ) : null}
+      {migration ? (
+        <div className="mt-6">
+          <h3 className="font-serif text-xl text-ink">Migration preview</h3>
+          <p className="mt-2 text-sm text-muted">
+            {migration.accounts.length} accounts,{' '}
+            {migration.transactions.length} transactions. Preview does not
+            change balances.
+          </p>
+          <table className="mt-4 w-full text-left text-sm text-ink">
+            <caption className="sr-only">Mapped migration transactions</caption>
+            <thead>
+              <tr>
+                <th className="py-2">Date</th>
+                <th className="py-2">Description</th>
+                <th className="py-2">Kind</th>
+                <th className="py-2">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {migration.transactions.map((transaction) => (
+                <tr key={`${transaction.postedOn}-${transaction.description}`}>
+                  <td className="py-2">{transaction.postedOn}</td>
+                  <td className="py-2">{transaction.description}</td>
+                  <td className="py-2">{transaction.kind}</td>
+                  <td className="py-2">
+                    {formatMinor(transaction.amountMinor, 2)}{' '}
+                    {transaction.currency}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h4 className="mt-4 text-sm font-medium text-ink">
+            Unsupported-field report
+          </h4>
+          {migration.report.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              No unsupported fields were reported.
+            </p>
+          ) : (
+            <ul className="mt-2 grid gap-2 text-sm text-ink">
+              {migration.report.map((item) => (
+                <li key={`${item.sourceKind}-${item.sourceId}-${item.reason}`}>
+                  {item.sourceKind} {item.sourceId}: {item.reason}
+                  {item.imported ? '' : ' · not imported'}
+                </li>
+              ))}
+            </ul>
+          )}
+          {migration.status === 'preview' && !readOnly ? (
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Button
+                disabled={pending}
+                onClick={() => void onMigrationCommit()}
+              >
+                Commit migration
+              </Button>
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() => void onMigrationDiscard()}
+              >
+                Discard migration
+              </Button>
+            </div>
+          ) : null}
+          {migration.status === 'committed'
+            ? (accounts ?? []).map((account) => (
+                <p key={account.id} className="mt-4 text-sm text-ink">
+                  {account.name} · {account.currency} ·{' '}
+                  {formatMinor(account.balanceMinor, 2)}
+                </p>
+              ))
+            : null}
+        </div>
+      ) : null}
       {accounts && accounts.length === 0 && !readOnly ? (
         <form className="mt-6 grid max-w-xl gap-4" onSubmit={onRestore}>
           <label

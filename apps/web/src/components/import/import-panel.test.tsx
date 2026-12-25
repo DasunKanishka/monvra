@@ -42,6 +42,90 @@ test('empty books show the import surface without invented figures', async () =>
   ).toBeInTheDocument();
   expect(screen.getByText(/no accounts yet/i)).toBeInTheDocument();
   expect(screen.queryByText(/LKR\s*\d/i)).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Migration source')).toBeInTheDocument();
+  expect(screen.queryByText(/ynab/i)).not.toBeInTheDocument();
+});
+
+test('previews an Actual migration, shows the unsupported-field report, and commits', async () => {
+  const user = userEvent.setup();
+  let accounts: Array<typeof cashAccount> = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/ledger/accounts') {
+        return jsonResponse({ accounts });
+      }
+      if (url === '/api/import/migration/preview' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as {
+          source: string;
+          contentsBase64?: string;
+        };
+        expect(body.source).toBe('actual');
+        expect(body.contentsBase64?.length).toBeGreaterThan(0);
+        return jsonResponse({
+          id: 'migration-1',
+          status: 'preview',
+          source: 'actual',
+          accounts: [
+            {
+              sourceId: 'acct-cash',
+              name: 'Cash tin',
+              kind: 'cash',
+              currency: 'LKR',
+              archived: false,
+            },
+          ],
+          transactions: [
+            {
+              sourceId: 'txn-1',
+              postedOn: '2026-12-23',
+              amountMinor: -2500,
+              currency: 'LKR',
+              description: 'Market',
+              kind: 'expense',
+            },
+          ],
+          report: [
+            {
+              sourceKind: 'rule',
+              sourceId: 'rule-1',
+              reason: 'unsupported',
+              imported: false,
+            },
+          ],
+        });
+      }
+      if (
+        url === '/api/import/migration/migration-1/commit' &&
+        init?.method === 'POST'
+      ) {
+        accounts = [{ ...cashAccount, balanceMinor: -2500 }];
+        return jsonResponse({ id: 'migration-1', status: 'committed' });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+
+  render(<ImportPanel />);
+
+  expect(await screen.findByLabelText('Migration source')).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('Migration source'), 'actual');
+  const file = new File(['zip-bytes'], 'actual.zip', {
+    type: 'application/zip',
+  });
+  await user.upload(screen.getByLabelText('Actual export zip'), file);
+  await user.click(screen.getByRole('button', { name: 'Preview migration' }));
+  expect(await screen.findByText('Market')).toBeInTheDocument();
+  expect(
+    screen.getByRole('heading', { name: 'Unsupported-field report' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/rule rule-1: unsupported/i)).toBeInTheDocument();
+  expect(screen.queryByText(/Cash tin · LKR · -25.00/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Commit migration' }));
+  expect(
+    await screen.findByText(/Cash tin · LKR · -25.00/),
+  ).toBeInTheDocument();
 });
 
 test('maps and previews a CSV, skips a line, commits, and shows the derived balance', async () => {
