@@ -267,4 +267,23 @@ export {
   type ConvertedReportAmount,
   type ReportFxSnapshot,
 } from './report-fx.js';
+export {
+  canCommentOnWorkspace,
+  canDeleteHousehold,
+  canManageWorkspaceMembers,
+  canReadWorkspaceRecords,
+  canTransferWorkspaceOwnership,
+  canWriteWorkspaceRecords,
+  type WorkspaceRole,
+} from './workspace-role.js';
+export {
+  defaultInvitationExpiresAt,
+  invitationIsAcceptable,
+  type InvitationAcceptInput,
+} from './workspace-invitation.js';
+export {
+  postedJournalUsesRevisionCheck,
+  workspaceRevisionMatches,
+  type WorkspaceRevisionInput,
+} from './workspace-revision.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';
