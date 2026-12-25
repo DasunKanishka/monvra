@@ -56,6 +56,20 @@ export {
   type SpreadsheetCell,
   type SpreadsheetColumnMap,
 } from './spreadsheet-statement.js';
+export {
+  convertActualAmount,
+  parseActualDate,
+  parseFireflyAmount,
+  parseFireflyDate,
+} from './migration-amount.js';
+export {
+  mapActualExport,
+  mapFireflyExport,
+  type ActualExportRows,
+  type FireflyExportRows,
+  type FireflyTransactionRow,
+  type MigrationDraft,
+} from './migration-map.js';
 export { parseMt940Statement } from './mt940-statement.js';
 export { parseOfxStatement, type ParsedStatement } from './ofx-statement.js';
 export { parseQifStatement } from './qif-statement.js';
