@@ -246,3 +246,101 @@ test('enrolled user imports a synthetic LKR XLSX, skips duplicates, and reverses
   await expect(page.getByText(/cash · LKR · 0.00/).first()).toBeVisible();
   await expect(imports.getByText(/Cash tin · LKR · 0.00/)).toBeVisible();
 });
+
+async function writeSyntheticActualZip(): Promise<string> {
+  const { mkdtemp, readFile, rm } = await import('node:fs/promises');
+  const { DatabaseSync } = await import('node:sqlite');
+  const require = createRequire(
+    new URL('../../api/package.json', import.meta.url),
+  );
+  const { strToU8, zipSync } = require('fflate') as {
+    strToU8: (value: string) => Uint8Array;
+    zipSync: (files: Record<string, Uint8Array>) => Uint8Array;
+  };
+  const directory = await mkdtemp(join(tmpdir(), 'monvra-actual-e2e-'));
+  const dbPath = join(directory, 'db.sqlite');
+  const database = new DatabaseSync(dbPath);
+  database.exec(`
+    CREATE TABLE accounts (
+      id TEXT PRIMARY KEY, name TEXT, type TEXT, closed INTEGER, tombstone INTEGER
+    );
+    CREATE TABLE categories (
+      id TEXT PRIMARY KEY, name TEXT, is_income INTEGER, tombstone INTEGER
+    );
+    CREATE TABLE payees (
+      id TEXT PRIMARY KEY, name TEXT, tombstone INTEGER
+    );
+    CREATE TABLE transactions (
+      id TEXT PRIMARY KEY, date INTEGER, acct TEXT, amount INTEGER, category TEXT,
+      payee TEXT, notes TEXT, transferred_id TEXT, parent_id TEXT, isParent INTEGER,
+      isChild INTEGER, starting_balance_flag INTEGER, cleared INTEGER, reconciled INTEGER,
+      tombstone INTEGER
+    );
+    CREATE TABLE zero_budgets (
+      month INTEGER, category TEXT, amount INTEGER
+    );
+    CREATE TABLE tags (
+      id TEXT PRIMARY KEY, name TEXT, tombstone INTEGER
+    );
+    CREATE TABLE rules (
+      id TEXT PRIMARY KEY, name TEXT
+    );
+    INSERT INTO accounts VALUES ('acct-cash', 'Cash tin', 'cash', 0, 0);
+    INSERT INTO categories VALUES ('cat-food', 'Food', 0, 0);
+    INSERT INTO payees VALUES ('payee-market', 'Market', 0);
+    INSERT INTO transactions VALUES (
+      'txn-1', 20261223, 'acct-cash', -2500, 'cat-food', 'payee-market', '',
+      NULL, NULL, 0, 0, 0, 1, 0, 0
+    );
+    INSERT INTO zero_budgets VALUES (202612, 'cat-food', 10000);
+    INSERT INTO tags VALUES ('tag-1', 'groceries', 0);
+    INSERT INTO rules VALUES ('rule-1', 'Auto food');
+  `);
+  database.close();
+  const zip = zipSync({
+    'db.sqlite': new Uint8Array(await readFile(dbPath)),
+    'metadata.json': strToU8(
+      JSON.stringify({ defaultCurrencyCode: 'LKR', budgetName: 'Household' }),
+    ),
+  });
+  const filePath = join(directory, 'actual-export.zip');
+  await writeFile(filePath, zip);
+  await rm(dbPath);
+  return filePath;
+}
+
+test('enrolled user migrates a synthetic LKR Actual zip into an empty workspace', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120000);
+  const email = `migration-e2e-${testInfo.project.name}-${Date.now()}@example.com`;
+  await enrollFromRegister(page, email);
+
+  await page.getByRole('link', { name: 'Imports' }).click();
+  await expect(page.getByRole('heading', { name: 'Imports' })).toBeVisible();
+  await expect(page.getByText(/no accounts yet/i)).toBeVisible();
+  await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
+
+  const imports = page.locator('#imports');
+  const zipPath = await writeSyntheticActualZip();
+  await imports.getByLabel('Migration source').selectOption('actual');
+  await imports.getByLabel('Actual export zip').setInputFiles(zipPath);
+  await imports.getByRole('button', { name: 'Preview migration' }).focus();
+  await page.keyboard.press('Enter');
+
+  await expect(
+    imports.getByRole('cell', { name: 'Market', exact: true }),
+  ).toBeVisible();
+  await expect(
+    imports.getByRole('heading', { name: 'Unsupported-field report' }),
+  ).toBeVisible();
+  await expect(imports.getByText(/rule rule-1: unsupported/i)).toBeVisible();
+  await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
+  await expectNoSeriousAxeViolations(page);
+
+  await imports.getByRole('button', { name: 'Commit migration' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(imports.getByText(/Cash tin · LKR · -25.00/)).toBeVisible();
+  await expect(page.getByText(/cash · LKR · -25.00/).first()).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
+});
