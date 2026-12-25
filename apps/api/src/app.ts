@@ -42,6 +42,12 @@ import {
   registerIntelligenceRoutes,
 } from './intelligence.js';
 import { registerReportingRoutes } from './reporting.js';
+import {
+  loadHouseholdExport,
+  ownerHasHouseholdMembers,
+  reassignHouseholdActor,
+  registerHouseholdRoutes,
+} from './household.js';
 import { loadOwnerLedgerExport, registerLedgerRoutes } from './ledger.js';
 import { parsePreferencesUpdate, type UserPreferences } from './preferences.js';
 
@@ -465,6 +471,54 @@ export function createApp({
       const investments = await loadOwnerInvestmentsExport(database, userId);
       const business = await loadOwnerBusinessExport(database, userId);
       const intelligence = await loadOwnerIntelligenceExport(database, userId);
+      const household = await loadHouseholdExport(database, userId);
+      const householdRecords = [];
+      for (const membership of household.memberships as Array<{
+        workspaceId: string;
+        kind: string;
+      }>) {
+        if (membership.kind !== 'household') {
+          continue;
+        }
+        householdRecords.push({
+          workspaceId: membership.workspaceId,
+          ...(await loadOwnerLedgerExport(
+            database,
+            userId,
+            membership.workspaceId,
+          )),
+          ...(await loadOwnerImportExport(
+            database,
+            userId,
+            membership.workspaceId,
+          )),
+          ...(await loadOwnerBudgetExport(
+            database,
+            userId,
+            membership.workspaceId,
+          )),
+          ...(await loadOwnerPlanningExport(
+            database,
+            userId,
+            membership.workspaceId,
+          )),
+          ...(await loadOwnerInvestmentsExport(
+            database,
+            userId,
+            membership.workspaceId,
+          )),
+          ...(await loadOwnerBusinessExport(
+            database,
+            userId,
+            membership.workspaceId,
+          )),
+          ...(await loadOwnerIntelligenceExport(
+            database,
+            userId,
+            membership.workspaceId,
+          )),
+        });
+      }
       const fxSnapshots = await database.query<{
         id: string;
         originalAmountMinor: string | number;
@@ -528,6 +582,8 @@ export function createApp({
         ...investments,
         ...business,
         ...intelligence,
+        ...household,
+        householdRecords,
       });
     });
 
@@ -552,6 +608,16 @@ export function createApp({
           'Password confirmation is required',
           400,
         );
+      }
+      if (database) {
+        if (await ownerHasHouseholdMembers(database, result.session.user.id)) {
+          return jsonError(
+            'household_owner',
+            'Transfer or delete owned households before deleting the account',
+            409,
+          );
+        }
+        await reassignHouseholdActor(database, result.session.user.id);
       }
       const batchIds = database
         ? await listOwnerImportBatchIds(database, result.session.user.id)
@@ -610,6 +676,10 @@ export function createApp({
       requireEnrolledSession,
     });
     registerReportingRoutes(app, {
+      database,
+      requireEnrolledSession,
+    });
+    registerHouseholdRoutes(app, {
       database,
       requireEnrolledSession,
     });
@@ -930,6 +1000,42 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.get('/api/reports/download.csv', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/workspaces', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/households', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/households/:id', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/households/:id/invitations', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/households/invitations/accept', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/households/:id/invitations/:invitationId/revoke', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.patch('/api/households/:id/members/:userId', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/households/:id/transfer', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.delete('/api/households/:id/members/:userId', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.delete('/api/households/:id', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/ledger/transactions/:id/comments', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/ledger/transactions/:id/comments', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
   }

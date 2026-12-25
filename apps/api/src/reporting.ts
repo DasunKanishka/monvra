@@ -21,6 +21,10 @@ import { loadOwnerBudgetPeriodReport } from './budgeting.js';
 import { loadOwnerCashFlow } from './planning.js';
 import { loadOwnerHoldings, loadOwnerReturns } from './investments.js';
 import { loadOwnerBusinessPnl } from './business.js';
+import {
+  requireWorkspaceAccess,
+  workspaceIdForActor,
+} from './workspace-access.js';
 
 type SessionGate = (
   headers: Headers,
@@ -93,6 +97,7 @@ export async function loadConvertedReportLines(
   database: Pool,
   userId: string,
   reportCurrency: string,
+  workspaceId?: string,
 ): Promise<{
   lines: ReportLine[];
   unconverted: Array<
@@ -102,6 +107,11 @@ export async function loadConvertedReportLines(
     }
   >;
 }> {
+  const scopedWorkspaceId = await workspaceIdForActor(
+    database,
+    userId,
+    workspaceId,
+  );
   const transactions = await database.query<{
     id: string;
     date: Date | string;
@@ -124,8 +134,8 @@ export async function loadConvertedReportLines(
             j."fxNumerator", j."fxDenominator"
      FROM "ledger_transaction" t
      INNER JOIN "journal_entry" j ON j.id = t."journalId"
-     WHERE t."userId" = $1`,
-    [userId],
+     WHERE t."workspaceId" = $1`,
+    [scopedWorkspaceId],
   );
   const splits = await database.query<{
     transactionId: string;
@@ -135,8 +145,8 @@ export async function loadConvertedReportLines(
     `SELECT s."transactionId", s."categoryId", s."amountMinor"
      FROM "ledger_transaction_split" s
      INNER JOIN "ledger_transaction" t ON t.id = s."transactionId"
-     WHERE t."userId" = $1`,
-    [userId],
+     WHERE t."workspaceId" = $1`,
+    [scopedWorkspaceId],
   );
   const tags = await database.query<{
     transactionId: string;
@@ -145,8 +155,8 @@ export async function loadConvertedReportLines(
     `SELECT tt."transactionId", tt."tagId"
      FROM "transaction_tag" tt
      INNER JOIN "ledger_transaction" t ON t.id = tt."transactionId"
-     WHERE t."userId" = $1`,
-    [userId],
+     WHERE t."workspaceId" = $1`,
+    [scopedWorkspaceId],
   );
 
   const lines: ReportLine[] = [];
@@ -290,6 +300,7 @@ export async function buildOverviewReport(
   database: Pool,
   userId: string,
   query: Record<string, string | undefined>,
+  workspaceId?: string,
 ) {
   const prefs = await ownerPrefs(database, userId);
   const filter = parseFilter(query, prefs.todayOn);
@@ -300,6 +311,7 @@ export async function buildOverviewReport(
     database,
     userId,
     prefs.currency,
+    workspaceId,
   );
   const totals = incomeExpenseTotals(loaded.lines, filter);
   const categories = spendByCategory(loaded.lines, filter);
@@ -374,7 +386,16 @@ export function registerReportingRoutes(
         error: jsonError('not_found', 'Reports are unavailable', 404),
       };
     }
-    return { session: result.session, database };
+    const access = await requireWorkspaceAccess(
+      database,
+      c.req.raw.headers,
+      result.session.user.id,
+      jsonError('not_found', 'Reports are unavailable', 404),
+    );
+    if ('error' in access) {
+      return access;
+    }
+    return { session: result.session, database, access: access.access };
   }
 
   app.get('/api/reports/overview', async (c) => {
@@ -392,6 +413,7 @@ export function registerReportingRoutes(
         categoryId: c.req.query('categoryId'),
         tagId: c.req.query('tagId'),
       },
+      gated.access.workspaceId,
     );
     if ('error' in report) {
       return report.error;
@@ -414,6 +436,7 @@ export function registerReportingRoutes(
         categoryId: c.req.query('categoryId'),
         tagId: c.req.query('tagId'),
       },
+      gated.access.workspaceId,
     );
     if ('error' in report) {
       return report.error;
@@ -436,6 +459,7 @@ export function registerReportingRoutes(
         categoryId: c.req.query('categoryId'),
         tagId: c.req.query('tagId'),
       },
+      gated.access.workspaceId,
     );
     if ('error' in report) {
       return report.error;
@@ -456,6 +480,7 @@ export function registerReportingRoutes(
         gated.database,
         gated.session.user.id,
         c.req.query('periodId'),
+        gated.access.workspaceId,
       ),
     );
   });
@@ -468,6 +493,8 @@ export function registerReportingRoutes(
     const cashFlow = await loadOwnerCashFlow(
       gated.database,
       gated.session.user.id,
+      undefined,
+      gated.access.workspaceId,
     );
     return c.json({
       postedCashAndBank: cashFlow.postedCashAndBank,
@@ -492,11 +519,14 @@ export function registerReportingRoutes(
       gated.database,
       gated.session.user.id,
       portfolioId,
+      undefined,
+      gated.access.workspaceId,
     );
     const returns = await loadOwnerReturns(
       gated.database,
       gated.session.user.id,
       portfolioId,
+      gated.access.workspaceId,
     );
     if (!holdings || !returns) {
       return c.json({ status: 'unavailable' });
@@ -533,6 +563,7 @@ export function registerReportingRoutes(
       businessId,
       fromOn,
       toOn,
+      gated.access.workspaceId,
     );
     if (!pnl) {
       return c.json({ status: 'unavailable' });

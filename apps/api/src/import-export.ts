@@ -18,6 +18,10 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { jsonError } from './errors.js';
 import { ensureSystemAccounts, persistPostedJournal } from './ledger.js';
+import {
+  requireWorkspaceAccess,
+  workspaceIdForActor,
+} from './workspace-access.js';
 import { suggestForImportLine } from './intelligence.js';
 import { logInfo } from './log.js';
 
@@ -70,7 +74,12 @@ function csvCell(value: string): string {
   return value;
 }
 
-export async function loadOwnerImportExport(database: Pool, userId: string) {
+export async function loadOwnerImportExport(
+  database: Pool,
+  userId: string,
+  workspaceId?: string,
+) {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const batches = await database.query<{
     id: string;
     financialAccountId: string;
@@ -81,8 +90,8 @@ export async function loadOwnerImportExport(database: Pool, userId: string) {
     createdAt: Date | string;
   }>(
     `SELECT id, "financialAccountId", "fileHash", parser, status, warnings, "createdAt"
-       FROM "import_batch" WHERE "userId" = $1 ORDER BY "createdAt", id`,
-    [userId],
+       FROM "import_batch" WHERE "workspaceId" = $1 ORDER BY "createdAt", id`,
+    [workspaceId],
   );
   const lines = await database.query<{
     id: string;
@@ -99,8 +108,8 @@ export async function loadOwnerImportExport(database: Pool, userId: string) {
   }>(
     `SELECT id, "batchId", "sourceRow", "rawDescription", "postedOn"::text AS "postedOn",
             "amountMinor", currency, fingerprint, skipped, duplicate, "transactionId"
-       FROM "import_line" WHERE "userId" = $1 ORDER BY "batchId", "sourceRow"`,
-    [userId],
+       FROM "import_line" WHERE "workspaceId" = $1 ORDER BY "batchId", "sourceRow"`,
+    [workspaceId],
   );
   return {
     importBatches: batches.rows.map((row) => ({
@@ -132,9 +141,10 @@ export async function listOwnerImportBatchIds(
   database: Pool,
   userId: string,
 ): Promise<string[]> {
+  const workspaceId = await workspaceIdForActor(database, userId);
   const batches = await database.query<{ id: string }>(
-    'SELECT id FROM "import_batch" WHERE "userId" = $1',
-    [userId],
+    'SELECT id FROM "import_batch" WHERE "workspaceId" = $1',
+    [workspaceId],
   );
   return batches.rows.map((batch) => batch.id);
 }
@@ -144,12 +154,13 @@ export async function deleteOwnerStatementFiles(
   userId: string,
   batchIds: string[],
 ): Promise<void> {
+  const workspaceId = `personal-${userId}`;
   for (const batchId of batchIds) {
-    await files.delete(statementKey(userId, batchId));
+    await files.delete(statementKey(workspaceId, batchId));
   }
 }
 
-async function loadPostedTransactions(database: Pool, userId: string) {
+async function loadPostedTransactions(database: Pool, workspaceId: string) {
   const rows = await database.query<{
     id: string;
     date: string;
@@ -165,9 +176,9 @@ async function loadPostedTransactions(database: Pool, userId: string) {
        FROM "ledger_transaction" t
        JOIN "journal_entry" j ON j.id = t."journalId"
        JOIN "financial_account" fa ON fa.id = t."financialAccountId"
-      WHERE t."userId" = $1
+      WHERE t."workspaceId" = $1
       ORDER BY j.date, t."createdAt", t.id`,
-    [userId],
+    [workspaceId],
   );
   return rows.rows.map((row) => ({
     id: row.id,
@@ -199,13 +210,13 @@ async function sha256Hex(value: string): Promise<string> {
     .join('');
 }
 
-function statementKey(userId: string, batchId: string): string {
-  return `imports/${userId}/${batchId}`;
+function statementKey(workspaceId: string, batchId: string): string {
+  return `imports/${workspaceId}/${batchId}`;
 }
 
 async function loadOwnedAccount(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   accountId: string,
 ): Promise<
   { id: string; currency: string; ledgerAccountId: string } | undefined
@@ -215,37 +226,42 @@ async function loadOwnedAccount(
     currency: string;
     ledgerAccountId: string;
   }>(
-    'SELECT id, currency, "ledgerAccountId" FROM "financial_account" WHERE id = $1 AND "userId" = $2',
-    [accountId, userId],
+    'SELECT id, currency, "ledgerAccountId" FROM "financial_account" WHERE id = $1 AND "workspaceId" = $2',
+    [accountId, workspaceId],
   );
   return account.rows[0];
 }
 
 async function loadSystemAccountId(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   systemKey: string,
 ): Promise<string | undefined> {
   const system = await database.query<{ id: string }>(
-    'SELECT id FROM "ledger_account" WHERE "userId" = $1 AND "systemKey" = $2',
-    [userId, systemKey],
+    'SELECT id FROM "ledger_account" WHERE "workspaceId" = $1 AND "systemKey" = $2',
+    [workspaceId, systemKey],
   );
   return system.rows[0]?.id;
 }
 
 async function postedFingerprints(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   accountId: string,
 ): Promise<Set<string>> {
   const rows = await database.query<{ importFingerprint: string }>(
-    'SELECT "importFingerprint" FROM "ledger_transaction" WHERE "userId" = $1 AND "financialAccountId" = $2 AND "importFingerprint" IS NOT NULL',
-    [userId, accountId],
+    'SELECT "importFingerprint" FROM "ledger_transaction" WHERE "workspaceId" = $1 AND "financialAccountId" = $2 AND "importFingerprint" IS NOT NULL',
+    [workspaceId, accountId],
   );
   return new Set(rows.rows.map((row) => row.importFingerprint));
 }
 
-async function serializeBatch(database: Pool, userId: string, batchId: string) {
+async function serializeBatch(
+  database: Pool,
+  userId: string,
+  workspaceId: string,
+  batchId: string,
+) {
   const batch = await database.query<{
     id: string;
     financialAccountId: string;
@@ -253,8 +269,8 @@ async function serializeBatch(database: Pool, userId: string, batchId: string) {
     status: string;
     warnings: string;
   }>(
-    'SELECT id, "financialAccountId", parser, status, warnings FROM "import_batch" WHERE id = $1 AND "userId" = $2',
-    [batchId, userId],
+    'SELECT id, "financialAccountId", parser, status, warnings FROM "import_batch" WHERE id = $1 AND "workspaceId" = $2',
+    [batchId, workspaceId],
   );
   const row = batch.rows[0];
   if (!row) {
@@ -277,9 +293,9 @@ async function serializeBatch(database: Pool, userId: string, batchId: string) {
             "amountMinor", currency, fingerprint, skipped, duplicate, "categoryId",
             "merchantId"
        FROM "import_line"
-      WHERE "batchId" = $1 AND "userId" = $2
+      WHERE "batchId" = $1 AND "workspaceId" = $2
       ORDER BY "sourceRow"`,
-    [batchId, userId],
+    [batchId, workspaceId],
   );
   return {
     id: row.id,
@@ -289,12 +305,17 @@ async function serializeBatch(database: Pool, userId: string, batchId: string) {
     warnings: row.warnings ? row.warnings.split('\n').filter(Boolean) : [],
     lines: await Promise.all(
       lines.rows.map(async (line) => {
-        const suggestion = await suggestForImportLine(database, userId, {
-          description: line.rawDescription,
-          amountMinor: asSafeInteger(line.amountMinor),
-          accountId: row.financialAccountId,
-          categoryId: line.categoryId,
-        });
+        const suggestion = await suggestForImportLine(
+          database,
+          userId,
+          {
+            description: line.rawDescription,
+            amountMinor: asSafeInteger(line.amountMinor),
+            accountId: row.financialAccountId,
+            categoryId: line.categoryId,
+          },
+          workspaceId,
+        );
         return {
           id: line.id,
           sourceRow: line.sourceRow,
@@ -352,6 +373,16 @@ export function registerImportRoutes(
 ): void {
   const { database, files, requireEnrolledSession } = options;
 
+  async function scoped(headers: Headers, userId: string, write = false) {
+    return requireWorkspaceAccess(
+      database,
+      headers,
+      userId,
+      jsonError('not_found', 'Import is unavailable', 404),
+      write,
+    );
+  }
+
   app.post('/api/import/preview', async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
@@ -371,10 +402,19 @@ export function registerImportRoutes(
       return jsonError('not_found', 'Import is unavailable', 404);
     }
 
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
     const account = await loadOwnedAccount(
       database,
-      userId,
+      workspaceId,
       parsed.data.accountId,
     );
     if (!account) {
@@ -399,7 +439,11 @@ export function registerImportRoutes(
       return jsonError('invalid_import', 'Statement is invalid', 400);
     }
 
-    const fingerprints = await postedFingerprints(database, userId, account.id);
+    const fingerprints = await postedFingerprints(
+      database,
+      workspaceId,
+      account.id,
+    );
     const batchId = crypto.randomUUID();
     const fileHash = await sha256Hex(parsed.data.contents);
     const client = await database.connect();
@@ -407,11 +451,12 @@ export function registerImportRoutes(
       await client.query('BEGIN');
       await client.query(
         `INSERT INTO "import_batch"
-          (id, "userId", "financialAccountId", "fileHash", parser, status, warnings)
-         VALUES ($1, $2, $3, $4, $5, 'preview', $6)`,
+          (id, "userId", "workspaceId", "financialAccountId", "fileHash", parser, status, warnings)
+         VALUES ($1, $2, $3, $4, $5, $6, 'preview', $7)`,
         [
           batchId,
           userId,
+          workspaceId,
           account.id,
           fileHash,
           parsed.data.parser,
@@ -428,13 +473,14 @@ export function registerImportRoutes(
         });
         await client.query(
           `INSERT INTO "import_line"
-            (id, "batchId", "userId", "sourceRow", "rawDescription", "postedOn",
+            (id, "batchId", "userId", "workspaceId", "sourceRow", "rawDescription", "postedOn",
              "amountMinor", currency, fingerprint, skipped, duplicate)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, false, $10)`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, false, $11)`,
           [
             crypto.randomUUID(),
             batchId,
             userId,
+            workspaceId,
             line.sourceRow,
             line.description,
             line.postedOn,
@@ -453,13 +499,18 @@ export function registerImportRoutes(
       client.release();
     }
 
-    await files.put(statementKey(userId, batchId), parsed.data.contents);
+    await files.put(statementKey(workspaceId, batchId), parsed.data.contents);
     logInfo('import.preview', {
       batchId,
       parser: parsed.data.parser,
       lineCount: lines.length,
     });
-    const payload = await serializeBatch(database, userId, batchId);
+    const payload = await serializeBatch(
+      database,
+      userId,
+      workspaceId,
+      batchId,
+    );
     if (!payload) {
       return jsonError('not_found', 'Import batch not found', 404);
     }
@@ -474,9 +525,14 @@ export function registerImportRoutes(
     if (!database) {
       return jsonError('not_found', 'Import is unavailable', 404);
     }
+    const access = await scoped(c.req.raw.headers, result.session.user.id);
+    if ('error' in access) {
+      return access.error;
+    }
     const payload = await serializeBatch(
       database,
-      result.session.user.id,
+      access.access.userId,
+      access.access.workspaceId,
       c.req.param('id'),
     );
     if (!payload) {
@@ -505,15 +561,24 @@ export function registerImportRoutes(
       return jsonError('not_found', 'Import is unavailable', 404);
     }
 
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
     const batchId = c.req.param('id');
     const batch = await database.query<{
       id: string;
       financialAccountId: string;
       status: string;
     }>(
-      'SELECT id, "financialAccountId", status FROM "import_batch" WHERE id = $1 AND "userId" = $2',
-      [batchId, userId],
+      'SELECT id, "financialAccountId", status FROM "import_batch" WHERE id = $1 AND "workspaceId" = $2',
+      [batchId, workspaceId],
     );
     const preview = batch.rows[0];
     if (!preview) {
@@ -525,14 +590,14 @@ export function registerImportRoutes(
 
     const account = await loadOwnedAccount(
       database,
-      userId,
+      workspaceId,
       preview.financialAccountId,
     );
     if (!account) {
       return jsonError('not_found', 'Account not found', 404);
     }
 
-    await ensureSystemAccounts(database, userId);
+    await ensureSystemAccounts(database, userId, workspaceId);
     const lines = await database.query<{
       id: string;
       rawDescription: string;
@@ -548,9 +613,9 @@ export function registerImportRoutes(
       `SELECT id, "rawDescription", "postedOn"::text AS "postedOn", "amountMinor",
               currency, fingerprint, skipped, duplicate, "categoryId", "merchantId"
          FROM "import_line"
-        WHERE "batchId" = $1 AND "userId" = $2
+        WHERE "batchId" = $1 AND "workspaceId" = $2
         ORDER BY "sourceRow"`,
-      [batchId, userId],
+      [batchId, workspaceId],
     );
     if (lines.rows.some((line) => line.currency !== account.currency)) {
       return jsonError('invalid_import', 'Import commit is invalid', 400);
@@ -560,15 +625,19 @@ export function registerImportRoutes(
     const client = await database.connect();
     try {
       await client.query('BEGIN');
-      const posted = await postedFingerprints(database, userId, account.id);
+      const posted = await postedFingerprints(
+        database,
+        workspaceId,
+        account.id,
+      );
       for (const line of lines.rows) {
         const amountMinor = asSafeInteger(line.amountMinor);
         const skip = skipIds.has(line.id) || line.skipped;
         const duplicate = line.duplicate || posted.has(line.fingerprint);
         if (skip || duplicate) {
           await client.query(
-            'UPDATE "import_line" SET skipped = $1, duplicate = $2 WHERE id = $3 AND "userId" = $4',
-            [skip || line.skipped, duplicate, line.id, userId],
+            'UPDATE "import_line" SET skipped = $1, duplicate = $2 WHERE id = $3 AND "workspaceId" = $4',
+            [skip || line.skipped, duplicate, line.id, workspaceId],
           );
           continue;
         }
@@ -577,14 +646,14 @@ export function registerImportRoutes(
         const categoryAccountId = line.categoryId
           ? (
               await client.query<{ ledgerAccountId: string; kind: string }>(
-                'SELECT "ledgerAccountId", kind FROM "category" WHERE id = $1 AND "userId" = $2',
-                [line.categoryId, userId],
+                'SELECT "ledgerAccountId", kind FROM "category" WHERE id = $1 AND "workspaceId" = $2',
+                [line.categoryId, workspaceId],
               )
             ).rows[0]
           : undefined;
         const systemAccountId = await loadSystemAccountId(
           database,
-          userId,
+          workspaceId,
           kind === 'income' ? 'uncategorised_income' : 'uncategorised_expense',
         );
         const ledgerCategoryId =
@@ -606,6 +675,7 @@ export function registerImportRoutes(
         });
         const persisted = await persistPostedJournal(client, {
           userId,
+          workspaceId,
           journal,
           source: kind,
           transactions: [
@@ -627,17 +697,18 @@ export function registerImportRoutes(
           ],
         });
         await client.query(
-          'UPDATE "import_line" SET "transactionId" = $1, skipped = false, duplicate = false WHERE id = $2 AND "userId" = $3',
-          [persisted.transactionIds[0], line.id, userId],
+          'UPDATE "import_line" SET "transactionId" = $1, skipped = false, duplicate = false WHERE id = $2 AND "workspaceId" = $3',
+          [persisted.transactionIds[0], line.id, workspaceId],
         );
         if (line.merchantId && persisted.transactionIds[0]) {
           await client.query(
-            `INSERT INTO "transaction_merchant" (id, "userId", "transactionId", "merchantId")
-             VALUES ($1, $2, $3, $4)
+            `INSERT INTO "transaction_merchant" (id, "userId", "workspaceId", "transactionId", "merchantId")
+             VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT ("transactionId") DO UPDATE SET "merchantId" = EXCLUDED."merchantId"`,
             [
               crypto.randomUUID(),
               userId,
+              workspaceId,
               persisted.transactionIds[0],
               line.merchantId,
             ],
@@ -646,14 +717,15 @@ export function registerImportRoutes(
         posted.add(line.fingerprint);
       }
       await client.query(
-        `UPDATE "import_batch" SET status = 'committed' WHERE id = $1 AND "userId" = $2`,
-        [batchId, userId],
+        `UPDATE "import_batch" SET status = 'committed' WHERE id = $1 AND "workspaceId" = $2`,
+        [batchId, workspaceId],
       );
       await client.query(
-        'INSERT INTO "audit_event" (id, "userId", actor, action, "entityType", "entityId") VALUES ($1, $2, $3, $4, $5, $6)',
+        'INSERT INTO "audit_event" (id, "userId", "workspaceId", actor, action, "entityType", "entityId") VALUES ($1, $2, $3, $4, $5, $6, $7)',
         [
           crypto.randomUUID(),
           userId,
+          workspaceId,
           userId,
           'import.commit',
           'import_batch',
@@ -668,9 +740,14 @@ export function registerImportRoutes(
       client.release();
     }
 
-    await files.delete(statementKey(userId, batchId));
+    await files.delete(statementKey(workspaceId, batchId));
     logInfo('import.commit', { batchId, status: 'committed' });
-    const payload = await serializeBatch(database, userId, batchId);
+    const payload = await serializeBatch(
+      database,
+      userId,
+      workspaceId,
+      batchId,
+    );
     if (!payload) {
       return jsonError('not_found', 'Import batch not found', 404);
     }
@@ -686,11 +763,20 @@ export function registerImportRoutes(
       return jsonError('not_found', 'Import is unavailable', 404);
     }
 
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
     const batchId = c.req.param('id');
     const batch = await database.query<{ id: string; status: string }>(
-      'SELECT id, status FROM "import_batch" WHERE id = $1 AND "userId" = $2',
-      [batchId, userId],
+      'SELECT id, status FROM "import_batch" WHERE id = $1 AND "workspaceId" = $2',
+      [batchId, workspaceId],
     );
     const committed = batch.rows[0];
     if (!committed) {
@@ -714,9 +800,9 @@ export function registerImportRoutes(
       `SELECT id, "journalId", "financialAccountId", payee, notes,
               "originalAmountMinor", "originalCurrency", "categoryId", reversed
          FROM "ledger_transaction"
-        WHERE "importBatchId" = $1 AND "userId" = $2
+        WHERE "importBatchId" = $1 AND "workspaceId" = $2
         ORDER BY id`,
-      [batchId, userId],
+      [batchId, workspaceId],
     );
 
     const client = await database.connect();
@@ -732,8 +818,8 @@ export function registerImportRoutes(
           status: string;
           reversedByJournalId: string | null;
         }>(
-          'SELECT date::text AS date, memo, status, "reversedByJournalId" FROM "journal_entry" WHERE id = $1 AND "userId" = $2',
-          [transaction.journalId, userId],
+          'SELECT date::text AS date, memo, status, "reversedByJournalId" FROM "journal_entry" WHERE id = $1 AND "workspaceId" = $2',
+          [transaction.journalId, workspaceId],
         );
         const sourceJournal = journalRow.rows[0];
         if (
@@ -770,6 +856,7 @@ export function registerImportRoutes(
         );
         const persisted = await persistPostedJournal(client, {
           userId,
+          workspaceId,
           journal: reversing,
           source: 'reversal',
           transactions: [
@@ -787,26 +874,27 @@ export function registerImportRoutes(
           ],
         });
         const linked = await client.query(
-          'UPDATE "journal_entry" SET "reversedByJournalId" = $1 WHERE id = $2 AND "userId" = $3 AND "reversedByJournalId" IS NULL',
-          [persisted.journalId, transaction.journalId, userId],
+          'UPDATE "journal_entry" SET "reversedByJournalId" = $1 WHERE id = $2 AND "workspaceId" = $3 AND "reversedByJournalId" IS NULL',
+          [persisted.journalId, transaction.journalId, workspaceId],
         );
         if (linked.rowCount !== 1) {
           throw new Error('Journal already reversed');
         }
         await client.query(
-          'UPDATE "ledger_transaction" SET reversed = true WHERE id = $1 AND "userId" = $2',
-          [transaction.id, userId],
+          'UPDATE "ledger_transaction" SET reversed = true WHERE id = $1 AND "workspaceId" = $2',
+          [transaction.id, workspaceId],
         );
       }
       await client.query(
-        `UPDATE "import_batch" SET status = 'reversed' WHERE id = $1 AND "userId" = $2`,
-        [batchId, userId],
+        `UPDATE "import_batch" SET status = 'reversed' WHERE id = $1 AND "workspaceId" = $2`,
+        [batchId, workspaceId],
       );
       await client.query(
-        'INSERT INTO "audit_event" (id, "userId", actor, action, "entityType", "entityId") VALUES ($1, $2, $3, $4, $5, $6)',
+        'INSERT INTO "audit_event" (id, "userId", "workspaceId", actor, action, "entityType", "entityId") VALUES ($1, $2, $3, $4, $5, $6, $7)',
         [
           crypto.randomUUID(),
           userId,
+          workspaceId,
           userId,
           'import.reverse',
           'import_batch',
@@ -822,7 +910,12 @@ export function registerImportRoutes(
     }
 
     logInfo('import.reverse', { batchId, status: 'reversed' });
-    const payload = await serializeBatch(database, userId, batchId);
+    const payload = await serializeBatch(
+      database,
+      userId,
+      workspaceId,
+      batchId,
+    );
     if (!payload) {
       return jsonError('not_found', 'Import batch not found', 404);
     }
@@ -837,11 +930,19 @@ export function registerImportRoutes(
     if (!database) {
       return jsonError('not_found', 'Import is unavailable', 404);
     }
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const batchId = c.req.param('id');
     const batch = await database.query<{ status: string }>(
-      'SELECT status FROM "import_batch" WHERE id = $1 AND "userId" = $2',
-      [batchId, userId],
+      'SELECT status FROM "import_batch" WHERE id = $1 AND "workspaceId" = $2',
+      [batchId, workspaceId],
     );
     if (!batch.rows[0]) {
       return jsonError('not_found', 'Import batch not found', 404);
@@ -850,11 +951,16 @@ export function registerImportRoutes(
       return jsonError('invalid_import', 'Import discard is invalid', 400);
     }
     await database.query(
-      `UPDATE "import_batch" SET status = 'discarded' WHERE id = $1 AND "userId" = $2`,
-      [batchId, userId],
+      `UPDATE "import_batch" SET status = 'discarded' WHERE id = $1 AND "workspaceId" = $2`,
+      [batchId, workspaceId],
     );
-    await files.delete(statementKey(userId, batchId));
-    const payload = await serializeBatch(database, userId, batchId);
+    await files.delete(statementKey(workspaceId, batchId));
+    const payload = await serializeBatch(
+      database,
+      access.access.userId,
+      workspaceId,
+      batchId,
+    );
     if (!payload) {
       return jsonError('not_found', 'Import batch not found', 404);
     }
@@ -869,10 +975,14 @@ export function registerImportRoutes(
     if (!database) {
       return jsonError('not_found', 'Export is unavailable', 404);
     }
+    const access = await scoped(c.req.raw.headers, result.session.user.id);
+    if ('error' in access) {
+      return access.error;
+    }
     return c.json({
       transactions: await loadPostedTransactions(
         database,
-        result.session.user.id,
+        access.access.workspaceId,
       ),
     });
   });
@@ -885,9 +995,13 @@ export function registerImportRoutes(
     if (!database) {
       return jsonError('not_found', 'Export is unavailable', 404);
     }
+    const access = await scoped(c.req.raw.headers, result.session.user.id);
+    if ('error' in access) {
+      return access.error;
+    }
     const transactions = await loadPostedTransactions(
       database,
-      result.session.user.id,
+      access.access.workspaceId,
     );
     const header =
       'id,date,accountName,payee,rawDescription,originalAmountMinor,originalCurrency,reversed';
@@ -923,10 +1037,19 @@ export function registerImportRoutes(
       return jsonError('not_found', 'Import is unavailable', 404);
     }
 
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
     const existing = await database.query<{ count: string }>(
-      'SELECT count(*)::text AS count FROM "financial_account" WHERE "userId" = $1',
-      [userId],
+      'SELECT count(*)::text AS count FROM "financial_account" WHERE "workspaceId" = $1',
+      [workspaceId],
     );
     if (existing.rows[0]?.count !== '0') {
       return jsonError('invalid_import', 'Restore is invalid', 400);
@@ -1011,7 +1134,7 @@ export function registerImportRoutes(
       return jsonError('invalid_import', 'Restore is invalid', 400);
     }
 
-    await ensureSystemAccounts(database, userId);
+    await ensureSystemAccounts(database, userId, workspaceId);
     const client = await database.connect();
     try {
       await client.query('BEGIN');
@@ -1020,8 +1143,8 @@ export function registerImportRoutes(
         id: string;
         systemKey: string;
       }>(
-        'SELECT id, "systemKey" FROM "ledger_account" WHERE "userId" = $1 AND system = true',
-        [userId],
+        'SELECT id, "systemKey" FROM "ledger_account" WHERE "workspaceId" = $1 AND system = true',
+        [workspaceId],
       );
       const systemByKey = new Map(
         currentSystem.rows.map((row) => [row.systemKey, row.id]),
@@ -1038,10 +1161,11 @@ export function registerImportRoutes(
         const nextId = crypto.randomUUID();
         ledgerMap.set(account.id, nextId);
         await client.query(
-          'INSERT INTO "ledger_account" (id, "userId", name, type, system, "systemKey", currency, archived) VALUES ($1, $2, $3, $4, false, $5, $6, $7)',
+          'INSERT INTO "ledger_account" (id, "userId", "workspaceId", name, type, system, "systemKey", currency, archived) VALUES ($1, $2, $3, $4, $5, false, $6, $7, $8)',
           [
             nextId,
             userId,
+            workspaceId,
             account.name,
             account.type,
             account.systemKey,
@@ -1060,10 +1184,11 @@ export function registerImportRoutes(
         const nextId = crypto.randomUUID();
         financialMap.set(account.id, nextId);
         await client.query(
-          'INSERT INTO "financial_account" (id, "userId", name, kind, currency, "ledgerAccountId", archived) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+          'INSERT INTO "financial_account" (id, "userId", "workspaceId", name, kind, currency, "ledgerAccountId", archived) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
           [
             nextId,
             userId,
+            workspaceId,
             account.name,
             account.kind,
             account.currency,
@@ -1084,10 +1209,11 @@ export function registerImportRoutes(
           throw new Error('Category account is missing');
         }
         await client.query(
-          'INSERT INTO "category" (id, "userId", name, kind, "parentId", "ledgerAccountId", archived) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+          'INSERT INTO "category" (id, "userId", "workspaceId", name, kind, "parentId", "ledgerAccountId", archived) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
           [
             nextId,
             userId,
+            workspaceId,
             category.name,
             category.kind,
             category.parentId
@@ -1105,12 +1231,13 @@ export function registerImportRoutes(
         journalMap.set(journal.id, nextId);
         await client.query(
           `INSERT INTO "journal_entry"
-            (id, "userId", date, status, source, memo, "fxBaseCurrency", "fxQuoteCurrency",
+            (id, "userId", "workspaceId", date, status, source, memo, "fxBaseCurrency", "fxQuoteCurrency",
              "fxNumerator", "fxDenominator", "fxSource", "fxEffectiveOn")
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
           [
             nextId,
             userId,
+            workspaceId,
             journal.date,
             journal.status,
             journal.source,
@@ -1129,11 +1256,11 @@ export function registerImportRoutes(
           continue;
         }
         await client.query(
-          'UPDATE "journal_entry" SET "reversedByJournalId" = $1 WHERE id = $2 AND "userId" = $3',
+          'UPDATE "journal_entry" SET "reversedByJournalId" = $1 WHERE id = $2 AND "workspaceId" = $3',
           [
             journalMap.get(journal.reversedByJournalId),
             journalMap.get(journal.id),
-            userId,
+            workspaceId,
           ],
         );
       }
@@ -1170,13 +1297,14 @@ export function registerImportRoutes(
         transactionMap.set(transaction.id, nextId);
         await client.query(
           `INSERT INTO "ledger_transaction"
-            (id, "userId", "journalId", "financialAccountId", payee, notes,
+            (id, "userId", "workspaceId", "journalId", "financialAccountId", payee, notes,
              "originalAmountMinor", "originalCurrency", "categoryId", "transferId",
              cleared, reversed)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
           [
             nextId,
             userId,
+            workspaceId,
             journalId,
             financialAccountId,
             transaction.payee,

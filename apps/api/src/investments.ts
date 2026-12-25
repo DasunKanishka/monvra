@@ -34,6 +34,10 @@ import {
   resolvePostingRate,
   type Queryable,
 } from './ledger.js';
+import {
+  requireWorkspaceAccess,
+  workspaceIdForActor,
+} from './workspace-access.js';
 
 type SessionGate = (
   headers: Headers,
@@ -216,16 +220,16 @@ function replayLots(
 
 async function loadPortfolioTrades(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   portfolioId: string,
 ): Promise<TradeReplayRow[]> {
   const trades = await database.query<TradeReplayRow>(
     `SELECT id, "securityId", kind, "tradeOn", "quantityScale", "cashAmountMinor",
             "splitNumerator", "splitDenominator", "createdAt"
      FROM "investment_transaction"
-     WHERE "userId" = $1 AND "portfolioId" = $2
+     WHERE "workspaceId" = $1 AND "portfolioId" = $2
      ORDER BY "tradeOn", "createdAt", id`,
-    [userId, portfolioId],
+    [workspaceId, portfolioId],
   );
   return trades.rows;
 }
@@ -233,6 +237,7 @@ async function loadPortfolioTrades(
 async function valuePortfolioAsOf(
   database: Pool,
   userId: string,
+  workspaceId: string,
   quoteCurrency: string,
   asOf: string,
   trades: TradeReplayRow[],
@@ -247,8 +252,8 @@ async function valuePortfolioAsOf(
     recordedAt: Date | string;
   }>(
     `SELECT "securityId", "effectiveOn", numerator, denominator, currency, source, "recordedAt"
-     FROM "security_price" WHERE "userId" = $1`,
-    [userId],
+     FROM "security_price" WHERE "workspaceId" = $1`,
+    [workspaceId],
   );
   const datedPrices: DatedSecurityPrice[] = prices.rows.map((row) => ({
     securityId: row.securityId,
@@ -372,22 +377,37 @@ async function audit(
   action: string,
   entityType: string,
   entityId: string,
+  workspaceId?: string,
 ): Promise<void> {
+  const scopedWorkspaceId = await workspaceIdForActor(
+    database,
+    userId,
+    workspaceId,
+  );
   await database.query(
-    `INSERT INTO "audit_event" (id, "userId", actor, action, "entityType", "entityId")
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [crypto.randomUUID(), userId, userId, action, entityType, entityId],
+    `INSERT INTO "audit_event" (id, "userId", "workspaceId", actor, action, "entityType", "entityId")
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      crypto.randomUUID(),
+      userId,
+      scopedWorkspaceId,
+      userId,
+      action,
+      entityType,
+      entityId,
+    ],
   );
 }
 
 async function ensureInvestmentAccounts(
   database: Queryable,
   userId: string,
+  workspaceId: string,
 ): Promise<Record<(typeof INVESTMENT_SYSTEM_ACCOUNTS)[number]['key'], string>> {
-  await ensureSystemAccounts(database as Pool, userId);
+  await ensureSystemAccounts(database as Pool, userId, workspaceId);
   const existing = await database.query<{ id: string; systemKey: string }>(
-    'SELECT id, "systemKey" FROM "ledger_account" WHERE "userId" = $1 AND system = true',
-    [userId],
+    'SELECT id, "systemKey" FROM "ledger_account" WHERE "workspaceId" = $1 AND system = true',
+    [workspaceId],
   );
   const byKey = new Map(
     existing.rows.map((row) => [row.systemKey, row.id] as const),
@@ -398,8 +418,8 @@ async function ensureInvestmentAccounts(
     }
     const id = crypto.randomUUID();
     await database.query(
-      'INSERT INTO "ledger_account" (id, "userId", name, type, system, "systemKey") VALUES ($1, $2, $3, $4, true, $5)',
-      [id, userId, account.name, account.type, account.key],
+      'INSERT INTO "ledger_account" (id, "userId", "workspaceId", name, type, system, "systemKey") VALUES ($1, $2, $3, $4, $5, true, $6)',
+      [id, userId, workspaceId, account.name, account.type, account.key],
     );
     byKey.set(account.key, id);
   }
@@ -413,7 +433,7 @@ async function ensureInvestmentAccounts(
 
 async function loadLots(
   database: Queryable,
-  userId: string,
+  workspaceId: string,
   portfolioId: string,
   securityId: string,
 ): Promise<HoldingLot[]> {
@@ -424,10 +444,10 @@ async function loadLots(
   }>(
     `SELECT id, "remainingQuantityScale", "remainingCostMinor"
      FROM "holding_lot"
-     WHERE "userId" = $1 AND "portfolioId" = $2 AND "securityId" = $3
+     WHERE "workspaceId" = $1 AND "portfolioId" = $2 AND "securityId" = $3
        AND "remainingQuantityScale" > 0
      ORDER BY "openedOn", "id"`,
-    [userId, portfolioId, securityId],
+    [workspaceId, portfolioId, securityId],
   );
   return rows.rows.map((row) => ({
     id: row.id,
@@ -438,7 +458,7 @@ async function loadLots(
 
 async function persistLots(
   database: Queryable,
-  userId: string,
+  workspaceId: string,
   lots: HoldingLot[],
   consumedIds: string[],
 ): Promise<void> {
@@ -446,16 +466,16 @@ async function persistLots(
     await database.query(
       `UPDATE "holding_lot"
        SET "remainingQuantityScale" = 0, "remainingCostMinor" = 0
-       WHERE id = $1 AND "userId" = $2`,
-      [id, userId],
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [id, workspaceId],
     );
   }
   for (const lot of lots) {
     await database.query(
       `UPDATE "holding_lot"
        SET "remainingQuantityScale" = $1, "remainingCostMinor" = $2
-       WHERE id = $3 AND "userId" = $4`,
-      [lot.remainingQuantityScale, lot.remainingCostMinor, lot.id, userId],
+       WHERE id = $3 AND "workspaceId" = $4`,
+      [lot.remainingQuantityScale, lot.remainingCostMinor, lot.id, workspaceId],
     );
   }
 }
@@ -492,7 +512,9 @@ export async function loadOwnerHoldings(
   userId: string,
   portfolioId: string,
   asOfQuery?: string,
+  workspaceId?: string,
 ) {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const asOf =
     asOfQuery ??
     new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(
@@ -503,16 +525,17 @@ export async function loadOwnerHoldings(
     settlementAccountId: string;
   }>(
     `SELECT "quoteCurrency", "settlementAccountId"
-     FROM "investment_portfolio" WHERE id = $1 AND "userId" = $2`,
-    [portfolioId, userId],
+     FROM "investment_portfolio" WHERE id = $1 AND "workspaceId" = $2`,
+    [portfolioId, workspaceId],
   );
   if (!portfolio.rows[0]) {
     return null;
   }
-  const trades = await loadPortfolioTrades(database, userId, portfolioId);
+  const trades = await loadPortfolioTrades(database, workspaceId, portfolioId);
   const valued = await valuePortfolioAsOf(
     database,
     userId,
+    workspaceId,
     portfolio.rows[0].quoteCurrency,
     asOf,
     trades,
@@ -522,8 +545,8 @@ export async function loadOwnerHoldings(
      FROM "financial_account" fa
      JOIN "posting" p ON p."ledgerAccountId" = fa."ledgerAccountId"
      JOIN "journal_entry" j ON j.id = p."journalId"
-     WHERE fa.id = $1 AND fa."userId" = $2 AND j.status = 'posted'`,
-    [portfolio.rows[0].settlementAccountId, userId],
+     WHERE fa.id = $1 AND fa."workspaceId" = $2 AND j.status = 'posted'`,
+    [portfolio.rows[0].settlementAccountId, workspaceId],
   );
   return {
     asOf,
@@ -537,16 +560,18 @@ export async function loadOwnerReturns(
   database: Pool,
   userId: string,
   portfolioId: string,
+  workspaceId?: string,
 ) {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const portfolio = await database.query<{ quoteCurrency: string }>(
     `SELECT "quoteCurrency"
-     FROM "investment_portfolio" WHERE id = $1 AND "userId" = $2`,
-    [portfolioId, userId],
+     FROM "investment_portfolio" WHERE id = $1 AND "workspaceId" = $2`,
+    [portfolioId, workspaceId],
   );
   if (!portfolio.rows[0]) {
     return null;
   }
-  const trades = await loadPortfolioTrades(database, userId, portfolioId);
+  const trades = await loadPortfolioTrades(database, workspaceId, portfolioId);
   if (trades.length === 0) {
     return {
       twr: { status: 'unavailable' as const },
@@ -575,6 +600,7 @@ export async function loadOwnerReturns(
     const valued = await valuePortfolioAsOf(
       database,
       userId,
+      workspaceId,
       portfolio.rows[0].quoteCurrency,
       on,
       trades,
@@ -591,6 +617,7 @@ export async function loadOwnerReturns(
   const current = await valuePortfolioAsOf(
     database,
     userId,
+    workspaceId,
     portfolio.rows[0].quoteCurrency,
     today,
     trades,
@@ -609,43 +636,45 @@ export async function loadOwnerReturns(
 export async function loadOwnerInvestmentsExport(
   database: Pool,
   userId: string,
+  workspaceId?: string,
 ) {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const portfolios = await database.query(
     `SELECT id, name, "quoteCurrency", "settlementAccountId", "investmentAccountId", archived
-     FROM "investment_portfolio" WHERE "userId" = $1 ORDER BY "createdAt"`,
-    [userId],
+     FROM "investment_portfolio" WHERE "workspaceId" = $1 ORDER BY "createdAt"`,
+    [workspaceId],
   );
   const securities = await database.query(
     `SELECT id, name, ticker, "quoteCurrency", "quantityScale"
-     FROM "security" WHERE "userId" = $1 ORDER BY "createdAt"`,
-    [userId],
+     FROM "security" WHERE "workspaceId" = $1 ORDER BY "createdAt"`,
+    [workspaceId],
   );
   const prices = await database.query(
     `SELECT id, "securityId", "effectiveOn", numerator, denominator, currency, source, "recordedAt"
-     FROM "security_price" WHERE "userId" = $1 ORDER BY "effectiveOn", "recordedAt"`,
-    [userId],
+     FROM "security_price" WHERE "workspaceId" = $1 ORDER BY "effectiveOn", "recordedAt"`,
+    [workspaceId],
   );
   const transactions = await database.query(
     `SELECT id, "portfolioId", "securityId", kind, "tradeOn", "quantityScale",
             "cashAmountMinor", currency, "splitNumerator", "splitDenominator", "journalId"
-     FROM "investment_transaction" WHERE "userId" = $1 ORDER BY "tradeOn", "createdAt"`,
-    [userId],
+     FROM "investment_transaction" WHERE "workspaceId" = $1 ORDER BY "tradeOn", "createdAt"`,
+    [workspaceId],
   );
   const lots = await database.query(
     `SELECT id, "portfolioId", "securityId", "openedByTransactionId",
             "originalQuantityScale", "remainingQuantityScale", "remainingCostMinor",
             currency, "openedOn"
-     FROM "holding_lot" WHERE "userId" = $1 ORDER BY "openedOn"`,
-    [userId],
+     FROM "holding_lot" WHERE "workspaceId" = $1 ORDER BY "openedOn"`,
+    [workspaceId],
   );
   const series = await database.query(
-    `SELECT id, name FROM "benchmark_series" WHERE "userId" = $1 ORDER BY "createdAt"`,
-    [userId],
+    `SELECT id, name FROM "benchmark_series" WHERE "workspaceId" = $1 ORDER BY "createdAt"`,
+    [workspaceId],
   );
   const points = await database.query(
     `SELECT id, "seriesId", "effectiveOn", value
-     FROM "benchmark_point" WHERE "userId" = $1 ORDER BY "effectiveOn"`,
-    [userId],
+     FROM "benchmark_point" WHERE "workspaceId" = $1 ORDER BY "effectiveOn"`,
+    [workspaceId],
   );
   return {
     investmentPortfolios: portfolios.rows,
@@ -690,6 +719,16 @@ export function registerInvestmentsRoutes(
 ) {
   const { database, requireEnrolledSession } = deps;
 
+  async function scoped(headers: Headers, userId: string, write = false) {
+    return requireWorkspaceAccess(
+      database,
+      headers,
+      userId,
+      jsonError('unavailable', 'Persistence is unavailable', 503),
+      write,
+    );
+  }
+
   app.get('/api/investments/portfolios', async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
@@ -698,10 +737,19 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const rows = await database.query(
       `SELECT id, name, "quoteCurrency", "settlementAccountId", archived
-       FROM "investment_portfolio" WHERE "userId" = $1 ORDER BY "createdAt"`,
-      [result.session.user.id],
+       FROM "investment_portfolio" WHERE "workspaceId" = $1 ORDER BY "createdAt"`,
+      [workspaceId],
     );
     return c.json({ portfolios: rows.rows });
   });
@@ -714,6 +762,15 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = portfolioCreateSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid', 'Portfolio details are invalid', 400);
@@ -730,8 +787,8 @@ export function registerInvestmentsRoutes(
       currency: string;
     }>(
       `SELECT id, kind, currency FROM "financial_account"
-       WHERE id = $1 AND "userId" = $2`,
-      [parsed.data.settlementAccountId, userId],
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [parsed.data.settlementAccountId, workspaceId],
     );
     const account = settlement.rows[0];
     if (!account || (account.kind !== 'cash' && account.kind !== 'bank')) {
@@ -748,18 +805,33 @@ export function registerInvestmentsRoutes(
         400,
       );
     }
-    await ensureInvestmentAccounts(database, userId);
+    await ensureInvestmentAccounts(database, userId, workspaceId);
     const investmentAccountId = crypto.randomUUID();
     await database.query(
-      'INSERT INTO "ledger_account" (id, "userId", name, type, system, currency) VALUES ($1, $2, $3, $4, false, $5)',
-      [investmentAccountId, userId, 'Portfolio holdings', 'asset', currency],
+      'INSERT INTO "ledger_account" (id, "userId", "workspaceId", name, type, system, currency) VALUES ($1, $2, $3, $4, $5, false, $6)',
+      [
+        investmentAccountId,
+        userId,
+        workspaceId,
+        'Portfolio holdings',
+        'asset',
+        currency,
+      ],
     );
     const id = crypto.randomUUID();
     await database.query(
       `INSERT INTO "investment_portfolio"
-        (id, "userId", name, "quoteCurrency", "settlementAccountId", "investmentAccountId")
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, userId, parsed.data.name, currency, account.id, investmentAccountId],
+        (id, "userId", "workspaceId", name, "quoteCurrency", "settlementAccountId", "investmentAccountId")
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        id,
+        userId,
+        workspaceId,
+        parsed.data.name,
+        currency,
+        account.id,
+        investmentAccountId,
+      ],
     );
     await audit(
       database,
@@ -767,6 +839,7 @@ export function registerInvestmentsRoutes(
       'investments.portfolio.create',
       'portfolio',
       id,
+      workspaceId,
     );
     return c.json({
       id,
@@ -784,10 +857,19 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const rows = await database.query(
       `SELECT id, name, ticker, "quoteCurrency", "quantityScale"
-       FROM "security" WHERE "userId" = $1 ORDER BY "createdAt"`,
-      [result.session.user.id],
+       FROM "security" WHERE "workspaceId" = $1 ORDER BY "createdAt"`,
+      [workspaceId],
     );
     return c.json({ securities: rows.rows });
   });
@@ -800,6 +882,15 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = securityCreateSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid', 'Security details are invalid', 400);
@@ -813,9 +904,16 @@ export function registerInvestmentsRoutes(
     const id = crypto.randomUUID();
     try {
       await database.query(
-        `INSERT INTO "security" (id, "userId", name, ticker, "quoteCurrency")
-         VALUES ($1, $2, $3, $4, $5)`,
-        [id, userId, parsed.data.name, parsed.data.ticker ?? null, currency],
+        `INSERT INTO "security" (id, "userId", "workspaceId", name, ticker, "quoteCurrency")
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          id,
+          userId,
+          workspaceId,
+          parsed.data.name,
+          parsed.data.ticker ?? null,
+          currency,
+        ],
       );
     } catch {
       return jsonError('conflict', 'Ticker is already in use', 409);
@@ -826,6 +924,7 @@ export function registerInvestmentsRoutes(
       'investments.security.create',
       'security',
       id,
+      workspaceId,
     );
     return c.json({
       id,
@@ -844,6 +943,15 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = priceCreateSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid', 'Price details are invalid', 400);
@@ -853,8 +961,8 @@ export function registerInvestmentsRoutes(
       id: string;
       quoteCurrency: string;
     }>(
-      'SELECT id, "quoteCurrency" FROM "security" WHERE id = $1 AND "userId" = $2',
-      [parsed.data.securityId, userId],
+      'SELECT id, "quoteCurrency" FROM "security" WHERE id = $1 AND "workspaceId" = $2',
+      [parsed.data.securityId, workspaceId],
     );
     const row = security.rows[0];
     if (!row) {
@@ -869,11 +977,12 @@ export function registerInvestmentsRoutes(
     const id = crypto.randomUUID();
     await database.query(
       `INSERT INTO "security_price"
-        (id, "userId", "securityId", "effectiveOn", numerator, denominator, currency, source)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual')`,
+        (id, "userId", "workspaceId", "securityId", "effectiveOn", numerator, denominator, currency, source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'manual')`,
       [
         id,
         userId,
+        workspaceId,
         row.id,
         parsed.data.effectiveOn,
         ratio.numerator,
@@ -881,7 +990,14 @@ export function registerInvestmentsRoutes(
         ratio.currency,
       ],
     );
-    await audit(database, userId, 'investments.price.create', 'price', id);
+    await audit(
+      database,
+      userId,
+      'investments.price.create',
+      'price',
+      id,
+      workspaceId,
+    );
     return c.json({
       id,
       securityId: row.id,
@@ -901,6 +1017,15 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = csvSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid', 'Price CSV is invalid', 400);
@@ -920,8 +1045,8 @@ export function registerInvestmentsRoutes(
       ticker: string | null;
       quoteCurrency: string;
     }>(
-      'SELECT id, ticker, "quoteCurrency" FROM "security" WHERE "userId" = $1',
-      [result.session.user.id],
+      'SELECT id, ticker, "quoteCurrency" FROM "security" WHERE "workspaceId" = $1',
+      [workspaceId],
     );
     const byTicker = new Map(
       securities.rows
@@ -957,6 +1082,15 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = csvSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid', 'Price CSV is invalid', 400);
@@ -998,24 +1132,25 @@ export function registerInvestmentsRoutes(
       }
       const duplicate = await database.query(
         `SELECT id FROM "security_price"
-         WHERE "userId" = $1 AND "securityId" = $2 AND "effectiveOn" = $3 AND source = 'csv_import'`,
-        [userId, row.securityId, row.effectiveOn],
+         WHERE "workspaceId" = $1 AND "securityId" = $2 AND "effectiveOn" = $3 AND source = 'csv_import'`,
+        [workspaceId, row.securityId, row.effectiveOn],
       );
       if (duplicate.rows[0]) {
         skipped += 1;
         continue;
       }
       const security = await database.query<{ quoteCurrency: string }>(
-        'SELECT "quoteCurrency" FROM "security" WHERE id = $1 AND "userId" = $2',
-        [row.securityId, userId],
+        'SELECT "quoteCurrency" FROM "security" WHERE id = $1 AND "workspaceId" = $2',
+        [row.securityId, workspaceId],
       );
       await database.query(
         `INSERT INTO "security_price"
-          (id, "userId", "securityId", "effectiveOn", numerator, denominator, currency, source)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'csv_import')`,
+          (id, "userId", "workspaceId", "securityId", "effectiveOn", numerator, denominator, currency, source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'csv_import')`,
         [
           crypto.randomUUID(),
           userId,
+          workspaceId,
           row.securityId,
           row.effectiveOn,
           row.numerator,
@@ -1025,7 +1160,14 @@ export function registerInvestmentsRoutes(
       );
       inserted += 1;
     }
-    await audit(database, userId, 'investments.price.import', 'price', userId);
+    await audit(
+      database,
+      userId,
+      'investments.price.import',
+      'price',
+      userId,
+      workspaceId,
+    );
     return c.json({ inserted, skipped, unknownTickers: unknown });
   });
 
@@ -1037,6 +1179,15 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = tradeSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid', 'Trade details are invalid', 400);
@@ -1049,8 +1200,8 @@ export function registerInvestmentsRoutes(
       investmentAccountId: string;
     }>(
       `SELECT id, "quoteCurrency", "settlementAccountId", "investmentAccountId"
-       FROM "investment_portfolio" WHERE id = $1 AND "userId" = $2`,
-      [parsed.data.portfolioId, userId],
+       FROM "investment_portfolio" WHERE id = $1 AND "workspaceId" = $2`,
+      [parsed.data.portfolioId, workspaceId],
     );
     const book = portfolio.rows[0];
     if (!book) {
@@ -1061,8 +1212,8 @@ export function registerInvestmentsRoutes(
       currency: string;
     }>(
       `SELECT "ledgerAccountId", currency FROM "financial_account"
-       WHERE id = $1 AND "userId" = $2`,
-      [book.settlementAccountId, userId],
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [book.settlementAccountId, workspaceId],
     );
     const cash = settlement.rows[0];
     if (!cash) {
@@ -1072,7 +1223,11 @@ export function registerInvestmentsRoutes(
     const client = await database.connect();
     try {
       await client.query('BEGIN');
-      const accounts = await ensureInvestmentAccounts(client, userId);
+      const accounts = await ensureInvestmentAccounts(
+        client,
+        userId,
+        workspaceId,
+      );
       const tradeId = crypto.randomUUID();
       let journalId: string | null = null;
       let quantityScale = 0;
@@ -1099,6 +1254,7 @@ export function registerInvestmentsRoutes(
         });
         const posted = await persistPostedJournal(client, {
           userId,
+          workspaceId,
           journal,
           source: 'investment_fee',
           transactions: [
@@ -1123,8 +1279,8 @@ export function registerInvestmentsRoutes(
           id: string;
           quoteCurrency: string;
         }>(
-          'SELECT id, "quoteCurrency" FROM "security" WHERE id = $1 AND "userId" = $2',
-          [parsed.data.securityId, userId],
+          'SELECT id, "quoteCurrency" FROM "security" WHERE id = $1 AND "workspaceId" = $2',
+          [parsed.data.securityId, workspaceId],
         );
         if (!security.rows[0]) {
           throw new Error('Security not found');
@@ -1139,7 +1295,7 @@ export function registerInvestmentsRoutes(
           }
           const lots = await loadLots(
             client,
-            userId,
+            workspaceId,
             book.id,
             parsed.data.securityId,
           );
@@ -1148,7 +1304,7 @@ export function registerInvestmentsRoutes(
             parsed.data.splitNumerator,
             parsed.data.splitDenominator,
           );
-          await persistLots(client, userId, split, []);
+          await persistLots(client, workspaceId, split, []);
         } else {
           if (!parsed.data.quantity && parsed.data.kind !== 'dividend') {
             throw new Error('Quantity is required');
@@ -1176,6 +1332,7 @@ export function registerInvestmentsRoutes(
             });
             const posted = await persistPostedJournal(client, {
               userId,
+              workspaceId,
               journal,
               source: 'investment_buy',
               transactions: [
@@ -1194,12 +1351,13 @@ export function registerInvestmentsRoutes(
             journalId = posted.journalId;
             await client.query(
               `INSERT INTO "investment_transaction"
-                (id, "userId", "portfolioId", "securityId", kind, "tradeOn",
+                (id, "userId", "workspaceId", "portfolioId", "securityId", kind, "tradeOn",
                  "quantityScale", "cashAmountMinor", currency, "journalId")
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
               [
                 tradeId,
                 userId,
+                workspaceId,
                 book.id,
                 parsed.data.securityId,
                 'buy',
@@ -1212,13 +1370,14 @@ export function registerInvestmentsRoutes(
             );
             await client.query(
               `INSERT INTO "holding_lot"
-                (id, "userId", "portfolioId", "securityId", "openedByTransactionId",
+                (id, "userId", "workspaceId", "portfolioId", "securityId", "openedByTransactionId",
                  "originalQuantityScale", "remainingQuantityScale", "remainingCostMinor",
                  currency, "openedOn")
-               VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9)`,
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10)`,
               [
                 crypto.randomUUID(),
                 userId,
+                workspaceId,
                 book.id,
                 parsed.data.securityId,
                 tradeId,
@@ -1231,7 +1390,7 @@ export function registerInvestmentsRoutes(
           } else if (parsed.data.kind === 'sell') {
             const lots = await loadLots(
               client,
-              userId,
+              workspaceId,
               book.id,
               parsed.data.securityId,
             );
@@ -1254,6 +1413,7 @@ export function registerInvestmentsRoutes(
             });
             const posted = await persistPostedJournal(client, {
               userId,
+              workspaceId,
               journal,
               source: 'investment_sell',
               transactions: [
@@ -1270,7 +1430,7 @@ export function registerInvestmentsRoutes(
               ...(snapshot ? { snapshot } : {}),
             });
             journalId = posted.journalId;
-            await persistLots(client, userId, consumed.lots, consumedIds);
+            await persistLots(client, workspaceId, consumed.lots, consumedIds);
           } else if (parsed.data.kind === 'dividend') {
             const journal = buildInvestmentDividendJournal({
               date: parsed.data.tradeOn,
@@ -1282,6 +1442,7 @@ export function registerInvestmentsRoutes(
             });
             const posted = await persistPostedJournal(client, {
               userId,
+              workspaceId,
               journal,
               source: 'investment_dividend',
               transactions: [
@@ -1305,13 +1466,14 @@ export function registerInvestmentsRoutes(
       if (parsed.data.kind !== 'buy') {
         await client.query(
           `INSERT INTO "investment_transaction"
-            (id, "userId", "portfolioId", "securityId", kind, "tradeOn",
+            (id, "userId", "workspaceId", "portfolioId", "securityId", kind, "tradeOn",
              "quantityScale", "cashAmountMinor", currency, "splitNumerator",
              "splitDenominator", "journalId")
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
           [
             tradeId,
             userId,
+            workspaceId,
             book.id,
             parsed.data.securityId ?? null,
             parsed.data.kind,
@@ -1332,6 +1494,7 @@ export function registerInvestmentsRoutes(
         `investments.${parsed.data.kind}`,
         'investment_transaction',
         tradeId,
+        workspaceId,
       );
       await client.query('COMMIT');
       return c.json({ id: tradeId, journalId, kind: parsed.data.kind });
@@ -1354,6 +1517,15 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const portfolioId = c.req.query('portfolioId');
     if (!portfolioId) {
       return jsonError('invalid', 'Portfolio is required', 400);
@@ -1363,6 +1535,7 @@ export function registerInvestmentsRoutes(
       result.session.user.id,
       portfolioId,
       c.req.query('asOf'),
+      workspaceId,
     );
     if (!loaded) {
       return jsonError('not_found', 'Portfolio not found', 404);
@@ -1378,6 +1551,15 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const portfolioId = c.req.query('portfolioId');
     if (!portfolioId) {
       return jsonError('invalid', 'Portfolio is required', 400);
@@ -1386,6 +1568,7 @@ export function registerInvestmentsRoutes(
       database,
       result.session.user.id,
       portfolioId,
+      workspaceId,
     );
     if (!loaded) {
       return jsonError('not_found', 'Portfolio not found', 404);
@@ -1401,9 +1584,19 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const exported = await loadOwnerInvestmentsExport(
       database,
       result.session.user.id,
+      workspaceId,
     );
     return c.json({
       benchmarks: exported.benchmarkSeries.map((series) => ({
@@ -1426,6 +1619,15 @@ export function registerInvestmentsRoutes(
     if (!database) {
       return jsonError('unavailable', 'Persistence is unavailable', 503);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = benchmarkCreateSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid', 'Benchmark details are invalid', 400);
@@ -1433,14 +1635,21 @@ export function registerInvestmentsRoutes(
     const userId = result.session.user.id;
     const id = crypto.randomUUID();
     await database.query(
-      'INSERT INTO "benchmark_series" (id, "userId", name) VALUES ($1, $2, $3)',
-      [id, userId, parsed.data.name],
+      'INSERT INTO "benchmark_series" (id, "userId", "workspaceId", name) VALUES ($1, $2, $3, $4)',
+      [id, userId, workspaceId, parsed.data.name],
     );
     for (const point of parsed.data.points) {
       await database.query(
-        `INSERT INTO "benchmark_point" (id, "userId", "seriesId", "effectiveOn", value)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [crypto.randomUUID(), userId, id, point.effectiveOn, point.value],
+        `INSERT INTO "benchmark_point" (id, "userId", "workspaceId", "seriesId", "effectiveOn", value)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          crypto.randomUUID(),
+          userId,
+          workspaceId,
+          id,
+          point.effectiveOn,
+          point.value,
+        ],
       );
     }
     await audit(
@@ -1449,6 +1658,7 @@ export function registerInvestmentsRoutes(
       'investments.benchmark.create',
       'benchmark',
       id,
+      workspaceId,
     );
     return c.json({
       id,

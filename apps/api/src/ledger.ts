@@ -22,6 +22,10 @@ import type { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { jsonError } from './errors.js';
+import {
+  resolveWorkspaceAccess,
+  workspaceIdForActor,
+} from './workspace-access.js';
 
 const SYSTEM_ACCOUNTS = [
   {
@@ -210,7 +214,7 @@ function serializeAccount(row: AccountRow) {
 
 async function serializeTransactionsWithTags(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   rows: Array<{
     id: string;
     journalId: string;
@@ -232,8 +236,8 @@ async function serializeTransactionsWithTags(
     `SELECT tt."transactionId", tt."tagId"
      FROM "transaction_tag" tt
      INNER JOIN "ledger_transaction" t ON t.id = tt."transactionId"
-     WHERE t."userId" = $1`,
-    [userId],
+     WHERE t."workspaceId" = $1`,
+    [workspaceId],
   );
   return rows.map((row) => ({
     id: row.id,
@@ -270,10 +274,16 @@ function serializeCategory(row: CategoryRow) {
 export async function ensureSystemAccounts(
   database: Pool,
   userId: string,
+  workspaceId?: string,
 ): Promise<void> {
+  const scopedWorkspaceId = await workspaceIdForActor(
+    database,
+    userId,
+    workspaceId,
+  );
   const existing = await database.query<{ systemKey: string }>(
-    'SELECT "systemKey" FROM "ledger_account" WHERE "userId" = $1 AND system = true',
-    [userId],
+    'SELECT "systemKey" FROM "ledger_account" WHERE "workspaceId" = $1 AND system = true',
+    [scopedWorkspaceId],
   );
   const present = new Set(existing.rows.map((row) => row.systemKey));
 
@@ -282,13 +292,20 @@ export async function ensureSystemAccounts(
       continue;
     }
     await database.query(
-      'INSERT INTO "ledger_account" (id, "userId", name, type, system, "systemKey") VALUES ($1, $2, $3, $4, true, $5)',
-      [crypto.randomUUID(), userId, account.name, account.type, account.key],
+      'INSERT INTO "ledger_account" (id, "userId", "workspaceId", name, type, system, "systemKey") VALUES ($1, $2, $3, $4, $5, true, $6)',
+      [
+        crypto.randomUUID(),
+        userId,
+        scopedWorkspaceId,
+        account.name,
+        account.type,
+        account.key,
+      ],
     );
   }
 }
 
-async function listAccounts(database: Pool, userId: string) {
+async function listAccounts(database: Pool, workspaceId: string) {
   const result = await database.query<AccountRow>(
     `SELECT
         fa.id,
@@ -314,19 +331,19 @@ async function listAccounts(database: Pool, userId: string) {
           SELECT 1 FROM "journal_entry" journal
           WHERE journal.id = posted."journalId"
             AND journal.status = 'posted'
-            AND journal."userId" = fa."userId"
+            AND journal."workspaceId" = fa."workspaceId"
         )
-      WHERE fa."userId" = $1
+      WHERE fa."workspaceId" = $1
       GROUP BY fa.id, fa.name, fa.kind, fa.currency, fa."ledgerAccountId", fa.archived
       ORDER BY fa.name`,
-    [userId],
+    [workspaceId],
   );
   return result.rows.map(serializeAccount);
 }
 
 async function clearedAccountTotal(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   accountId: string,
   statementDate: string,
 ): Promise<number> {
@@ -344,7 +361,7 @@ async function clearedAccountTotal(
       JOIN "ledger_account" la ON la.id = fa."ledgerAccountId"
       LEFT JOIN "ledger_transaction" t
         ON t."financialAccountId" = fa.id
-        AND t."userId" = fa."userId"
+        AND t."workspaceId" = fa."workspaceId"
         AND t.cleared = true
         AND t.reversed = false
       LEFT JOIN "journal_entry" journal
@@ -354,27 +371,27 @@ async function clearedAccountTotal(
       LEFT JOIN "posting" posted
         ON posted."journalId" = journal.id
         AND posted."ledgerAccountId" = la.id
-      WHERE fa.id = $1 AND fa."userId" = $2`,
-    [accountId, userId, statementDate],
+      WHERE fa.id = $1 AND fa."workspaceId" = $2`,
+    [accountId, workspaceId, statementDate],
   );
   return asSafeInteger(result.rows[0]?.total ?? 0);
 }
 
 async function loadFinancialAccount(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   accountId: string,
 ): Promise<FinancialAccountRecord | undefined> {
   const account = await database.query<FinancialAccountRecord>(
-    'SELECT id, kind, currency, "ledgerAccountId" FROM "financial_account" WHERE id = $1 AND "userId" = $2',
-    [accountId, userId],
+    'SELECT id, kind, currency, "ledgerAccountId" FROM "financial_account" WHERE id = $1 AND "workspaceId" = $2',
+    [accountId, workspaceId],
   );
   return account.rows[0];
 }
 
 async function loadCategoryAccount(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   categoryId: string,
   kind: 'income' | 'expense',
 ): Promise<string | undefined> {
@@ -382,8 +399,8 @@ async function loadCategoryAccount(
     kind: string;
     ledgerAccountId: string;
   }>(
-    'SELECT kind, "ledgerAccountId" FROM "category" WHERE id = $1 AND "userId" = $2',
-    [categoryId, userId],
+    'SELECT kind, "ledgerAccountId" FROM "category" WHERE id = $1 AND "workspaceId" = $2',
+    [categoryId, workspaceId],
   );
   if (!category.rows[0] || category.rows[0].kind !== kind) {
     return undefined;
@@ -393,12 +410,12 @@ async function loadCategoryAccount(
 
 async function loadSystemAccountId(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   systemKey: string,
 ): Promise<string | undefined> {
   const system = await database.query<{ id: string }>(
-    'SELECT id FROM "ledger_account" WHERE "userId" = $1 AND "systemKey" = $2',
-    [userId, systemKey],
+    'SELECT id FROM "ledger_account" WHERE "workspaceId" = $1 AND "systemKey" = $2',
+    [workspaceId, systemKey],
   );
   return system.rows[0]?.id;
 }
@@ -451,21 +468,28 @@ export async function persistPostedJournal(
   client: Queryable,
   input: {
     userId: string;
+    workspaceId?: string;
     journal: JournalDraft;
     source: string;
     transactions: TransactionInsert[];
     snapshot?: ConversionSnapshot;
   },
 ): Promise<{ journalId: string; transactionIds: string[] }> {
+  const workspaceId = await workspaceIdForActor(
+    client,
+    input.userId,
+    input.workspaceId,
+  );
   const journalId = crypto.randomUUID();
   await client.query(
     `INSERT INTO "journal_entry" (
-        id, "userId", date, status, source, memo,
+        id, "userId", "workspaceId", date, status, source, memo,
         "fxBaseCurrency", "fxQuoteCurrency", "fxNumerator", "fxDenominator", "fxSource", "fxEffectiveOn"
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
     [
       journalId,
       input.userId,
+      workspaceId,
       input.journal.date,
       'posted',
       input.source,
@@ -498,13 +522,14 @@ export async function persistPostedJournal(
     transactionIds.push(transactionId);
     await client.query(
       `INSERT INTO "ledger_transaction"
-        (id, "userId", "journalId", "financialAccountId", payee, notes,
+        (id, "userId", "workspaceId", "journalId", "financialAccountId", payee, notes,
          "originalAmountMinor", "originalCurrency", "categoryId", "transferId",
          "importBatchId", "importFingerprint", "rawDescription")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
       [
         transactionId,
         input.userId,
+        workspaceId,
         journalId,
         transaction.financialAccountId,
         transaction.payee,
@@ -533,6 +558,7 @@ export async function persistPostedJournal(
   }
   await writeAuditEvent(client, {
     userId: input.userId,
+    workspaceId,
     action:
       input.source === 'reversal' ? 'transaction.reverse' : 'transaction.post',
     entityType: 'journal_entry',
@@ -545,16 +571,23 @@ async function writeAuditEvent(
   client: Queryable,
   input: {
     userId: string;
+    workspaceId?: string;
     action: string;
     entityType: string;
     entityId: string;
   },
 ): Promise<void> {
+  const workspaceId = await workspaceIdForActor(
+    client,
+    input.userId,
+    input.workspaceId,
+  );
   await client.query(
-    'INSERT INTO "audit_event" (id, "userId", actor, action, "entityType", "entityId") VALUES ($1, $2, $3, $4, $5, $6)',
+    'INSERT INTO "audit_event" (id, "userId", "workspaceId", actor, action, "entityType", "entityId") VALUES ($1, $2, $3, $4, $5, $6, $7)',
     [
       crypto.randomUUID(),
       input.userId,
+      workspaceId,
       input.userId,
       input.action,
       input.entityType,
@@ -563,21 +596,30 @@ async function writeAuditEvent(
   );
 }
 
-export async function loadOwnerLedgerExport(database: Pool, userId: string) {
+export async function loadOwnerLedgerExport(
+  database: Pool,
+  userId: string,
+  workspaceId?: string,
+) {
+  const scopedWorkspaceId = await workspaceIdForActor(
+    database,
+    userId,
+    workspaceId,
+  );
   const ledgerAccounts = await database.query(
     `SELECT id, name, type, system, "systemKey", currency, archived, "createdAt"
-     FROM "ledger_account" WHERE "userId" = $1 ORDER BY "createdAt", id`,
-    [userId],
+     FROM "ledger_account" WHERE "workspaceId" = $1 ORDER BY "createdAt", id`,
+    [scopedWorkspaceId],
   );
   const financialAccounts = await database.query(
     `SELECT id, name, kind, currency, "ledgerAccountId", archived, "createdAt"
-     FROM "financial_account" WHERE "userId" = $1 ORDER BY "createdAt", id`,
-    [userId],
+     FROM "financial_account" WHERE "workspaceId" = $1 ORDER BY "createdAt", id`,
+    [scopedWorkspaceId],
   );
   const categories = await database.query(
     `SELECT id, name, kind, "parentId", "ledgerAccountId", archived, "createdAt"
-     FROM "category" WHERE "userId" = $1 ORDER BY name, id`,
-    [userId],
+     FROM "category" WHERE "workspaceId" = $1 ORDER BY name, id`,
+    [scopedWorkspaceId],
   );
   const journals = await database.query<{
     id: string;
@@ -598,8 +640,8 @@ export async function loadOwnerLedgerExport(database: Pool, userId: string) {
             "fxBaseCurrency", "fxQuoteCurrency", "fxNumerator", "fxDenominator",
             "fxSource", "fxEffectiveOn"::text AS "fxEffectiveOn",
             "reversedByJournalId", "createdAt"
-     FROM "journal_entry" WHERE "userId" = $1 ORDER BY date, "createdAt", id`,
-    [userId],
+     FROM "journal_entry" WHERE "workspaceId" = $1 ORDER BY date, "createdAt", id`,
+    [scopedWorkspaceId],
   );
   const postings = await database.query<{
     id: string;
@@ -612,9 +654,9 @@ export async function loadOwnerLedgerExport(database: Pool, userId: string) {
     `SELECT p.id, p."journalId", p."ledgerAccountId", p.direction, p."amountMinor", p.currency
      FROM posting p
      INNER JOIN "journal_entry" j ON j.id = p."journalId"
-     WHERE j."userId" = $1
+     WHERE j."workspaceId" = $1
      ORDER BY p.id`,
-    [userId],
+    [scopedWorkspaceId],
   );
   const transactions = await database.query<{
     id: string;
@@ -635,8 +677,8 @@ export async function loadOwnerLedgerExport(database: Pool, userId: string) {
     `SELECT id, "journalId", "financialAccountId", payee, notes, "originalAmountMinor",
             "originalCurrency", "categoryId", "transferId", cleared,
             "excludedFromBudget", "excludedFromReport", reversed, "createdAt"
-     FROM "ledger_transaction" WHERE "userId" = $1 ORDER BY "createdAt", id`,
-    [userId],
+     FROM "ledger_transaction" WHERE "workspaceId" = $1 ORDER BY "createdAt", id`,
+    [scopedWorkspaceId],
   );
   const splits = await database.query<{
     id: string;
@@ -648,9 +690,9 @@ export async function loadOwnerLedgerExport(database: Pool, userId: string) {
     `SELECT s.id, s."transactionId", s."categoryId", s."amountMinor", s.currency
      FROM "ledger_transaction_split" s
      INNER JOIN "ledger_transaction" t ON t.id = s."transactionId"
-     WHERE t."userId" = $1
+     WHERE t."workspaceId" = $1
      ORDER BY s.id`,
-    [userId],
+    [scopedWorkspaceId],
   );
   const reconciliationSessions = await database.query<{
     id: string;
@@ -663,13 +705,13 @@ export async function loadOwnerLedgerExport(database: Pool, userId: string) {
   }>(
     `SELECT id, "financialAccountId", "statementDate"::text AS "statementDate",
             "statementBalanceMinor", "statementCurrency", status, "createdAt"
-     FROM "reconciliation_session" WHERE "userId" = $1 ORDER BY "createdAt", id`,
-    [userId],
+     FROM "reconciliation_session" WHERE "workspaceId" = $1 ORDER BY "createdAt", id`,
+    [scopedWorkspaceId],
   );
   const auditEvents = await database.query(
     `SELECT id, actor, action, "entityType", "entityId", "createdAt"
-     FROM "audit_event" WHERE "userId" = $1 ORDER BY "createdAt", id`,
-    [userId],
+     FROM "audit_event" WHERE "workspaceId" = $1 ORDER BY "createdAt", id`,
+    [scopedWorkspaceId],
   );
 
   return {
@@ -712,6 +754,10 @@ export function registerLedgerRoutes(
 ): void {
   const { database, requireEnrolledSession } = options;
 
+  async function scopedAccess(headers: Headers, userId: string, write = false) {
+    return resolveWorkspaceAccess(database!, headers, userId, { write });
+  }
+
   app.get('/api/ledger/accounts', async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
@@ -720,9 +766,20 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Ledger accounts are unavailable', 404);
     }
-    await ensureSystemAccounts(database, result.session.user.id);
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    await ensureSystemAccounts(
+      database,
+      access.access.userId,
+      access.access.workspaceId,
+    );
     return c.json({
-      accounts: await listAccounts(database, result.session.user.id),
+      accounts: await listAccounts(database, access.access.workspaceId),
     });
   });
 
@@ -749,9 +806,18 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Ledger accounts are unavailable', 404);
     }
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
 
-    const userId = result.session.user.id;
-    await ensureSystemAccounts(database, userId);
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
+    await ensureSystemAccounts(database, userId, workspaceId);
     const ledgerAccountId = crypto.randomUUID();
     const accountId = crypto.randomUUID();
     const ledgerType =
@@ -760,20 +826,22 @@ export function registerLedgerRoutes(
     try {
       await client.query('BEGIN');
       await client.query(
-        'INSERT INTO "ledger_account" (id, "userId", name, type, system, currency) VALUES ($1, $2, $3, $4, false, $5)',
+        'INSERT INTO "ledger_account" (id, "userId", "workspaceId", name, type, system, currency) VALUES ($1, $2, $3, $4, $5, false, $6)',
         [
           ledgerAccountId,
           userId,
+          workspaceId,
           parsed.data.name,
           ledgerType,
           parsed.data.currency,
         ],
       );
       await client.query(
-        'INSERT INTO "financial_account" (id, "userId", name, kind, currency, "ledgerAccountId") VALUES ($1, $2, $3, $4, $5, $6)',
+        'INSERT INTO "financial_account" (id, "userId", "workspaceId", name, kind, currency, "ledgerAccountId") VALUES ($1, $2, $3, $4, $5, $6, $7)',
         [
           accountId,
           userId,
+          workspaceId,
           parsed.data.name,
           parsed.data.kind,
           parsed.data.currency,
@@ -782,6 +850,7 @@ export function registerLedgerRoutes(
       );
       await writeAuditEvent(client, {
         userId,
+        workspaceId,
         action: 'account.create',
         entityType: 'financial_account',
         entityId: accountId,
@@ -813,10 +882,21 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Ledger categories are unavailable', 404);
     }
-    await ensureSystemAccounts(database, result.session.user.id);
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    await ensureSystemAccounts(
+      database,
+      access.access.userId,
+      access.access.workspaceId,
+    );
     const rows = await database.query<CategoryRow>(
-      'SELECT id, name, kind, "parentId", "ledgerAccountId", archived FROM "category" WHERE "userId" = $1 ORDER BY name',
-      [result.session.user.id],
+      'SELECT id, name, kind, "parentId", "ledgerAccountId", archived FROM "category" WHERE "workspaceId" = $1 ORDER BY name',
+      [access.access.workspaceId],
     );
     return c.json({ categories: rows.rows.map(serializeCategory) });
   });
@@ -839,14 +919,23 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Ledger categories are unavailable', 404);
     }
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
 
-    const userId = result.session.user.id;
-    await ensureSystemAccounts(database, userId);
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
+    await ensureSystemAccounts(database, userId, workspaceId);
 
     if (parsed.data.parentId) {
       const parent = await database.query<{ id: string; kind: string }>(
-        'SELECT id, kind FROM "category" WHERE id = $1 AND "userId" = $2',
-        [parsed.data.parentId, userId],
+        'SELECT id, kind FROM "category" WHERE id = $1 AND "workspaceId" = $2',
+        [parsed.data.parentId, workspaceId],
       );
       if (!parent.rows[0] || parent.rows[0].kind !== parsed.data.kind) {
         return jsonError('invalid_category', 'Category is invalid', 400);
@@ -859,14 +948,21 @@ export function registerLedgerRoutes(
     try {
       await client.query('BEGIN');
       await client.query(
-        'INSERT INTO "ledger_account" (id, "userId", name, type, system) VALUES ($1, $2, $3, $4, false)',
-        [ledgerAccountId, userId, parsed.data.name, parsed.data.kind],
+        'INSERT INTO "ledger_account" (id, "userId", "workspaceId", name, type, system) VALUES ($1, $2, $3, $4, $5, false)',
+        [
+          ledgerAccountId,
+          userId,
+          workspaceId,
+          parsed.data.name,
+          parsed.data.kind,
+        ],
       );
       await client.query(
-        'INSERT INTO "category" (id, "userId", name, kind, "parentId", "ledgerAccountId") VALUES ($1, $2, $3, $4, $5, $6)',
+        'INSERT INTO "category" (id, "userId", "workspaceId", name, kind, "parentId", "ledgerAccountId") VALUES ($1, $2, $3, $4, $5, $6, $7)',
         [
           categoryId,
           userId,
+          workspaceId,
           parsed.data.name,
           parsed.data.kind,
           parsed.data.parentId ?? null,
@@ -898,6 +994,13 @@ export function registerLedgerRoutes(
     }
     if (!database) {
       return jsonError('not_found', 'Ledger posting is unavailable', 404);
+    }
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+    );
+    if ('error' in access) {
+      return access.error;
     }
     const rows = await database.query<{
       id: string;
@@ -933,14 +1036,14 @@ export function registerLedgerRoutes(
         FROM "ledger_transaction" t
         JOIN "journal_entry" j ON j.id = t."journalId"
         JOIN "financial_account" fa ON fa.id = t."financialAccountId"
-        WHERE t."userId" = $1
+        WHERE t."workspaceId" = $1
         ORDER BY j.date DESC, t."createdAt" DESC, t.id`,
-      [result.session.user.id],
+      [access.access.workspaceId],
     );
     return c.json({
       transactions: await serializeTransactionsWithTags(
         database,
-        result.session.user.id,
+        access.access.workspaceId,
         rows.rows,
       ),
     });
@@ -954,6 +1057,14 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Ledger posting is unavailable', 404);
     }
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
     const parsed = z
       .object({ excludedFromBudget: z.boolean() })
       .safeParse(await c.req.json());
@@ -966,12 +1077,12 @@ export function registerLedgerRoutes(
     }>(
       `UPDATE "ledger_transaction"
        SET "excludedFromBudget" = $1
-       WHERE id = $2 AND "userId" = $3
+       WHERE id = $2 AND "workspaceId" = $3
        RETURNING id, "excludedFromBudget"`,
       [
         parsed.data.excludedFromBudget,
         c.req.param('id'),
-        result.session.user.id,
+        access.access.workspaceId,
       ],
     );
     if (!updated.rows[0]) {
@@ -998,9 +1109,18 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Ledger posting is unavailable', 404);
     }
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
 
-    const userId = result.session.user.id;
-    await ensureSystemAccounts(database, userId);
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
+    await ensureSystemAccounts(database, userId, workspaceId);
     const invalid = () =>
       jsonError('invalid_transaction', 'Transaction is invalid', 400);
 
@@ -1024,7 +1144,7 @@ export function registerLedgerRoutes(
       ) {
         const financialAccount = await loadFinancialAccount(
           database,
-          userId,
+          workspaceId,
           parsed.data.accountId,
         );
         if (
@@ -1048,7 +1168,7 @@ export function registerLedgerRoutes(
           for (const split of parsed.data.splits) {
             const categoryAccountId = await loadCategoryAccount(
               database,
-              userId,
+              workspaceId,
               split.categoryId,
               parsed.data.kind === 'refund' ? 'expense' : parsed.data.kind,
             );
@@ -1083,14 +1203,14 @@ export function registerLedgerRoutes(
           if (parsed.data.categoryId) {
             categoryAccountId = await loadCategoryAccount(
               database,
-              userId,
+              workspaceId,
               parsed.data.categoryId,
               parsed.data.kind === 'income' ? 'income' : 'expense',
             );
           } else {
             categoryAccountId = await loadSystemAccountId(
               database,
-              userId,
+              workspaceId,
               parsed.data.kind === 'income'
                 ? 'uncategorised_income'
                 : 'uncategorised_expense',
@@ -1173,12 +1293,12 @@ export function registerLedgerRoutes(
       } else if (parsed.data.kind === 'transfer') {
         const fromAccount = await loadFinancialAccount(
           database,
-          userId,
+          workspaceId,
           parsed.data.fromAccountId,
         );
         const toAccount = await loadFinancialAccount(
           database,
-          userId,
+          workspaceId,
           parsed.data.toAccountId,
         );
         if (
@@ -1240,17 +1360,17 @@ export function registerLedgerRoutes(
           );
           const clearingAccountId = await loadSystemAccountId(
             database,
-            userId,
+            workspaceId,
             'fx_clearing',
           );
           const exchangeIncomeId = await loadSystemAccountId(
             database,
-            userId,
+            workspaceId,
             'exchange_difference_income',
           );
           const exchangeExpenseId = await loadSystemAccountId(
             database,
-            userId,
+            workspaceId,
             'exchange_difference_expense',
           );
           if (!clearingAccountId || !exchangeIncomeId || !exchangeExpenseId) {
@@ -1308,12 +1428,12 @@ export function registerLedgerRoutes(
       } else if (parsed.data.kind === 'card_payment') {
         const fromAccount = await loadFinancialAccount(
           database,
-          userId,
+          workspaceId,
           parsed.data.fromAccountId,
         );
         const cardAccount = await loadFinancialAccount(
           database,
-          userId,
+          workspaceId,
           parsed.data.cardAccountId,
         );
         if (
@@ -1360,12 +1480,12 @@ export function registerLedgerRoutes(
       } else {
         const financialAccount = await loadFinancialAccount(
           database,
-          userId,
+          workspaceId,
           parsed.data.accountId,
         );
         const equityAccountId = await loadSystemAccountId(
           database,
-          userId,
+          workspaceId,
           'opening_balance_equity',
         );
         if (
@@ -1409,6 +1529,7 @@ export function registerLedgerRoutes(
       await client.query('BEGIN');
       posted = await persistPostedJournal(client, {
         userId,
+        workspaceId,
         journal,
         source: parsed.data.kind,
         transactions,
@@ -1422,7 +1543,7 @@ export function registerLedgerRoutes(
       client.release();
     }
 
-    const accounts = await listAccounts(database, userId);
+    const accounts = await listAccounts(database, workspaceId);
     const updated = accounts.find((item) => item.id === balanceAccountId);
     return c.json({
       id: posted.transactionIds[0],
@@ -1466,8 +1587,17 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Ledger posting is unavailable', 404);
     }
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
 
-    const userId = result.session.user.id;
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
     const original = await database.query<{
       id: string;
       journalId: string;
@@ -1481,8 +1611,8 @@ export function registerLedgerRoutes(
     }>(
       `SELECT id, "journalId", "financialAccountId", payee, notes, "originalAmountMinor", "originalCurrency", "categoryId", reversed
        FROM "ledger_transaction"
-       WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), userId],
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), workspaceId],
     );
     const transaction = original.rows[0];
     if (!transaction) {
@@ -1495,8 +1625,8 @@ export function registerLedgerRoutes(
       status: string;
       reversedByJournalId: string | null;
     }>(
-      'SELECT date, memo, status, "reversedByJournalId" FROM "journal_entry" WHERE id = $1 AND "userId" = $2',
-      [transaction.journalId, userId],
+      'SELECT date, memo, status, "reversedByJournalId" FROM "journal_entry" WHERE id = $1 AND "workspaceId" = $2',
+      [transaction.journalId, workspaceId],
     );
     const sourceJournal = journalRow.rows[0];
     if (
@@ -1549,9 +1679,9 @@ export function registerLedgerRoutes(
     }>(
       `SELECT "financialAccountId", payee, notes, "originalAmountMinor", "originalCurrency", "categoryId"
        FROM "ledger_transaction"
-       WHERE "journalId" = $1 AND "userId" = $2
+       WHERE "journalId" = $1 AND "workspaceId" = $2
        ORDER BY id`,
-      [transaction.journalId, userId],
+      [transaction.journalId, workspaceId],
     );
 
     const client = await database.connect();
@@ -1560,6 +1690,7 @@ export function registerLedgerRoutes(
       await client.query('BEGIN');
       posted = await persistPostedJournal(client, {
         userId,
+        workspaceId,
         journal: reversing,
         source: 'reversal',
         transactions: related.rows.map((row) => ({
@@ -1573,15 +1704,15 @@ export function registerLedgerRoutes(
         })),
       });
       const linked = await client.query(
-        'UPDATE "journal_entry" SET "reversedByJournalId" = $1 WHERE id = $2 AND "userId" = $3 AND "reversedByJournalId" IS NULL',
-        [posted.journalId, transaction.journalId, userId],
+        'UPDATE "journal_entry" SET "reversedByJournalId" = $1 WHERE id = $2 AND "workspaceId" = $3 AND "reversedByJournalId" IS NULL',
+        [posted.journalId, transaction.journalId, workspaceId],
       );
       if (linked.rowCount !== 1) {
         throw new Error('Journal already reversed');
       }
       await client.query(
-        'UPDATE "ledger_transaction" SET reversed = true WHERE "journalId" = $1 AND "userId" = $2',
-        [transaction.journalId, userId],
+        'UPDATE "ledger_transaction" SET reversed = true WHERE "journalId" = $1 AND "workspaceId" = $2',
+        [transaction.journalId, workspaceId],
       );
       await client.query('COMMIT');
     } catch {
@@ -1591,7 +1722,7 @@ export function registerLedgerRoutes(
       client.release();
     }
 
-    const accounts = await listAccounts(database, userId);
+    const accounts = await listAccounts(database, workspaceId);
     const updated = accounts.find(
       (item) => item.id === transaction.financialAccountId,
     );
@@ -1612,9 +1743,17 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Ledger posting is unavailable', 404);
     }
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
     const journal = await database.query<{ id: string }>(
-      'SELECT id FROM "journal_entry" WHERE id = $1 AND "userId" = $2',
-      [c.req.param('id'), result.session.user.id],
+      'SELECT id FROM "journal_entry" WHERE id = $1 AND "workspaceId" = $2',
+      [c.req.param('id'), access.access.workspaceId],
     );
     if (!journal.rows[0]) {
       return jsonError('not_found', 'Journal not found', 404);
@@ -1652,9 +1791,18 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Reconciliation is unavailable', 404);
     }
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const account = await loadFinancialAccount(
       database,
-      result.session.user.id,
+      workspaceId,
       parsed.data.accountId,
     );
     if (!account || account.currency !== parsed.data.statementCurrency) {
@@ -1667,11 +1815,12 @@ export function registerLedgerRoutes(
     const sessionId = crypto.randomUUID();
     await database.query(
       `INSERT INTO "reconciliation_session"
-        (id, "userId", "financialAccountId", "statementDate", "statementBalanceMinor", "statementCurrency", status)
-       VALUES ($1, $2, $3, $4, $5, $6, 'open')`,
+        (id, "userId", "workspaceId", "financialAccountId", "statementDate", "statementBalanceMinor", "statementCurrency", status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'open')`,
       [
         sessionId,
-        result.session.user.id,
+        access.access.userId,
+        workspaceId,
         account.id,
         parsed.data.statementDate,
         parsed.data.statementBalanceMinor,
@@ -1680,7 +1829,7 @@ export function registerLedgerRoutes(
     );
     const clearedTotalMinor = await clearedAccountTotal(
       database,
-      result.session.user.id,
+      workspaceId,
       account.id,
       parsed.data.statementDate,
     );
@@ -1722,6 +1871,14 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Reconciliation is unavailable', 404);
     }
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
     const session = await database.query<{
       id: string;
       financialAccountId: string;
@@ -1731,8 +1888,8 @@ export function registerLedgerRoutes(
     }>(
       `SELECT id, "financialAccountId", "statementDate"::text AS "statementDate", "statementBalanceMinor", status
        FROM "reconciliation_session"
-       WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), result.session.user.id],
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), access.access.workspaceId],
     );
     const row = session.rows[0];
     if (!row || row.status !== 'open') {
@@ -1745,18 +1902,18 @@ export function registerLedgerRoutes(
     await database.query(
       `UPDATE "ledger_transaction"
        SET cleared = true
-       WHERE "userId" = $1
+       WHERE "workspaceId" = $1
          AND "financialAccountId" = $2
          AND id = ANY($3::text[])`,
       [
-        result.session.user.id,
+        access.access.workspaceId,
         row.financialAccountId,
         parsed.data.transactionIds,
       ],
     );
     const clearedTotalMinor = await clearedAccountTotal(
       database,
-      result.session.user.id,
+      access.access.workspaceId,
       row.financialAccountId,
       row.statementDate.slice(0, 10),
     );
@@ -1777,6 +1934,14 @@ export function registerLedgerRoutes(
     if (!database) {
       return jsonError('not_found', 'Reconciliation is unavailable', 404);
     }
+    const access = await scopedAccess(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
     const session = await database.query<{
       id: string;
       financialAccountId: string;
@@ -1786,8 +1951,8 @@ export function registerLedgerRoutes(
     }>(
       `SELECT id, "financialAccountId", "statementDate"::text AS "statementDate", "statementBalanceMinor", status
        FROM "reconciliation_session"
-       WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), result.session.user.id],
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), access.access.workspaceId],
     );
     const row = session.rows[0];
     if (!row || row.status !== 'open') {
@@ -1799,7 +1964,7 @@ export function registerLedgerRoutes(
     }
     const clearedTotalMinor = await clearedAccountTotal(
       database,
-      result.session.user.id,
+      access.access.workspaceId,
       row.financialAccountId,
       row.statementDate.slice(0, 10),
     );
@@ -1822,11 +1987,12 @@ export function registerLedgerRoutes(
     try {
       await client.query('BEGIN');
       await client.query(
-        `UPDATE "reconciliation_session" SET status = 'finished' WHERE id = $1 AND "userId" = $2`,
-        [row.id, result.session.user.id],
+        `UPDATE "reconciliation_session" SET status = 'finished' WHERE id = $1 AND "workspaceId" = $2`,
+        [row.id, access.access.workspaceId],
       );
       await writeAuditEvent(client, {
-        userId: result.session.user.id,
+        userId: access.access.userId,
+        workspaceId: access.access.workspaceId,
         action: 'reconciliation.finish',
         entityType: 'reconciliation_session',
         entityId: row.id,

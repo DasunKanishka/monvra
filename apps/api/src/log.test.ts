@@ -162,6 +162,26 @@ test('redacts category names and report totals from log fields', () => {
   });
 });
 
+test('redacts household names, invitee emails, invite tokens, and comment bodies', () => {
+  expect(
+    redactLogFields({
+      householdName: 'Home',
+      workspaceName: 'Home',
+      inviteeEmail: 'member@example.com',
+      inviteToken: 'abc123',
+      commentBody: 'paid together',
+      action: 'household.invite',
+    }),
+  ).toEqual({
+    householdName: '[redacted]',
+    workspaceName: '[redacted]',
+    inviteeEmail: '[redacted]',
+    inviteToken: '[redacted]',
+    commentBody: '[redacted]',
+    action: 'household.invite',
+  });
+});
+
 test('redacts statement bodies from log fields', () => {
   expect(
     redactLogFields({

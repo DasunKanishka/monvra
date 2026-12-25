@@ -22,6 +22,10 @@ import type { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { jsonError } from './errors.js';
+import {
+  requireWorkspaceAccess,
+  workspaceIdForActor,
+} from './workspace-access.js';
 
 type SessionGate = (
   headers: Headers,
@@ -124,6 +128,16 @@ export function registerBudgetRoutes(
 ): void {
   const { database, requireEnrolledSession } = options;
 
+  async function scoped(headers: Headers, userId: string, write = false) {
+    return requireWorkspaceAccess(
+      database,
+      headers,
+      userId,
+      jsonError('not_found', 'Budget is unavailable', 404),
+      write,
+    );
+  }
+
   app.get('/api/budget/periods', async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
@@ -132,9 +146,13 @@ export function registerBudgetRoutes(
     if (!database) {
       return jsonError('not_found', 'Budget periods are unavailable', 404);
     }
+    const access = await scoped(c.req.raw.headers, result.session.user.id);
+    if ('error' in access) {
+      return access.error;
+    }
     const rows = await database.query<PeriodRow>(
-      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE "userId" = $1 ORDER BY "startOn"',
-      [result.session.user.id],
+      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE "workspaceId" = $1 ORDER BY "startOn"',
+      [access.access.workspaceId],
     );
     return c.json({ periods: rows.rows.map(serializePeriod) });
   });
@@ -157,7 +175,16 @@ export function registerBudgetRoutes(
       return jsonError('invalid_request', 'Budget period is invalid', 400);
     }
 
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
     const currency =
       parsed.data.currency ?? (await ownerCurrency(database, userId));
     if (!isCurrencyCode(currency)) {
@@ -165,8 +192,8 @@ export function registerBudgetRoutes(
     }
 
     const existing = await database.query<PeriodRow>(
-      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE "userId" = $1',
-      [userId],
+      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE "workspaceId" = $1',
+      [workspaceId],
     );
     const bounds: BudgetPeriodBounds[] = existing.rows.map((row) => ({
       startOn: asDateOnly(row.startOn),
@@ -183,14 +210,28 @@ export function registerBudgetRoutes(
 
     const id = crypto.randomUUID();
     await database.query(
-      `INSERT INTO "budget_period" (id, "userId", "startOn", "endOn", currency, status)
-       VALUES ($1, $2, $3, $4, $5, 'open')`,
-      [id, userId, parsed.data.startOn, parsed.data.endOn, currency],
+      `INSERT INTO "budget_period" (id, "userId", "workspaceId", "startOn", "endOn", currency, status)
+       VALUES ($1, $2, $3, $4, $5, $6, 'open')`,
+      [
+        id,
+        userId,
+        workspaceId,
+        parsed.data.startOn,
+        parsed.data.endOn,
+        currency,
+      ],
     );
-    await seedRolloverFromPreviousPeriod(database, userId, id, currency, {
-      startOn: parsed.data.startOn,
-      endOn: parsed.data.endOn,
-    });
+    await seedRolloverFromPreviousPeriod(
+      database,
+      userId,
+      workspaceId,
+      id,
+      currency,
+      {
+        startOn: parsed.data.startOn,
+        endOn: parsed.data.endOn,
+      },
+    );
     return c.json({
       id,
       startOn: parsed.data.startOn,
@@ -208,10 +249,14 @@ export function registerBudgetRoutes(
     if (!database) {
       return jsonError('not_found', 'Budget envelopes are unavailable', 404);
     }
+    const access = await scoped(c.req.raw.headers, result.session.user.id);
+    if ('error' in access) {
+      return access.error;
+    }
     const rows = await database.query<EnvelopeRow>(
       `SELECT id, name, "categoryId", "rolloverMode", archived
-       FROM "envelope" WHERE "userId" = $1 AND archived = false ORDER BY name`,
-      [result.session.user.id],
+       FROM "envelope" WHERE "workspaceId" = $1 AND archived = false ORDER BY name`,
+      [access.access.workspaceId],
     );
     return c.json({ envelopes: rows.rows.map(serializeEnvelope) });
   });
@@ -229,11 +274,20 @@ export function registerBudgetRoutes(
       return jsonError('invalid_request', 'Budget envelope is invalid', 400);
     }
 
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
     if (parsed.data.categoryId) {
       const category = await database.query<{ id: string; kind: string }>(
-        'SELECT id, kind FROM "category" WHERE id = $1 AND "userId" = $2',
-        [parsed.data.categoryId, userId],
+        'SELECT id, kind FROM "category" WHERE id = $1 AND "workspaceId" = $2',
+        [parsed.data.categoryId, workspaceId],
       );
       if (!category.rows[0] || category.rows[0].kind !== 'expense') {
         return jsonError(
@@ -247,11 +301,12 @@ export function registerBudgetRoutes(
     const id = crypto.randomUUID();
     const rolloverMode = parsed.data.rolloverMode ?? 'none';
     await database.query(
-      `INSERT INTO "envelope" (id, "userId", name, "categoryId", "rolloverMode")
-       VALUES ($1, $2, $3, $4, $5)`,
+      `INSERT INTO "envelope" (id, "userId", "workspaceId", name, "categoryId", "rolloverMode")
+       VALUES ($1, $2, $3, $4, $5, $6)`,
       [
         id,
         userId,
+        workspaceId,
         parsed.data.name,
         parsed.data.categoryId ?? null,
         rolloverMode,
@@ -279,14 +334,23 @@ export function registerBudgetRoutes(
       return jsonError('invalid_request', 'Budget allocation is invalid', 400);
     }
 
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
     const period = await database.query<PeriodRow>(
-      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "userId" = $2',
-      [parsed.data.periodId, userId],
+      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "workspaceId" = $2',
+      [parsed.data.periodId, workspaceId],
     );
     const envelope = await database.query<EnvelopeRow>(
-      'SELECT id, name, "categoryId", "rolloverMode", archived FROM "envelope" WHERE id = $1 AND "userId" = $2',
-      [parsed.data.envelopeId, userId],
+      'SELECT id, name, "categoryId", "rolloverMode", archived FROM "envelope" WHERE id = $1 AND "workspaceId" = $2',
+      [parsed.data.envelopeId, workspaceId],
     );
     if (
       !period.rows[0] ||
@@ -304,8 +368,8 @@ export function registerBudgetRoutes(
     try {
       await client.query('BEGIN');
       const existing = await client.query<{ id: string }>(
-        'SELECT id FROM "budget_allocation" WHERE "periodId" = $1 AND "envelopeId" = $2 AND "userId" = $3',
-        [parsed.data.periodId, parsed.data.envelopeId, userId],
+        'SELECT id FROM "budget_allocation" WHERE "periodId" = $1 AND "envelopeId" = $2 AND "workspaceId" = $3',
+        [parsed.data.periodId, parsed.data.envelopeId, workspaceId],
       );
       if (existing.rows[0]) {
         await client.query(
@@ -315,11 +379,12 @@ export function registerBudgetRoutes(
       } else {
         await client.query(
           `INSERT INTO "budget_allocation"
-            (id, "userId", "periodId", "envelopeId", "allocatedMinor", "rolloverMinor", currency)
-           VALUES ($1, $2, $3, $4, $5, 0, $6)`,
+            (id, "userId", "workspaceId", "periodId", "envelopeId", "allocatedMinor", "rolloverMinor", currency)
+           VALUES ($1, $2, $3, $4, $5, $6, 0, $7)`,
           [
             crypto.randomUUID(),
             userId,
+            workspaceId,
             parsed.data.periodId,
             parsed.data.envelopeId,
             parsed.data.allocatedMinor,
@@ -337,6 +402,7 @@ export function registerBudgetRoutes(
 
     await writeBudgetAudit(database, {
       userId,
+      workspaceId,
       action: 'budget.allocate',
       entityType: 'budget_allocation',
       entityId: parsed.data.envelopeId,
@@ -366,14 +432,23 @@ export function registerBudgetRoutes(
       return jsonError('invalid_request', 'Budget transfer is invalid', 400);
     }
 
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
     const period = await database.query<PeriodRow>(
-      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "userId" = $2',
-      [parsed.data.periodId, userId],
+      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "workspaceId" = $2',
+      [parsed.data.periodId, workspaceId],
     );
     const envelopes = await database.query<{ id: string }>(
-      'SELECT id FROM "envelope" WHERE "userId" = $1 AND id = ANY($2::text[])',
-      [userId, [parsed.data.fromEnvelopeId, parsed.data.toEnvelopeId]],
+      'SELECT id FROM "envelope" WHERE "workspaceId" = $1 AND id = ANY($2::text[])',
+      [workspaceId, [parsed.data.fromEnvelopeId, parsed.data.toEnvelopeId]],
     );
     if (
       !period.rows[0] ||
@@ -393,11 +468,12 @@ export function registerBudgetRoutes(
       await client.query('BEGIN');
       await client.query(
         `INSERT INTO "envelope_transfer"
-          (id, "userId", "periodId", "fromEnvelopeId", "toEnvelopeId", "amountMinor", currency)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          (id, "userId", "workspaceId", "periodId", "fromEnvelopeId", "toEnvelopeId", "amountMinor", currency)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
           id,
           userId,
+          workspaceId,
           parsed.data.periodId,
           parsed.data.fromEnvelopeId,
           parsed.data.toEnvelopeId,
@@ -415,6 +491,7 @@ export function registerBudgetRoutes(
 
     await writeBudgetAudit(database, {
       userId,
+      workspaceId,
       action: 'budget.transfer',
       entityType: 'envelope_transfer',
       entityId: id,
@@ -438,10 +515,14 @@ export function registerBudgetRoutes(
     if (!database) {
       return jsonError('not_found', 'Budget summary is unavailable', 404);
     }
-    const userId = result.session.user.id;
+    const access = await scoped(c.req.raw.headers, result.session.user.id);
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const period = await database.query<PeriodRow>(
-      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "userId" = $2',
-      [c.req.param('id'), userId],
+      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "workspaceId" = $2',
+      [c.req.param('id'), workspaceId],
     );
     if (!period.rows[0]) {
       return jsonError('not_found', 'Budget period was not found', 404);
@@ -453,13 +534,13 @@ export function registerBudgetRoutes(
     const budgetCurrency = period.rows[0].currency;
     const activity = await loadConvertedActivity(
       database,
-      userId,
+      workspaceId,
       budgetCurrency,
     );
     const envelopes = await database.query<EnvelopeRow>(
       `SELECT id, name, "categoryId", "rolloverMode", archived
-       FROM "envelope" WHERE "userId" = $1 AND archived = false ORDER BY name`,
-      [userId],
+       FROM "envelope" WHERE "workspaceId" = $1 AND archived = false ORDER BY name`,
+      [workspaceId],
     );
     const allocations = await database.query<{
       envelopeId: string;
@@ -467,8 +548,8 @@ export function registerBudgetRoutes(
       rolloverMinor: string | number;
     }>(
       `SELECT "envelopeId", "allocatedMinor", "rolloverMinor"
-       FROM "budget_allocation" WHERE "userId" = $1 AND "periodId" = $2`,
-      [userId, period.rows[0].id],
+       FROM "budget_allocation" WHERE "workspaceId" = $1 AND "periodId" = $2`,
+      [workspaceId, period.rows[0].id],
     );
     const transfers = await database.query<{
       fromEnvelopeId: string;
@@ -476,8 +557,8 @@ export function registerBudgetRoutes(
       amountMinor: string | number;
     }>(
       `SELECT "fromEnvelopeId", "toEnvelopeId", "amountMinor"
-       FROM "envelope_transfer" WHERE "userId" = $1 AND "periodId" = $2`,
-      [userId, period.rows[0].id],
+       FROM "envelope_transfer" WHERE "workspaceId" = $1 AND "periodId" = $2`,
+      [workspaceId, period.rows[0].id],
     );
 
     const convertedLines = activity.lines;
@@ -556,12 +637,12 @@ export function registerBudgetRoutes(
       unconverted: activity.unconverted,
       watchlists: await loadWatchlistSummaries(
         database,
-        userId,
+        workspaceId,
         period.rows[0],
       ),
       alerts: await loadBudgetAlerts(
         database,
-        userId,
+        workspaceId,
         period.rows[0],
         envelopeSummaries,
       ),
@@ -576,20 +657,30 @@ export function registerBudgetRoutes(
     if (!database) {
       return jsonError('not_found', 'Budget periods are unavailable', 404);
     }
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const userId = access.access.userId;
+    const workspaceId = access.access.workspaceId;
     const period = await database.query<PeriodRow>(
-      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "userId" = $2',
-      [c.req.param('id'), userId],
+      'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "workspaceId" = $2',
+      [c.req.param('id'), workspaceId],
     );
     if (!period.rows[0] || period.rows[0].status !== 'open') {
       return jsonError('not_found', 'Budget period was not found', 404);
     }
     await database.query(
-      `UPDATE "budget_period" SET status = 'closed' WHERE id = $1 AND "userId" = $2`,
-      [period.rows[0].id, userId],
+      `UPDATE "budget_period" SET status = 'closed' WHERE id = $1 AND "workspaceId" = $2`,
+      [period.rows[0].id, workspaceId],
     );
     await writeBudgetAudit(database, {
       userId,
+      workspaceId,
       action: 'budget.period.close',
       entityType: 'budget_period',
       entityId: period.rows[0].id,
@@ -608,9 +699,13 @@ export function registerBudgetRoutes(
     if (!database) {
       return jsonError('not_found', 'Budget tags are unavailable', 404);
     }
+    const access = await scoped(c.req.raw.headers, result.session.user.id);
+    if ('error' in access) {
+      return access.error;
+    }
     const rows = await database.query<{ id: string; name: string }>(
-      'SELECT id, name FROM "tag" WHERE "userId" = $1 ORDER BY name',
-      [result.session.user.id],
+      'SELECT id, name FROM "tag" WHERE "workspaceId" = $1 ORDER BY name',
+      [access.access.workspaceId],
     );
     return c.json({ tags: rows.rows });
   });
@@ -629,10 +724,18 @@ export function registerBudgetRoutes(
     if (!parsed.success) {
       return jsonError('invalid_request', 'Tag is invalid', 400);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
     const id = crypto.randomUUID();
     await database.query(
-      'INSERT INTO "tag" (id, "userId", name) VALUES ($1, $2, $3)',
-      [id, result.session.user.id, parsed.data.name],
+      'INSERT INTO "tag" (id, "userId", "workspaceId", name) VALUES ($1, $2, $3, $4)',
+      [id, access.access.userId, access.access.workspaceId, parsed.data.name],
     );
     return c.json({ id, name: parsed.data.name });
   });
@@ -651,22 +754,30 @@ export function registerBudgetRoutes(
     if (!parsed.success) {
       return jsonError('invalid_request', 'Tag assignment is invalid', 400);
     }
-    const userId = result.session.user.id;
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const transaction = await database.query<{ id: string }>(
-      'SELECT id FROM "ledger_transaction" WHERE id = $1 AND "userId" = $2',
-      [c.req.param('id'), userId],
+      'SELECT id FROM "ledger_transaction" WHERE id = $1 AND "workspaceId" = $2',
+      [c.req.param('id'), workspaceId],
     );
     const tag = await database.query<{ id: string }>(
-      'SELECT id FROM "tag" WHERE id = $1 AND "userId" = $2',
-      [parsed.data.tagId, userId],
+      'SELECT id FROM "tag" WHERE id = $1 AND "workspaceId" = $2',
+      [parsed.data.tagId, workspaceId],
     );
     if (!transaction.rows[0] || !tag.rows[0]) {
       return jsonError('not_found', 'Tag assignment target was not found', 404);
     }
     await database.query(
-      `INSERT INTO "transaction_tag" ("transactionId", "tagId")
-       VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-      [transaction.rows[0].id, tag.rows[0].id],
+      `INSERT INTO "transaction_tag" ("transactionId", "tagId", "workspaceId")
+       VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+      [transaction.rows[0].id, tag.rows[0].id, workspaceId],
     );
     return c.json({
       transactionId: transaction.rows[0].id,
@@ -682,6 +793,10 @@ export function registerBudgetRoutes(
     if (!database) {
       return jsonError('not_found', 'Watchlists are unavailable', 404);
     }
+    const access = await scoped(c.req.raw.headers, result.session.user.id);
+    if ('error' in access) {
+      return access.error;
+    }
     const rows = await database.query<{
       id: string;
       name: string;
@@ -691,8 +806,8 @@ export function registerBudgetRoutes(
       periodAmountMinor: string | number | null;
     }>(
       `SELECT id, name, "tagId", "categoryId", payee, "periodAmountMinor"
-       FROM "watchlist" WHERE "userId" = $1 ORDER BY name`,
-      [result.session.user.id],
+       FROM "watchlist" WHERE "workspaceId" = $1 ORDER BY name`,
+      [access.access.workspaceId],
     );
     return c.json({
       watchlists: rows.rows.map((row) => ({
@@ -732,14 +847,23 @@ export function registerBudgetRoutes(
     if (!parsed.data.tagId && !parsed.data.categoryId && !parsed.data.payee) {
       return jsonError('invalid_request', 'Watchlist is invalid', 400);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
     const id = crypto.randomUUID();
     await database.query(
       `INSERT INTO "watchlist"
-        (id, "userId", name, "tagId", "categoryId", payee, "periodAmountMinor")
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        (id, "userId", "workspaceId", name, "tagId", "categoryId", payee, "periodAmountMinor")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [
         id,
-        result.session.user.id,
+        access.access.userId,
+        access.access.workspaceId,
         parsed.data.name,
         parsed.data.tagId ?? null,
         parsed.data.categoryId ?? null,
@@ -761,6 +885,7 @@ export function registerBudgetRoutes(
 async function seedRolloverFromPreviousPeriod(
   database: Pool,
   userId: string,
+  workspaceId: string,
   periodId: string,
   currency: string,
   nextBounds: BudgetPeriodBounds,
@@ -768,16 +893,16 @@ async function seedRolloverFromPreviousPeriod(
   const previous = await database.query<PeriodRow>(
     `SELECT id, "startOn", "endOn", currency, status
      FROM "budget_period"
-     WHERE "userId" = $1 AND status = 'closed' AND "endOn" < $2
+     WHERE "workspaceId" = $1 AND status = 'closed' AND "endOn" < $2
      ORDER BY "endOn" DESC LIMIT 1`,
-    [userId, nextBounds.startOn],
+    [workspaceId, nextBounds.startOn],
   );
   if (!previous.rows[0]) {
     return;
   }
   const summary = await buildEnvelopeSummaries(
     database,
-    userId,
+    workspaceId,
     previous.rows[0],
   );
   for (const envelope of summary) {
@@ -787,9 +912,17 @@ async function seedRolloverFromPreviousPeriod(
     }
     await database.query(
       `INSERT INTO "budget_allocation"
-        (id, "userId", "periodId", "envelopeId", "allocatedMinor", "rolloverMinor", currency)
-       VALUES ($1, $2, $3, $4, 0, $5, $6)`,
-      [crypto.randomUUID(), userId, periodId, envelope.id, carry, currency],
+        (id, "userId", "workspaceId", "periodId", "envelopeId", "allocatedMinor", "rolloverMinor", currency)
+       VALUES ($1, $2, $3, $4, $5, 0, $6, $7)`,
+      [
+        crypto.randomUUID(),
+        userId,
+        workspaceId,
+        periodId,
+        envelope.id,
+        carry,
+        currency,
+      ],
     );
   }
 }
@@ -810,7 +943,7 @@ async function buildEnvelopeSummaries(
   );
   const envelopes = await database.query<EnvelopeRow>(
     `SELECT id, name, "categoryId", "rolloverMode", archived
-     FROM "envelope" WHERE "userId" = $1 AND archived = false ORDER BY name`,
+     FROM "envelope" WHERE "workspaceId" = $1 AND archived = false ORDER BY name`,
     [userId],
   );
   const allocations = await database.query<{
@@ -819,7 +952,7 @@ async function buildEnvelopeSummaries(
     rolloverMinor: string | number;
   }>(
     `SELECT "envelopeId", "allocatedMinor", "rolloverMinor"
-     FROM "budget_allocation" WHERE "userId" = $1 AND "periodId" = $2`,
+     FROM "budget_allocation" WHERE "workspaceId" = $1 AND "periodId" = $2`,
     [userId, period.id],
   );
   const transfers = await database.query<{
@@ -828,7 +961,7 @@ async function buildEnvelopeSummaries(
     amountMinor: string | number;
   }>(
     `SELECT "fromEnvelopeId", "toEnvelopeId", "amountMinor"
-     FROM "envelope_transfer" WHERE "userId" = $1 AND "periodId" = $2`,
+     FROM "envelope_transfer" WHERE "workspaceId" = $1 AND "periodId" = $2`,
     [userId, period.id],
   );
 
@@ -902,7 +1035,7 @@ async function loadConvertedActivity(
             j."fxBaseCurrency", j."fxQuoteCurrency", j."fxNumerator", j."fxDenominator"
      FROM "ledger_transaction" t
      INNER JOIN "journal_entry" j ON j.id = t."journalId"
-     WHERE t."userId" = $1`,
+     WHERE t."workspaceId" = $1`,
     [userId],
   );
   const splits = await database.query<{
@@ -913,7 +1046,7 @@ async function loadConvertedActivity(
     `SELECT s."transactionId", s."categoryId", s."amountMinor"
      FROM "ledger_transaction_split" s
      INNER JOIN "ledger_transaction" t ON t.id = s."transactionId"
-     WHERE t."userId" = $1`,
+     WHERE t."workspaceId" = $1`,
     [userId],
   );
 
@@ -1002,7 +1135,7 @@ async function loadWatchlistSummaries(
     periodAmountMinor: string | number | null;
   }>(
     `SELECT id, name, "tagId", "categoryId", payee, "periodAmountMinor"
-     FROM "watchlist" WHERE "userId" = $1 ORDER BY name`,
+     FROM "watchlist" WHERE "workspaceId" = $1 ORDER BY name`,
     [userId],
   );
   const lines = await loadWatchlistActivity(database, userId, period.currency);
@@ -1090,14 +1223,14 @@ async function loadWatchlistActivity(
             j."fxBaseCurrency", j."fxQuoteCurrency", j."fxNumerator", j."fxDenominator"
      FROM "ledger_transaction" t
      INNER JOIN "journal_entry" j ON j.id = t."journalId"
-     WHERE t."userId" = $1`,
+     WHERE t."workspaceId" = $1`,
     [userId],
   );
   const tags = await database.query<{ transactionId: string; tagId: string }>(
     `SELECT tt."transactionId", tt."tagId"
      FROM "transaction_tag" tt
      INNER JOIN "ledger_transaction" t ON t.id = tt."transactionId"
-     WHERE t."userId" = $1`,
+     WHERE t."workspaceId" = $1`,
     [userId],
   );
   const splits = await database.query<{
@@ -1108,7 +1241,7 @@ async function loadWatchlistActivity(
     `SELECT s."transactionId", s."categoryId", s."amountMinor"
      FROM "ledger_transaction_split" s
      INNER JOIN "ledger_transaction" t ON t.id = s."transactionId"
-     WHERE t."userId" = $1`,
+     WHERE t."workspaceId" = $1`,
     [userId],
   );
 
@@ -1119,7 +1252,7 @@ async function loadWatchlistActivity(
     `SELECT tm."transactionId", m."displayName"
      FROM "transaction_merchant" tm
      INNER JOIN merchant m ON m.id = tm."merchantId"
-     WHERE tm."userId" = $1`,
+     WHERE tm."workspaceId" = $1`,
     [userId],
   );
   const merchantNames = new Map(
@@ -1189,17 +1322,24 @@ async function writeBudgetAudit(
   database: Pool,
   input: {
     userId: string;
+    workspaceId?: string;
     action: string;
     entityType: string;
     entityId: string;
   },
 ): Promise<void> {
+  const workspaceId = await workspaceIdForActor(
+    database,
+    input.userId,
+    input.workspaceId,
+  );
   await database.query(
-    `INSERT INTO "audit_event" (id, "userId", actor, action, "entityType", "entityId")
-     VALUES ($1, $2, $3, $4, $5, $6)`,
+    `INSERT INTO "audit_event" (id, "userId", "workspaceId", actor, action, "entityType", "entityId")
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [
       crypto.randomUUID(),
       input.userId,
+      workspaceId,
       input.userId,
       input.action,
       input.entityType,
@@ -1208,42 +1348,47 @@ async function writeBudgetAudit(
   );
 }
 
-export async function loadOwnerBudgetExport(database: Pool, userId: string) {
+export async function loadOwnerBudgetExport(
+  database: Pool,
+  userId: string,
+  workspaceId?: string,
+) {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const periods = await database.query(
     `SELECT id, "startOn", "endOn", currency, status, "createdAt"
-     FROM "budget_period" WHERE "userId" = $1 ORDER BY "startOn", id`,
-    [userId],
+     FROM "budget_period" WHERE "workspaceId" = $1 ORDER BY "startOn", id`,
+    [workspaceId],
   );
   const envelopes = await database.query(
     `SELECT id, name, "categoryId", "rolloverMode", archived, "createdAt"
-     FROM "envelope" WHERE "userId" = $1 ORDER BY name, id`,
-    [userId],
+     FROM "envelope" WHERE "workspaceId" = $1 ORDER BY name, id`,
+    [workspaceId],
   );
   const allocations = await database.query(
     `SELECT id, "periodId", "envelopeId", "allocatedMinor", "rolloverMinor", currency
-     FROM "budget_allocation" WHERE "userId" = $1 ORDER BY id`,
-    [userId],
+     FROM "budget_allocation" WHERE "workspaceId" = $1 ORDER BY id`,
+    [workspaceId],
   );
   const transfers = await database.query(
     `SELECT id, "periodId", "fromEnvelopeId", "toEnvelopeId", "amountMinor", currency, "createdAt"
-     FROM "envelope_transfer" WHERE "userId" = $1 ORDER BY "createdAt", id`,
-    [userId],
+     FROM "envelope_transfer" WHERE "workspaceId" = $1 ORDER BY "createdAt", id`,
+    [workspaceId],
   );
   const tags = await database.query(
-    `SELECT id, name, "createdAt" FROM "tag" WHERE "userId" = $1 ORDER BY name, id`,
-    [userId],
+    `SELECT id, name, "createdAt" FROM "tag" WHERE "workspaceId" = $1 ORDER BY name, id`,
+    [workspaceId],
   );
   const transactionTags = await database.query(
     `SELECT tt."transactionId", tt."tagId"
      FROM "transaction_tag" tt
      INNER JOIN "tag" t ON t.id = tt."tagId"
-     WHERE t."userId" = $1`,
-    [userId],
+     WHERE t."workspaceId" = $1`,
+    [workspaceId],
   );
   const watchlists = await database.query(
     `SELECT id, name, "tagId", "categoryId", payee, "periodAmountMinor", currency, "createdAt"
-     FROM "watchlist" WHERE "userId" = $1 ORDER BY name, id`,
-    [userId],
+     FROM "watchlist" WHERE "workspaceId" = $1 ORDER BY name, id`,
+    [workspaceId],
   );
   return {
     budgetPeriods: periods.rows,
@@ -1260,6 +1405,7 @@ export async function loadOwnerBudgetPeriodReport(
   database: Pool,
   userId: string,
   periodId?: string | null,
+  workspaceId?: string,
 ): Promise<
   | { status: 'unavailable' }
   | {
@@ -1274,16 +1420,17 @@ export async function loadOwnerBudgetPeriodReport(
       }>;
     }
 > {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const period = periodId
     ? await database.query<PeriodRow>(
-        'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "userId" = $2',
-        [periodId, userId],
+        'SELECT id, "startOn", "endOn", currency, status FROM "budget_period" WHERE id = $1 AND "workspaceId" = $2',
+        [periodId, workspaceId],
       )
     : await database.query<PeriodRow>(
         `SELECT id, "startOn", "endOn", currency, status
-         FROM "budget_period" WHERE "userId" = $1 AND status = 'open'
+         FROM "budget_period" WHERE "workspaceId" = $1 AND status = 'open'
          ORDER BY "startOn" DESC LIMIT 1`,
-        [userId],
+        [workspaceId],
       );
   if (!period.rows[0]) {
     return { status: 'unavailable' };
@@ -1294,13 +1441,13 @@ export async function loadOwnerBudgetPeriodReport(
   };
   const activity = await loadConvertedActivity(
     database,
-    userId,
+    workspaceId,
     period.rows[0].currency,
   );
   const envelopes = await database.query<EnvelopeRow>(
     `SELECT id, name, "categoryId", "rolloverMode", archived
-     FROM "envelope" WHERE "userId" = $1 AND archived = false ORDER BY name`,
-    [userId],
+     FROM "envelope" WHERE "workspaceId" = $1 AND archived = false ORDER BY name`,
+    [workspaceId],
   );
   const allocations = await database.query<{
     envelopeId: string;
@@ -1308,8 +1455,8 @@ export async function loadOwnerBudgetPeriodReport(
     rolloverMinor: string | number;
   }>(
     `SELECT "envelopeId", "allocatedMinor", "rolloverMinor"
-     FROM "budget_allocation" WHERE "userId" = $1 AND "periodId" = $2`,
-    [userId, period.rows[0].id],
+     FROM "budget_allocation" WHERE "workspaceId" = $1 AND "periodId" = $2`,
+    [workspaceId, period.rows[0].id],
   );
   const transfers = await database.query<{
     fromEnvelopeId: string;
@@ -1317,8 +1464,8 @@ export async function loadOwnerBudgetPeriodReport(
     amountMinor: string | number;
   }>(
     `SELECT "fromEnvelopeId", "toEnvelopeId", "amountMinor"
-     FROM "envelope_transfer" WHERE "userId" = $1 AND "periodId" = $2`,
-    [userId, period.rows[0].id],
+     FROM "envelope_transfer" WHERE "workspaceId" = $1 AND "periodId" = $2`,
+    [workspaceId, period.rows[0].id],
   );
   return {
     status: 'available',
@@ -1364,16 +1511,18 @@ export async function loadOwnerBudgetPeriodReport(
 export async function loadOwnerBudgetSignals(
   database: Pool,
   userId: string,
+  workspaceId?: string,
 ): Promise<{
   periodOpen: boolean;
   envelopes: Array<{ id: string; name: string; remainingMinor: number }>;
   watchlistBreaches: Array<{ id: string; name: string }>;
 }> {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const period = await database.query<PeriodRow>(
     `SELECT id, "startOn", "endOn", currency, status
-     FROM "budget_period" WHERE "userId" = $1 AND status = 'open'
+     FROM "budget_period" WHERE "workspaceId" = $1 AND status = 'open'
      ORDER BY "startOn" DESC LIMIT 1`,
-    [userId],
+    [workspaceId],
   );
   if (!period.rows[0]) {
     return { periodOpen: false, envelopes: [], watchlistBreaches: [] };
@@ -1384,13 +1533,13 @@ export async function loadOwnerBudgetSignals(
   };
   const activity = await loadConvertedActivity(
     database,
-    userId,
+    workspaceId,
     period.rows[0].currency,
   );
   const envelopes = await database.query<EnvelopeRow>(
     `SELECT id, name, "categoryId", "rolloverMode", archived
-     FROM "envelope" WHERE "userId" = $1 AND archived = false ORDER BY name`,
-    [userId],
+     FROM "envelope" WHERE "workspaceId" = $1 AND archived = false ORDER BY name`,
+    [workspaceId],
   );
   const allocations = await database.query<{
     envelopeId: string;
@@ -1398,8 +1547,8 @@ export async function loadOwnerBudgetSignals(
     rolloverMinor: string | number;
   }>(
     `SELECT "envelopeId", "allocatedMinor", "rolloverMinor"
-     FROM "budget_allocation" WHERE "userId" = $1 AND "periodId" = $2`,
-    [userId, period.rows[0].id],
+     FROM "budget_allocation" WHERE "workspaceId" = $1 AND "periodId" = $2`,
+    [workspaceId, period.rows[0].id],
   );
   const transfers = await database.query<{
     fromEnvelopeId: string;
@@ -1407,8 +1556,8 @@ export async function loadOwnerBudgetSignals(
     amountMinor: string | number;
   }>(
     `SELECT "fromEnvelopeId", "toEnvelopeId", "amountMinor"
-     FROM "envelope_transfer" WHERE "userId" = $1 AND "periodId" = $2`,
-    [userId, period.rows[0].id],
+     FROM "envelope_transfer" WHERE "workspaceId" = $1 AND "periodId" = $2`,
+    [workspaceId, period.rows[0].id],
   );
   const remaining = envelopes.rows.map((envelope) => {
     const allocation = allocations.rows.find(
@@ -1445,7 +1594,7 @@ export async function loadOwnerBudgetSignals(
   });
   const watchlists = await loadWatchlistSummaries(
     database,
-    userId,
+    workspaceId,
     period.rows[0],
   );
   return {

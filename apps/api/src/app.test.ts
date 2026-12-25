@@ -17,6 +17,23 @@ test('GET /health returns the foundation health payload', async () => {
   });
 });
 
+test('household requests fail closed without auth', async () => {
+  const app = createApp({
+    env: { MONVRA_ENV: 'test' },
+    persistence: { health: async () => 'up' },
+  });
+
+  const listed = await app.request('/api/workspaces');
+  const created = await app.request('/api/households', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Home' }),
+  });
+
+  expect(listed.status).toBe(401);
+  expect(created.status).toBe(401);
+});
+
 test('reporting requests fail closed without auth', async () => {
   const app = createApp({
     env: { MONVRA_ENV: 'test' },

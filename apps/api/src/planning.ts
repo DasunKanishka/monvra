@@ -28,6 +28,10 @@ import type { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { jsonError } from './errors.js';
+import {
+  requireWorkspaceAccess,
+  workspaceIdForActor,
+} from './workspace-access.js';
 import { asDateOnly } from './fx.js';
 
 type SessionGate = (
@@ -114,17 +118,31 @@ async function audit(
   action: string,
   entityType: string,
   entityId: string,
+  workspaceId?: string,
 ): Promise<void> {
+  const scopedWorkspaceId = await workspaceIdForActor(
+    database,
+    userId,
+    workspaceId,
+  );
   await database.query(
-    `INSERT INTO "audit_event" (id, "userId", actor, action, "entityType", "entityId")
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [crypto.randomUUID(), userId, userId, action, entityType, entityId],
+    `INSERT INTO "audit_event" (id, "userId", "workspaceId", actor, action, "entityType", "entityId")
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      crypto.randomUUID(),
+      userId,
+      scopedWorkspaceId,
+      userId,
+      action,
+      entityType,
+      entityId,
+    ],
   );
 }
 
 async function loadPostedTransaction(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   transactionId: string,
 ) {
   const row = await database.query<{
@@ -142,8 +160,8 @@ async function loadPostedTransaction(
             j.status, j."fxBaseCurrency", j."fxQuoteCurrency", j."fxNumerator", j."fxDenominator"
      FROM "ledger_transaction" t
      JOIN "journal_entry" j ON j.id = t."journalId"
-     WHERE t.id = $1 AND t."userId" = $2`,
-    [transactionId, userId],
+     WHERE t.id = $1 AND t."workspaceId" = $2`,
+    [transactionId, workspaceId],
   );
   return row.rows[0] ?? null;
 }
@@ -188,7 +206,7 @@ function signedPostingMinor(
 
 async function listPlanningBalances(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   planningCurrency: string,
 ) {
   const accounts = await database.query<{
@@ -196,9 +214,9 @@ async function listPlanningBalances(
     kind: 'bank' | 'cash' | 'credit_card';
   }>(
     `SELECT id, kind FROM "financial_account"
-     WHERE "userId" = $1 AND archived = false
+     WHERE "workspaceId" = $1 AND archived = false
      ORDER BY id`,
-    [userId],
+    [workspaceId],
   );
   const postings = await database.query<{
     accountId: string;
@@ -227,9 +245,9 @@ async function listPlanningBalances(
       JOIN "journal_entry" journal
         ON journal.id = posted."journalId"
        AND journal.status = 'posted'
-       AND journal."userId" = fa."userId"
-      WHERE fa."userId" = $1 AND fa.archived = false`,
-    [userId],
+       AND journal."workspaceId" = fa."workspaceId"
+      WHERE fa."workspaceId" = $1 AND fa.archived = false`,
+    [workspaceId],
   );
 
   const balances = new Map<string, number>();
@@ -295,7 +313,7 @@ function convertCommitmentAmount(
   return converted.amountMinor;
 }
 
-async function loadBill(database: Pool, userId: string, billId: string) {
+async function loadBill(database: Pool, workspaceId: string, billId: string) {
   const bill = await database.query<{
     id: string;
     name: string;
@@ -310,8 +328,8 @@ async function loadBill(database: Pool, userId: string, billId: string) {
     `SELECT id, name, "expectedAmountMinor", currency, cadence, "nextDueOn",
             "categoryId", "sourceAccountId", "envelopeId"
      FROM "recurring_bill"
-     WHERE id = $1 AND "userId" = $2 AND archived = false`,
-    [billId, userId],
+     WHERE id = $1 AND "workspaceId" = $2 AND archived = false`,
+    [billId, workspaceId],
   );
   const row = bill.rows[0];
   if (!row) {
@@ -331,9 +349,9 @@ async function loadBill(database: Pool, userId: string, billId: string) {
      FROM "bill_occurrence" o
      LEFT JOIN "ledger_transaction" t ON t.id = o."linkedTransactionId"
      LEFT JOIN "journal_entry" j ON j.id = t."journalId"
-     WHERE o."billId" = $1 AND o."userId" = $2
+     WHERE o."billId" = $1 AND o."workspaceId" = $2
      ORDER BY o."dueOn"`,
-    [billId, userId],
+    [billId, workspaceId],
   );
   return {
     id: row.id,
@@ -371,7 +389,7 @@ async function loadBill(database: Pool, userId: string, billId: string) {
   };
 }
 
-async function loadGoal(database: Pool, userId: string, goalId: string) {
+async function loadGoal(database: Pool, workspaceId: string, goalId: string) {
   const goal = await database.query<{
     id: string;
     name: string;
@@ -384,8 +402,8 @@ async function loadGoal(database: Pool, userId: string, goalId: string) {
     `SELECT id, name, "targetAmountMinor", currency, "targetOn",
             "plannedContributionMinor", "envelopeId"
      FROM "savings_goal"
-     WHERE id = $1 AND "userId" = $2 AND archived = false`,
-    [goalId, userId],
+     WHERE id = $1 AND "workspaceId" = $2 AND archived = false`,
+    [goalId, workspaceId],
   );
   const row = goal.rows[0];
   if (!row) {
@@ -400,8 +418,8 @@ async function loadGoal(database: Pool, userId: string, goalId: string) {
      FROM "goal_contribution" c
      LEFT JOIN "ledger_transaction" t ON t.id = c."linkedTransactionId"
      LEFT JOIN "journal_entry" j ON j.id = t."journalId"
-     WHERE c."goalId" = $1 AND c."userId" = $2`,
-    [goalId, userId],
+     WHERE c."goalId" = $1 AND c."workspaceId" = $2`,
+    [goalId, workspaceId],
   );
   const progress = goalProgress({
     targetMinor: asSafeInteger(row.targetAmountMinor),
@@ -428,7 +446,7 @@ async function loadGoal(database: Pool, userId: string, goalId: string) {
   };
 }
 
-async function loadLoan(database: Pool, userId: string, loanId: string) {
+async function loadLoan(database: Pool, workspaceId: string, loanId: string) {
   const loan = await database.query<{
     id: string;
     name: string;
@@ -444,8 +462,8 @@ async function loadLoan(database: Pool, userId: string, loanId: string) {
     `SELECT id, name, "principalMinor", "remainingPrincipalMinor", "rateNumerator",
             "rateDenominator", "paymentMinor", currency, "nextDueOn", "envelopeId"
      FROM "loan"
-     WHERE id = $1 AND "userId" = $2 AND archived = false`,
-    [loanId, userId],
+     WHERE id = $1 AND "workspaceId" = $2 AND archived = false`,
+    [loanId, workspaceId],
   );
   const row = loan.rows[0];
   if (!row) {
@@ -468,9 +486,9 @@ async function loadLoan(database: Pool, userId: string, loanId: string) {
      FROM "loan_payment" p
      LEFT JOIN "ledger_transaction" t ON t.id = p."linkedTransactionId"
      LEFT JOIN "journal_entry" j ON j.id = t."journalId"
-     WHERE p."loanId" = $1 AND p."userId" = $2
+     WHERE p."loanId" = $1 AND p."workspaceId" = $2
      ORDER BY p."dueOn"`,
-    [loanId, userId],
+    [loanId, workspaceId],
   );
   return {
     id: row.id,
@@ -505,41 +523,46 @@ async function loadLoan(database: Pool, userId: string, loanId: string) {
   };
 }
 
-export async function loadOwnerPlanningExport(database: Pool, userId: string) {
+export async function loadOwnerPlanningExport(
+  database: Pool,
+  userId: string,
+  workspaceId?: string,
+) {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const bills = await database.query(
     `SELECT id, name, "expectedAmountMinor", currency, cadence, "nextDueOn",
             "categoryId", "sourceAccountId", "envelopeId", archived, "createdAt"
-     FROM "recurring_bill" WHERE "userId" = $1 ORDER BY name, id`,
-    [userId],
+     FROM "recurring_bill" WHERE "workspaceId" = $1 ORDER BY name, id`,
+    [workspaceId],
   );
   const occurrences = await database.query(
     `SELECT id, "billId", "dueOn", "expectedAmountMinor", status, "linkedTransactionId"
-     FROM "bill_occurrence" WHERE "userId" = $1 ORDER BY "dueOn", id`,
-    [userId],
+     FROM "bill_occurrence" WHERE "workspaceId" = $1 ORDER BY "dueOn", id`,
+    [workspaceId],
   );
   const goals = await database.query(
     `SELECT id, name, "targetAmountMinor", currency, "targetOn",
             "plannedContributionMinor", "envelopeId", archived, "createdAt"
-     FROM "savings_goal" WHERE "userId" = $1 ORDER BY name, id`,
-    [userId],
+     FROM "savings_goal" WHERE "workspaceId" = $1 ORDER BY name, id`,
+    [workspaceId],
   );
   const contributions = await database.query(
     `SELECT id, "goalId", "linkedTransactionId", "amountMinor", currency, "createdAt"
-     FROM "goal_contribution" WHERE "userId" = $1 ORDER BY "createdAt", id`,
-    [userId],
+     FROM "goal_contribution" WHERE "workspaceId" = $1 ORDER BY "createdAt", id`,
+    [workspaceId],
   );
   const loans = await database.query(
     `SELECT id, name, "principalMinor", "remainingPrincipalMinor", "rateNumerator",
             "rateDenominator", "paymentMinor", currency, "nextDueOn", "envelopeId",
             archived, "createdAt"
-     FROM "loan" WHERE "userId" = $1 ORDER BY name, id`,
-    [userId],
+     FROM "loan" WHERE "workspaceId" = $1 ORDER BY name, id`,
+    [workspaceId],
   );
   const payments = await database.query(
     `SELECT id, "loanId", "dueOn", "paymentMinor", "principalPortionMinor",
             "interestPortionMinor", status, "linkedTransactionId"
-     FROM "loan_payment" WHERE "userId" = $1 ORDER BY "dueOn", id`,
-    [userId],
+     FROM "loan_payment" WHERE "workspaceId" = $1 ORDER BY "dueOn", id`,
+    [workspaceId],
   );
   return {
     recurringBills: bills.rows,
@@ -558,13 +581,20 @@ export async function loadOwnerCashFlow(
     whatIfAmountMinor: number | null;
     whatIfDueOn: string | null;
   },
+  workspaceId?: string,
 ) {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const prefs = await ownerPrefs(database, userId);
-  const balances = await listPlanningBalances(database, userId, prefs.currency);
+  const balances = await listPlanningBalances(
+    database,
+    workspaceId,
+    prefs.currency,
+  );
   const unconverted = [...balances.unconverted];
   const unpaid = await unpaidItems(
     database,
     userId,
+    workspaceId,
     prefs.currency,
     unconverted,
   );
@@ -606,7 +636,9 @@ export async function loadOwnerCashFlow(
 export async function loadOwnerSafeToSpend(
   database: Pool,
   userId: string,
+  workspaceId?: string,
 ): Promise<{ safeToSpendMinor: number; currency: string }> {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const prefs = await ownerPrefs(database, userId);
   const openPeriod = await database.query<{
     id: string;
@@ -615,9 +647,9 @@ export async function loadOwnerSafeToSpend(
     currency: string;
   }>(
     `SELECT id, "startOn", "endOn", currency
-     FROM "budget_period" WHERE "userId" = $1 AND status = 'open'
+     FROM "budget_period" WHERE "workspaceId" = $1 AND status = 'open'
      ORDER BY "startOn" DESC LIMIT 1`,
-    [userId],
+    [workspaceId],
   );
   const horizon = safeToSpendHorizon({
     todayOn: prefs.todayOn,
@@ -629,7 +661,7 @@ export async function loadOwnerSafeToSpend(
       : null,
   });
   const budget = openPeriod.rows[0]
-    ? await budgetTerms(database, userId, openPeriod.rows[0])
+    ? await budgetTerms(database, workspaceId, openPeriod.rows[0])
     : safeToSpend({
         postedIncomeMinor: 0,
         allocatedMinor: 0,
@@ -640,7 +672,7 @@ export async function loadOwnerSafeToSpend(
   const unconverted: UnconvertedAmount[] = [];
   const unpaidBillsMinor = await sumUnpaidBills(
     database,
-    userId,
+    workspaceId,
     horizon.startOn,
     horizon.endOn,
     prefs.currency,
@@ -648,7 +680,7 @@ export async function loadOwnerSafeToSpend(
   );
   const loanPaymentsDueMinor = await sumLoanPayments(
     database,
-    userId,
+    workspaceId,
     horizon.startOn,
     horizon.endOn,
     prefs.currency,
@@ -656,13 +688,13 @@ export async function loadOwnerSafeToSpend(
   );
   const goalContributionsMinor = await sumGoalPlans(
     database,
-    userId,
+    workspaceId,
     prefs.currency,
     unconverted,
   );
   const coveredByEnvelopeMinor = await coveredEnvelopeAmount(
     database,
-    userId,
+    workspaceId,
     openPeriod.rows[0]?.id ?? null,
   );
   return {
@@ -687,6 +719,16 @@ export function registerPlanningRoutes(
 ): void {
   const { database, requireEnrolledSession } = options;
 
+  async function scoped(headers: Headers, userId: string, write = false) {
+    return requireWorkspaceAccess(
+      database,
+      headers,
+      userId,
+      jsonError('not_found', 'Planning is unavailable', 404),
+      write,
+    );
+  }
+
   app.get('/api/planning/bills', async (c) => {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
@@ -695,13 +737,22 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning bills are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const rows = await database.query<{ id: string }>(
-      'SELECT id FROM "recurring_bill" WHERE "userId" = $1 AND archived = false ORDER BY name',
-      [result.session.user.id],
+      'SELECT id FROM "recurring_bill" WHERE "workspaceId" = $1 AND archived = false ORDER BY name',
+      [workspaceId],
     );
     const bills = [];
     for (const row of rows.rows) {
-      const bill = await loadBill(database, result.session.user.id, row.id);
+      const bill = await loadBill(database, workspaceId, row.id);
       if (bill) {
         bills.push(bill);
       }
@@ -717,6 +768,15 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning bills are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = billCreateSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid_request', 'Bill is invalid', 400);
@@ -736,8 +796,8 @@ export function registerPlanningRoutes(
     await database.query(
       `INSERT INTO "recurring_bill"
         (id, "userId", name, "expectedAmountMinor", currency, cadence, "nextDueOn",
-         "categoryId", "sourceAccountId", "envelopeId")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+         "categoryId", "sourceAccountId", "envelopeId", "workspaceId")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         id,
         userId,
@@ -749,6 +809,7 @@ export function registerPlanningRoutes(
         parsed.data.categoryId ?? null,
         parsed.data.sourceAccountId ?? null,
         parsed.data.envelopeId ?? null,
+        workspaceId,
       ],
     );
     const untilOn = addMonthsOn(prefs.todayOn, 12);
@@ -761,19 +822,27 @@ export function registerPlanningRoutes(
     for (const dueOn of dates) {
       await database.query(
         `INSERT INTO "bill_occurrence"
-          (id, "userId", "billId", "dueOn", "expectedAmountMinor", status)
-         VALUES ($1, $2, $3, $4, $5, 'unpaid')`,
+          (id, "userId", "billId", "dueOn", "expectedAmountMinor", status, "workspaceId")
+         VALUES ($1, $2, $3, $4, $5, 'unpaid', $6)`,
         [
           crypto.randomUUID(),
           userId,
           id,
           dueOn,
           parsed.data.expectedAmountMinor,
+          workspaceId,
         ],
       );
     }
-    await audit(database, userId, 'planning.bill.create', 'recurring_bill', id);
-    return c.json(await loadBill(database, userId, id));
+    await audit(
+      database,
+      userId,
+      'planning.bill.create',
+      'recurring_bill',
+      id,
+      workspaceId,
+    );
+    return c.json(await loadBill(database, workspaceId, id));
   });
 
   app.post('/api/planning/occurrences/:id/skip', async (c) => {
@@ -784,12 +853,21 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning bills are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const userId = result.session.user.id;
     const skipped = skipOccurrence();
     const updated = await database.query(
       `UPDATE "bill_occurrence" SET status = 'skipped', "linkedTransactionId" = NULL
-       WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), userId],
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), workspaceId],
     );
     if (updated.rowCount === 0) {
       return jsonError('not_found', 'Occurrence not found', 404);
@@ -800,6 +878,7 @@ export function registerPlanningRoutes(
       'planning.occurrence.skip',
       'bill_occurrence',
       c.req.param('id'),
+      workspaceId,
     );
     return c.json(skipped);
   });
@@ -812,6 +891,15 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning bills are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = linkSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid_request', 'Occurrence link is invalid', 400);
@@ -819,7 +907,7 @@ export function registerPlanningRoutes(
     const userId = result.session.user.id;
     const transaction = await loadPostedTransaction(
       database,
-      userId,
+      workspaceId,
       parsed.data.transactionId,
     );
     if (
@@ -840,8 +928,8 @@ export function registerPlanningRoutes(
     const updated = await database.query(
       `UPDATE "bill_occurrence"
        SET status = 'paid', "linkedTransactionId" = $3
-       WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), userId, transaction.id],
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), workspaceId, transaction.id],
     );
     if (updated.rowCount === 0) {
       return jsonError('not_found', 'Occurrence not found', 404);
@@ -852,6 +940,7 @@ export function registerPlanningRoutes(
       'planning.occurrence.link',
       'bill_occurrence',
       c.req.param('id'),
+      workspaceId,
     );
     return c.json(linked);
   });
@@ -864,13 +953,22 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning goals are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const rows = await database.query<{ id: string }>(
-      'SELECT id FROM "savings_goal" WHERE "userId" = $1 AND archived = false ORDER BY name',
-      [result.session.user.id],
+      'SELECT id FROM "savings_goal" WHERE "workspaceId" = $1 AND archived = false ORDER BY name',
+      [workspaceId],
     );
     const goals = [];
     for (const row of rows.rows) {
-      const goal = await loadGoal(database, result.session.user.id, row.id);
+      const goal = await loadGoal(database, workspaceId, row.id);
       if (goal) {
         goals.push(goal);
       }
@@ -886,6 +984,15 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning goals are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = goalCreateSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid_request', 'Goal is invalid', 400);
@@ -900,8 +1007,8 @@ export function registerPlanningRoutes(
     await database.query(
       `INSERT INTO "savings_goal"
         (id, "userId", name, "targetAmountMinor", currency, "targetOn",
-         "plannedContributionMinor", "envelopeId")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         "plannedContributionMinor", "envelopeId", "workspaceId")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         id,
         userId,
@@ -911,10 +1018,18 @@ export function registerPlanningRoutes(
         parsed.data.targetOn ?? null,
         parsed.data.plannedContributionMinor,
         parsed.data.envelopeId ?? null,
+        workspaceId,
       ],
     );
-    await audit(database, userId, 'planning.goal.create', 'savings_goal', id);
-    return c.json(await loadGoal(database, userId, id));
+    await audit(
+      database,
+      userId,
+      'planning.goal.create',
+      'savings_goal',
+      id,
+      workspaceId,
+    );
+    return c.json(await loadGoal(database, workspaceId, id));
   });
 
   app.post('/api/planning/goals/:id/contributions', async (c) => {
@@ -925,18 +1040,27 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning goals are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = linkSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid_request', 'Contribution is invalid', 400);
     }
     const userId = result.session.user.id;
-    const goal = await loadGoal(database, userId, c.req.param('id'));
+    const goal = await loadGoal(database, workspaceId, c.req.param('id'));
     if (!goal) {
       return jsonError('not_found', 'Goal not found', 404);
     }
     const transaction = await loadPostedTransaction(
       database,
-      userId,
+      workspaceId,
       parsed.data.transactionId,
     );
     if (
@@ -965,8 +1089,8 @@ export function registerPlanningRoutes(
     }
     await database.query(
       `INSERT INTO "goal_contribution"
-        (id, "userId", "goalId", "linkedTransactionId", "amountMinor", currency)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+        (id, "userId", "goalId", "linkedTransactionId", "amountMinor", currency, "workspaceId")
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         crypto.randomUUID(),
         userId,
@@ -974,6 +1098,7 @@ export function registerPlanningRoutes(
         transaction.id,
         converted.amountMinor,
         goal.currency,
+        workspaceId,
       ],
     );
     await audit(
@@ -982,8 +1107,9 @@ export function registerPlanningRoutes(
       'planning.goal.link',
       'savings_goal',
       goal.id,
+      workspaceId,
     );
-    return c.json(await loadGoal(database, userId, goal.id));
+    return c.json(await loadGoal(database, workspaceId, goal.id));
   });
 
   app.get('/api/planning/loans', async (c) => {
@@ -994,13 +1120,22 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning loans are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const rows = await database.query<{ id: string }>(
-      'SELECT id FROM "loan" WHERE "userId" = $1 AND archived = false ORDER BY name',
-      [result.session.user.id],
+      'SELECT id FROM "loan" WHERE "workspaceId" = $1 AND archived = false ORDER BY name',
+      [workspaceId],
     );
     const loans = [];
     for (const row of rows.rows) {
-      const loan = await loadLoan(database, result.session.user.id, row.id);
+      const loan = await loadLoan(database, workspaceId, row.id);
       if (loan) {
         loans.push(loan);
       }
@@ -1016,11 +1151,16 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning loans are unavailable', 404);
     }
-    const loan = await loadLoan(
-      database,
+    const access = await scoped(
+      c.req.raw.headers,
       result.session.user.id,
-      c.req.param('id'),
+      false,
     );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
+    const loan = await loadLoan(database, workspaceId, c.req.param('id'));
     if (!loan) {
       return jsonError('not_found', 'Loan not found', 404);
     }
@@ -1035,6 +1175,15 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning loans are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = loanCreateSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid_request', 'Loan is invalid', 400);
@@ -1061,8 +1210,8 @@ export function registerPlanningRoutes(
     await database.query(
       `INSERT INTO "loan"
         (id, "userId", name, "principalMinor", "remainingPrincipalMinor",
-         "rateNumerator", "rateDenominator", "paymentMinor", currency, "nextDueOn", "envelopeId")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+         "rateNumerator", "rateDenominator", "paymentMinor", currency, "nextDueOn", "envelopeId", "workspaceId")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         id,
         userId,
@@ -1075,14 +1224,15 @@ export function registerPlanningRoutes(
         currency,
         parsed.data.nextDueOn,
         parsed.data.envelopeId ?? null,
+        workspaceId,
       ],
     );
     for (const row of schedule) {
       await database.query(
         `INSERT INTO "loan_payment"
           (id, "userId", "loanId", "dueOn", "paymentMinor", "principalPortionMinor",
-           "interestPortionMinor", status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'unpaid')`,
+           "interestPortionMinor", status, "workspaceId")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'unpaid', $8)`,
         [
           crypto.randomUUID(),
           userId,
@@ -1091,11 +1241,19 @@ export function registerPlanningRoutes(
           row.paymentMinor,
           row.principalMinor,
           row.interestMinor,
+          workspaceId,
         ],
       );
     }
-    await audit(database, userId, 'planning.loan.create', 'loan', id);
-    return c.json(await loadLoan(database, userId, id));
+    await audit(
+      database,
+      userId,
+      'planning.loan.create',
+      'loan',
+      id,
+      workspaceId,
+    );
+    return c.json(await loadLoan(database, workspaceId, id));
   });
 
   app.post('/api/planning/loan-payments/:id/link', async (c) => {
@@ -1106,6 +1264,15 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning loans are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const parsed = linkSchema.safeParse(await c.req.json());
     if (!parsed.success) {
       return jsonError('invalid_request', 'Loan payment link is invalid', 400);
@@ -1118,8 +1285,8 @@ export function registerPlanningRoutes(
       status: string;
     }>(
       `SELECT id, "loanId", "principalPortionMinor", status
-       FROM "loan_payment" WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), userId],
+       FROM "loan_payment" WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), workspaceId],
     );
     const row = payment.rows[0];
     if (!row) {
@@ -1127,7 +1294,7 @@ export function registerPlanningRoutes(
     }
     const transaction = await loadPostedTransaction(
       database,
-      userId,
+      workspaceId,
       parsed.data.transactionId,
     );
     if (
@@ -1141,7 +1308,7 @@ export function registerPlanningRoutes(
         400,
       );
     }
-    const loan = await loadLoan(database, userId, row.loanId);
+    const loan = await loadLoan(database, workspaceId, row.loanId);
     if (!loan) {
       return jsonError('not_found', 'Loan not found', 404);
     }
@@ -1153,15 +1320,22 @@ export function registerPlanningRoutes(
     await database.query(
       `UPDATE "loan_payment"
        SET status = 'paid', "linkedTransactionId" = $3
-       WHERE id = $1 AND "userId" = $2`,
-      [row.id, userId, transaction.id],
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [row.id, workspaceId, transaction.id],
     );
     await database.query(
       `UPDATE "loan" SET "remainingPrincipalMinor" = $3
-       WHERE id = $1 AND "userId" = $2`,
-      [loan.id, userId, applied.remainingPrincipalMinor],
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [loan.id, workspaceId, applied.remainingPrincipalMinor],
     );
-    await audit(database, userId, 'planning.loan.link', 'loan_payment', row.id);
+    await audit(
+      database,
+      userId,
+      'planning.loan.link',
+      'loan_payment',
+      row.id,
+      workspaceId,
+    );
     return c.json({
       ...applied,
       remainingPrincipalMinor: applied.remainingPrincipalMinor,
@@ -1176,6 +1350,15 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Cash-flow is unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const userId = result.session.user.id;
     const whatIfAmount = c.req.query('whatIfAmountMinor');
     const whatIfDueOn = c.req.query('whatIfDueOn');
@@ -1197,10 +1380,15 @@ export function registerPlanningRoutes(
       }
     }
     return c.json(
-      await loadOwnerCashFlow(database, userId, {
-        whatIfAmountMinor,
-        whatIfDueOn: whatIfDueOn ?? null,
-      }),
+      await loadOwnerCashFlow(
+        database,
+        userId,
+        {
+          whatIfAmountMinor,
+          whatIfDueOn: whatIfDueOn ?? null,
+        },
+        workspaceId,
+      ),
     );
   });
 
@@ -1212,15 +1400,24 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Planning reminders are unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const userId = result.session.user.id;
     const prefs = await ownerPrefs(database, userId);
     const bills = await database.query<{ id: string }>(
-      'SELECT id FROM "recurring_bill" WHERE "userId" = $1 AND archived = false',
-      [userId],
+      'SELECT id FROM "recurring_bill" WHERE "workspaceId" = $1 AND archived = false',
+      [workspaceId],
     );
     const reminders = [];
     for (const bill of bills.rows) {
-      const loaded = await loadBill(database, userId, bill.id);
+      const loaded = await loadBill(database, workspaceId, bill.id);
       for (const occurrence of loaded?.occurrences ?? []) {
         const kind = classifyReminder({
           dueOn: occurrence.dueOn,
@@ -1238,11 +1435,11 @@ export function registerPlanningRoutes(
       }
     }
     const loans = await database.query<{ id: string }>(
-      'SELECT id FROM "loan" WHERE "userId" = $1 AND archived = false',
-      [userId],
+      'SELECT id FROM "loan" WHERE "workspaceId" = $1 AND archived = false',
+      [workspaceId],
     );
     for (const loan of loans.rows) {
-      const loaded = await loadLoan(database, userId, loan.id);
+      const loaded = await loadLoan(database, workspaceId, loan.id);
       for (const payment of loaded?.schedule ?? []) {
         const kind = classifyReminder({
           dueOn: payment.dueOn,
@@ -1264,8 +1461,8 @@ export function registerPlanningRoutes(
       targetOn: Date | string | null;
     }>(
       `SELECT id, "targetOn" FROM "savings_goal"
-       WHERE "userId" = $1 AND archived = false AND "targetOn" IS NOT NULL`,
-      [userId],
+       WHERE "workspaceId" = $1 AND archived = false AND "targetOn" IS NOT NULL`,
+      [workspaceId],
     );
     for (const goal of goals.rows) {
       const dueOn = asDateOnly(goal.targetOn!);
@@ -1294,6 +1491,15 @@ export function registerPlanningRoutes(
     if (!database) {
       return jsonError('not_found', 'Safe-to-spend is unavailable', 404);
     }
+    const access = await scoped(
+      c.req.raw.headers,
+      result.session.user.id,
+      false,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const workspaceId = access.access.workspaceId;
     const userId = result.session.user.id;
     const prefs = await ownerPrefs(database, userId);
     const openPeriod = await database.query<{
@@ -1303,9 +1509,9 @@ export function registerPlanningRoutes(
       currency: string;
     }>(
       `SELECT id, "startOn", "endOn", currency
-       FROM "budget_period" WHERE "userId" = $1 AND status = 'open'
+       FROM "budget_period" WHERE "workspaceId" = $1 AND status = 'open'
        ORDER BY "startOn" DESC LIMIT 1`,
-      [userId],
+      [workspaceId],
     );
     const horizon = safeToSpendHorizon({
       todayOn: prefs.todayOn,
@@ -1319,13 +1525,13 @@ export function registerPlanningRoutes(
     const unconverted: UnconvertedAmount[] = [];
     const activity = await loadActivity(
       database,
-      userId,
+      workspaceId,
       horizon.startOn,
       horizon.endOn,
       prefs.currency,
     );
     unconverted.push(...activity.unconverted);
-    const figures = await loadOwnerSafeToSpend(database, userId);
+    const figures = await loadOwnerSafeToSpend(database, userId, workspaceId);
     return c.json({
       ...figures,
       horizon,
@@ -1337,6 +1543,7 @@ export function registerPlanningRoutes(
 async function unpaidItems(
   database: Pool,
   userId: string,
+  workspaceId: string,
   planningCurrency: string,
   unconverted: UnconvertedAmount[],
 ) {
@@ -1349,9 +1556,9 @@ async function unpaidItems(
      FROM "bill_occurrence" o
      JOIN "recurring_bill" b ON b.id = o."billId"
      LEFT JOIN "ledger_transaction" t ON t.id = o."linkedTransactionId"
-     WHERE o."userId" = $1 AND o.status <> 'skipped'
+     WHERE o."workspaceId" = $1 AND o.status <> 'skipped'
        AND (o.status = 'unpaid' OR t.reversed = true OR o."linkedTransactionId" IS NULL)`,
-    [userId],
+    [workspaceId],
   );
   const loans = await database.query<{
     dueOn: Date | string;
@@ -1362,17 +1569,17 @@ async function unpaidItems(
      FROM "loan_payment" p
      JOIN "loan" l ON l.id = p."loanId"
      LEFT JOIN "ledger_transaction" t ON t.id = p."linkedTransactionId"
-     WHERE p."userId" = $1 AND p.status <> 'skipped'
+     WHERE p."workspaceId" = $1 AND p.status <> 'skipped'
        AND (p.status = 'unpaid' OR t.reversed = true OR p."linkedTransactionId" IS NULL)`,
-    [userId],
+    [workspaceId],
   );
   const goals = await database.query<{
     plannedContributionMinor: string | number;
     currency: string;
   }>(
     `SELECT "plannedContributionMinor", currency FROM "savings_goal"
-     WHERE "userId" = $1 AND archived = false AND "plannedContributionMinor" > 0`,
-    [userId],
+     WHERE "workspaceId" = $1 AND archived = false AND "plannedContributionMinor" > 0`,
+    [workspaceId],
   );
   const prefs = await ownerPrefs(database, userId);
   const items = [];
@@ -1426,7 +1633,7 @@ async function unpaidItems(
 
 async function sumUnpaidBills(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   startOn: string,
   endOn: string,
   planningCurrency: string,
@@ -1440,11 +1647,11 @@ async function sumUnpaidBills(
      FROM "bill_occurrence" o
      JOIN "recurring_bill" b ON b.id = o."billId"
      LEFT JOIN "ledger_transaction" t ON t.id = o."linkedTransactionId"
-     WHERE o."userId" = $1
+     WHERE o."workspaceId" = $1
        AND o."dueOn" >= $2 AND o."dueOn" <= $3
        AND o.status <> 'skipped'
        AND (o.status = 'unpaid' OR t.reversed = true OR (o.status = 'paid' AND t.reversed = true))`,
-    [userId, startOn, endOn],
+    [workspaceId, startOn, endOn],
   );
   return rows.rows.reduce(
     (sum, row) =>
@@ -1461,7 +1668,7 @@ async function sumUnpaidBills(
 
 async function sumLoanPayments(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   startOn: string,
   endOn: string,
   planningCurrency: string,
@@ -1475,11 +1682,11 @@ async function sumLoanPayments(
      FROM "loan_payment" p
      JOIN "loan" l ON l.id = p."loanId"
      LEFT JOIN "ledger_transaction" t ON t.id = p."linkedTransactionId"
-     WHERE p."userId" = $1
+     WHERE p."workspaceId" = $1
        AND p."dueOn" >= $2 AND p."dueOn" <= $3
        AND p.status <> 'skipped'
        AND (p.status = 'unpaid' OR t.reversed = true)`,
-    [userId, startOn, endOn],
+    [workspaceId, startOn, endOn],
   );
   return rows.rows.reduce(
     (sum, row) =>
@@ -1496,7 +1703,7 @@ async function sumLoanPayments(
 
 async function sumGoalPlans(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   planningCurrency: string,
   unconverted: UnconvertedAmount[],
 ) {
@@ -1505,8 +1712,8 @@ async function sumGoalPlans(
     currency: string;
   }>(
     `SELECT "plannedContributionMinor", currency
-     FROM "savings_goal" WHERE "userId" = $1 AND archived = false`,
-    [userId],
+     FROM "savings_goal" WHERE "workspaceId" = $1 AND archived = false`,
+    [workspaceId],
   );
   return rows.rows.reduce(
     (sum, row) =>
@@ -1523,7 +1730,7 @@ async function sumGoalPlans(
 
 async function coveredEnvelopeAmount(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   periodId: string | null,
 ) {
   if (!periodId) {
@@ -1537,25 +1744,25 @@ async function coveredEnvelopeAmount(
         SELECT b."envelopeId", o."expectedAmountMinor" AS amount
         FROM "recurring_bill" b
         JOIN "bill_occurrence" o ON o."billId" = b.id
-        WHERE b."userId" = $1 AND b."envelopeId" IS NOT NULL AND o.status = 'unpaid'
+        WHERE b."workspaceId" = $1 AND b."envelopeId" IS NOT NULL AND o.status = 'unpaid'
         UNION ALL
         SELECT g."envelopeId", g."plannedContributionMinor" AS amount
         FROM "savings_goal" g
-        WHERE g."userId" = $1 AND g."envelopeId" IS NOT NULL
+        WHERE g."workspaceId" = $1 AND g."envelopeId" IS NOT NULL
         UNION ALL
         SELECT l."envelopeId", p."paymentMinor" AS amount
         FROM "loan" l
         JOIN "loan_payment" p ON p."loanId" = l.id
-        WHERE l."userId" = $1 AND l."envelopeId" IS NOT NULL AND p.status = 'unpaid'
+        WHERE l."workspaceId" = $1 AND l."envelopeId" IS NOT NULL AND p.status = 'unpaid'
       ) linked
       GROUP BY "envelopeId"`,
-    [userId],
+    [workspaceId],
   );
   let covered = 0;
   for (const row of rows.rows) {
     const available = await envelopeAvailableForPeriod(
       database,
-      userId,
+      workspaceId,
       periodId,
       row.envelopeId,
     );
@@ -1569,7 +1776,7 @@ async function coveredEnvelopeAmount(
 
 async function envelopeAvailableForPeriod(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   periodId: string,
   envelopeId: string,
 ) {
@@ -1585,8 +1792,8 @@ async function envelopeAvailableForPeriod(
      FROM "budget_allocation" a
      JOIN "envelope" e ON e.id = a."envelopeId"
      JOIN "budget_period" p ON p.id = a."periodId"
-     WHERE a."userId" = $1 AND a."periodId" = $2 AND a."envelopeId" = $3`,
-    [userId, periodId, envelopeId],
+     WHERE a."workspaceId" = $1 AND a."periodId" = $2 AND a."envelopeId" = $3`,
+    [workspaceId, periodId, envelopeId],
   );
   const row = allocation.rows[0];
   if (!row) {
@@ -1596,7 +1803,7 @@ async function envelopeAvailableForPeriod(
   if (row.categoryId) {
     const activity = await loadActivity(
       database,
-      userId,
+      workspaceId,
       asDateOnly(row.startOn),
       asDateOnly(row.endOn),
       row.currency,
@@ -1615,7 +1822,7 @@ async function envelopeAvailableForPeriod(
 
 async function budgetTerms(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   period: {
     id: string;
     startOn: Date | string;
@@ -1629,7 +1836,7 @@ async function budgetTerms(
   };
   const activity = await loadActivity(
     database,
-    userId,
+    workspaceId,
     bounds.startOn,
     bounds.endOn,
     period.currency,
@@ -1644,8 +1851,8 @@ async function budgetTerms(
      FROM "envelope" e
      LEFT JOIN "budget_allocation" a
        ON a."envelopeId" = e.id AND a."periodId" = $2
-     WHERE e."userId" = $1 AND e.archived = false`,
-    [userId, period.id],
+     WHERE e."workspaceId" = $1 AND e.archived = false`,
+    [workspaceId, period.id],
   );
   const envelopeAvailableMinor = envelopes.rows.map((envelope) => {
     const spentMinor = envelope.categoryId
@@ -1685,7 +1892,7 @@ async function budgetTerms(
 
 async function loadActivity(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   startOn: string,
   endOn: string,
   currency = 'LKR',
@@ -1709,8 +1916,8 @@ async function loadActivity(
             j."fxBaseCurrency", j."fxQuoteCurrency", j."fxNumerator", j."fxDenominator"
      FROM "ledger_transaction" t
      JOIN "journal_entry" j ON j.id = t."journalId"
-     WHERE t."userId" = $1 AND j.date >= $2 AND j.date <= $3`,
-    [userId, startOn, endOn],
+     WHERE t."workspaceId" = $1 AND j.date >= $2 AND j.date <= $3`,
+    [workspaceId, startOn, endOn],
   );
   const lines: BudgetActivityLine[] = [];
   const unconverted: UnconvertedAmount[] = [];

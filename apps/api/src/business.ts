@@ -17,6 +17,10 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { jsonError } from './errors.js';
 import { asDateOnly } from './fx.js';
+import {
+  requireWorkspaceAccess,
+  workspaceIdForActor,
+} from './workspace-access.js';
 
 type SessionGate = (
   headers: Headers,
@@ -108,36 +112,50 @@ async function audit(
   action: string,
   entityType: string,
   entityId: string,
+  workspaceId?: string,
 ): Promise<void> {
+  const scopedWorkspaceId = await workspaceIdForActor(
+    database,
+    userId,
+    workspaceId,
+  );
   await database.query(
-    `INSERT INTO "audit_event" (id, "userId", actor, action, "entityType", "entityId")
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [crypto.randomUUID(), userId, userId, action, entityType, entityId],
+    `INSERT INTO "audit_event" (id, "userId", "workspaceId", actor, action, "entityType", "entityId")
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      crypto.randomUUID(),
+      userId,
+      scopedWorkspaceId,
+      userId,
+      action,
+      entityType,
+      entityId,
+    ],
   );
 }
 
 async function requireOwnedBusiness(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   businessId: string,
 ): Promise<{ id: string; defaultCurrency: string } | null> {
   const rows = await database.query<{ id: string; defaultCurrency: string }>(
     `SELECT id, "defaultCurrency" FROM "business_profile"
-     WHERE id = $1 AND "userId" = $2`,
-    [businessId, userId],
+     WHERE id = $1 AND "workspaceId" = $2`,
+    [businessId, workspaceId],
   );
   return rows.rows[0] ?? null;
 }
 
 async function linkedAccountIds(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   businessId: string,
 ): Promise<string[]> {
   const rows = await database.query<{ financialAccountId: string }>(
     `SELECT "financialAccountId" FROM "business_account_link"
-     WHERE "userId" = $1 AND "businessId" = $2`,
-    [userId, businessId],
+     WHERE "workspaceId" = $1 AND "businessId" = $2`,
+    [workspaceId, businessId],
   );
   return rows.rows.map((row) => row.financialAccountId);
 }
@@ -154,7 +172,7 @@ function derivedInvoiceStatus(
 
 async function loadPostedBusinessRows(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   linkedIds: string[],
   fromOn: string,
   toOn: string,
@@ -181,9 +199,9 @@ async function loadPostedBusinessRows(
             j."fxBaseCurrency", j."fxQuoteCurrency", j."fxNumerator", j."fxDenominator"
      FROM "ledger_transaction" t
      JOIN "journal_entry" j ON j.id = t."journalId"
-     WHERE t."userId" = $1 AND t."financialAccountId" = ANY($2::text[])
+     WHERE t."workspaceId" = $1 AND t."financialAccountId" = ANY($2::text[])
        AND j.date >= $3 AND j.date <= $4`,
-    [userId, linkedIds, fromOn, toOn],
+    [workspaceId, linkedIds, fromOn, toOn],
   );
 
   return rows.rows.flatMap((row) => {
@@ -254,7 +272,7 @@ function convertWithSnapshot(
 
 async function accountBalanceMinor(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   accountId: string,
 ): Promise<number> {
   const result = await database.query<{ balanceMinor: string | number }>(
@@ -275,16 +293,16 @@ async function accountBalanceMinor(
          SELECT 1 FROM "journal_entry" journal
          WHERE journal.id = posted."journalId" AND journal.status = 'posted'
        )
-     WHERE fa.id = $1 AND fa."userId" = $2
+     WHERE fa.id = $1 AND fa."workspaceId" = $2
      GROUP BY fa.id`,
-    [accountId, userId],
+    [accountId, workspaceId],
   );
   return asSafeInteger(result.rows[0]?.balanceMinor ?? 0);
 }
 
 async function loadPostedTransaction(
   database: Pool,
-  userId: string,
+  workspaceId: string,
   transactionId: string,
 ): Promise<{
   id: string;
@@ -307,8 +325,8 @@ async function loadPostedTransaction(
             t."transferId", t.reversed, j.source
      FROM "ledger_transaction" t
      JOIN "journal_entry" j ON j.id = t."journalId"
-     WHERE t.id = $1 AND t."userId" = $2`,
-    [transactionId, userId],
+     WHERE t.id = $1 AND t."workspaceId" = $2`,
+    [transactionId, workspaceId],
   );
   const row = rows.rows[0];
   if (!row) {
@@ -339,15 +357,21 @@ export async function loadOwnerBusinessPnl(
   businessId: string,
   fromOn: string,
   toOn: string,
+  workspaceId?: string,
 ) {
-  const business = await requireOwnedBusiness(database, userId, businessId);
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
+  const business = await requireOwnedBusiness(
+    database,
+    workspaceId,
+    businessId,
+  );
   if (!business) {
     return null;
   }
-  const linked = await linkedAccountIds(database, userId, business.id);
+  const linked = await linkedAccountIds(database, workspaceId, business.id);
   const rows = await loadPostedBusinessRows(
     database,
-    userId,
+    workspaceId,
     linked,
     fromOn,
     toOn,
@@ -365,49 +389,51 @@ export async function loadOwnerBusinessPnl(
 export async function loadOwnerBusinessExport(
   database: Pool,
   userId: string,
+  workspaceId?: string,
 ): Promise<Record<string, unknown>> {
+  workspaceId = await workspaceIdForActor(database, userId, workspaceId);
   const profiles = await database.query(
     `SELECT id, name, notes, "defaultCurrency", archived
-     FROM "business_profile" WHERE "userId" = $1 ORDER BY "createdAt"`,
-    [userId],
+     FROM "business_profile" WHERE "workspaceId" = $1 ORDER BY "createdAt"`,
+    [workspaceId],
   );
   const links = await database.query(
     `SELECT id, "businessId", "financialAccountId"
-     FROM "business_account_link" WHERE "userId" = $1`,
-    [userId],
+     FROM "business_account_link" WHERE "workspaceId" = $1`,
+    [workspaceId],
   );
   const clients = await database.query(
     `SELECT id, "businessId", name, "contactNote", archived
-     FROM "business_client" WHERE "userId" = $1 ORDER BY "createdAt"`,
-    [userId],
+     FROM "business_client" WHERE "workspaceId" = $1 ORDER BY "createdAt"`,
+    [workspaceId],
   );
   const invoices = await database.query(
     `SELECT id, "businessId", "clientId", "issuedOn", "dueOn", currency,
             "totalMinor", status, "linkedTransactionId"
-     FROM "business_invoice" WHERE "userId" = $1 ORDER BY "issuedOn"`,
-    [userId],
+     FROM "business_invoice" WHERE "workspaceId" = $1 ORDER BY "issuedOn"`,
+    [workspaceId],
   );
   const lines = await database.query(
     `SELECT id, "invoiceId", description, "amountMinor"
-     FROM "business_invoice_line" WHERE "userId" = $1`,
-    [userId],
+     FROM "business_invoice_line" WHERE "workspaceId" = $1`,
+    [workspaceId],
   );
   const mileage = await database.query(
     `SELECT id, "businessId", "tripOn", "distanceMetres", purpose, "clientId",
             "rateMinorPerKilometre", "linkedTransactionId"
-     FROM "mileage_record" WHERE "userId" = $1 ORDER BY "tripOn"`,
-    [userId],
+     FROM "mileage_record" WHERE "workspaceId" = $1 ORDER BY "tripOn"`,
+    [workspaceId],
   );
   const tables = await database.query(
     `SELECT id, jurisdiction, "yearOfAssessment", "effectiveOn", "sourceCitation",
             "personalReliefMinor", currency
-     FROM "tax_rate_table" WHERE "userId" = $1 ORDER BY "yearOfAssessment"`,
-    [userId],
+     FROM "tax_rate_table" WHERE "workspaceId" = $1 ORDER BY "yearOfAssessment"`,
+    [workspaceId],
   );
   const bands = await database.query(
     `SELECT id, "taxRateTableId", "thresholdMinor", "rateBps"
-     FROM "tax_rate_band" WHERE "userId" = $1 ORDER BY "thresholdMinor"`,
-    [userId],
+     FROM "tax_rate_band" WHERE "workspaceId" = $1 ORDER BY "thresholdMinor"`,
+    [workspaceId],
   );
   return {
     businessProfiles: profiles.rows,
@@ -442,7 +468,10 @@ export function registerBusinessRoutes(
 ) {
   const { database, requireEnrolledSession } = deps;
 
-  async function gate(c: { req: { raw: { headers: Headers } } }) {
+  async function gate(
+    c: { req: { raw: { headers: Headers }; method?: string } },
+    write = false,
+  ) {
     const result = await requireEnrolledSession(c.req.raw.headers);
     if ('error' in result) {
       return result;
@@ -452,7 +481,17 @@ export function registerBusinessRoutes(
         error: jsonError('unavailable', 'Persistence is unavailable', 503),
       };
     }
-    return { session: result.session, database };
+    const access = await requireWorkspaceAccess(
+      database,
+      c.req.raw.headers,
+      result.session.user.id,
+      jsonError('unavailable', 'Persistence is unavailable', 503),
+      write,
+    );
+    if ('error' in access) {
+      return { error: access.error };
+    }
+    return { session: result.session, database, access: access.access };
   }
 
   app.get('/api/business/profiles', async (c) => {
@@ -468,16 +507,16 @@ export function registerBusinessRoutes(
       archived: boolean;
     }>(
       `SELECT id, name, notes, "defaultCurrency", archived
-       FROM "business_profile" WHERE "userId" = $1 ORDER BY "createdAt"`,
-      [result.session.user.id],
+       FROM "business_profile" WHERE "workspaceId" = $1 ORDER BY "createdAt"`,
+      [result.access.workspaceId],
     );
     const links = await result.database.query<{
       businessId: string;
       financialAccountId: string;
     }>(
       `SELECT "businessId", "financialAccountId"
-       FROM "business_account_link" WHERE "userId" = $1`,
-      [result.session.user.id],
+       FROM "business_account_link" WHERE "workspaceId" = $1`,
+      [result.access.workspaceId],
     );
     return c.json({
       profiles: profiles.rows.map((profile) => ({
@@ -490,7 +529,7 @@ export function registerBusinessRoutes(
   });
 
   app.post('/api/business/profiles', async (c) => {
-    const result = await gate(c);
+    const result = await gate(c, true);
     if ('error' in result) {
       return result.error;
     }
@@ -507,9 +546,16 @@ export function registerBusinessRoutes(
     }
     const id = crypto.randomUUID();
     await result.database.query(
-      `INSERT INTO "business_profile" (id, "userId", name, notes, "defaultCurrency")
-       VALUES ($1, $2, $3, $4, $5)`,
-      [id, userId, parsed.data.name, parsed.data.notes ?? '', currency],
+      `INSERT INTO "business_profile" (id, "userId", "workspaceId", name, notes, "defaultCurrency")
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        id,
+        userId,
+        result.access.workspaceId,
+        parsed.data.name,
+        parsed.data.notes ?? '',
+        currency,
+      ],
     );
     await audit(
       result.database,
@@ -517,6 +563,7 @@ export function registerBusinessRoutes(
       'business.profile.create',
       'business',
       id,
+      result.access.workspaceId,
     );
     return c.json({
       id,
@@ -527,7 +574,7 @@ export function registerBusinessRoutes(
   });
 
   app.post('/api/business/profiles/:id/accounts', async (c) => {
-    const result = await gate(c);
+    const result = await gate(c, true);
     if ('error' in result) {
       return result.error;
     }
@@ -538,7 +585,7 @@ export function registerBusinessRoutes(
     const userId = result.session.user.id;
     const business = await requireOwnedBusiness(
       result.database,
-      userId,
+      result.access.workspaceId,
       c.req.param('id'),
     );
     if (!business) {
@@ -548,8 +595,8 @@ export function registerBusinessRoutes(
       id: string;
       kind: string;
     }>(
-      `SELECT id, kind FROM "financial_account" WHERE id = $1 AND "userId" = $2`,
-      [parsed.data.financialAccountId, userId],
+      `SELECT id, kind FROM "financial_account" WHERE id = $1 AND "workspaceId" = $2`,
+      [parsed.data.financialAccountId, result.access.workspaceId],
     );
     const row = account.rows[0];
     if (!row || (row.kind !== 'cash' && row.kind !== 'bank')) {
@@ -568,9 +615,9 @@ export function registerBusinessRoutes(
     }
     const id = crypto.randomUUID();
     await result.database.query(
-      `INSERT INTO "business_account_link" (id, "userId", "businessId", "financialAccountId")
-       VALUES ($1, $2, $3, $4)`,
-      [id, userId, business.id, row.id],
+      `INSERT INTO "business_account_link" (id, "userId", "workspaceId", "businessId", "financialAccountId")
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, userId, result.access.workspaceId, business.id, row.id],
     );
     await audit(
       result.database,
@@ -578,6 +625,7 @@ export function registerBusinessRoutes(
       'business.account.link',
       'business',
       business.id,
+      result.access.workspaceId,
     );
     return c.json({ id, businessId: business.id, financialAccountId: row.id });
   });
@@ -591,19 +639,19 @@ export function registerBusinessRoutes(
     const rows = await result.database.query(
       businessId
         ? `SELECT id, "businessId", name, "contactNote", archived
-           FROM "business_client" WHERE "userId" = $1 AND "businessId" = $2
+           FROM "business_client" WHERE "workspaceId" = $1 AND "businessId" = $2
            ORDER BY "createdAt"`
         : `SELECT id, "businessId", name, "contactNote", archived
-           FROM "business_client" WHERE "userId" = $1 ORDER BY "createdAt"`,
+           FROM "business_client" WHERE "workspaceId" = $1 ORDER BY "createdAt"`,
       businessId
-        ? [result.session.user.id, businessId]
-        : [result.session.user.id],
+        ? [result.access.workspaceId, businessId]
+        : [result.access.workspaceId],
     );
     return c.json({ clients: rows.rows });
   });
 
   app.post('/api/business/clients', async (c) => {
-    const result = await gate(c);
+    const result = await gate(c, true);
     if ('error' in result) {
       return result.error;
     }
@@ -614,7 +662,7 @@ export function registerBusinessRoutes(
     const userId = result.session.user.id;
     const business = await requireOwnedBusiness(
       result.database,
-      userId,
+      result.access.workspaceId,
       parsed.data.businessId,
     );
     if (!business) {
@@ -622,11 +670,12 @@ export function registerBusinessRoutes(
     }
     const id = crypto.randomUUID();
     await result.database.query(
-      `INSERT INTO "business_client" (id, "userId", "businessId", name, "contactNote")
-       VALUES ($1, $2, $3, $4, $5)`,
+      `INSERT INTO "business_client" (id, "userId", "workspaceId", "businessId", name, "contactNote")
+       VALUES ($1, $2, $3, $4, $5, $6)`,
       [
         id,
         userId,
+        result.access.workspaceId,
         business.id,
         parsed.data.name,
         parsed.data.contactNote ?? '',
@@ -638,6 +687,7 @@ export function registerBusinessRoutes(
       'business.client.create',
       'client',
       id,
+      result.access.workspaceId,
     );
     return c.json({
       id,
@@ -668,11 +718,11 @@ export function registerBusinessRoutes(
               i."totalMinor", i.status, i."linkedTransactionId", t.reversed
        FROM "business_invoice" i
        LEFT JOIN "ledger_transaction" t ON t.id = i."linkedTransactionId"
-       WHERE i."userId" = $1 ${businessId ? 'AND i."businessId" = $2' : ''}
+       WHERE i."workspaceId" = $1 ${businessId ? 'AND i."businessId" = $2' : ''}
        ORDER BY i."issuedOn", i."createdAt"`,
       businessId
-        ? [result.session.user.id, businessId]
-        : [result.session.user.id],
+        ? [result.access.workspaceId, businessId]
+        : [result.access.workspaceId],
     );
     const lines = await result.database.query<{
       invoiceId: string;
@@ -680,8 +730,8 @@ export function registerBusinessRoutes(
       amountMinor: string | number;
     }>(
       `SELECT "invoiceId", description, "amountMinor"
-       FROM "business_invoice_line" WHERE "userId" = $1`,
-      [result.session.user.id],
+       FROM "business_invoice_line" WHERE "workspaceId" = $1`,
+      [result.access.workspaceId],
     );
     return c.json({
       invoices: invoices.rows.map((invoice) => ({
@@ -705,7 +755,7 @@ export function registerBusinessRoutes(
   });
 
   app.post('/api/business/invoices', async (c) => {
-    const result = await gate(c);
+    const result = await gate(c, true);
     if ('error' in result) {
       return result.error;
     }
@@ -716,7 +766,7 @@ export function registerBusinessRoutes(
     const userId = result.session.user.id;
     const business = await requireOwnedBusiness(
       result.database,
-      userId,
+      result.access.workspaceId,
       parsed.data.businessId,
     );
     if (!business) {
@@ -724,8 +774,8 @@ export function registerBusinessRoutes(
     }
     const client = await result.database.query(
       `SELECT id FROM "business_client"
-       WHERE id = $1 AND "userId" = $2 AND "businessId" = $3`,
-      [parsed.data.clientId, userId, business.id],
+       WHERE id = $1 AND "workspaceId" = $2 AND "businessId" = $3`,
+      [parsed.data.clientId, result.access.workspaceId, business.id],
     );
     if (!client.rows[0]) {
       return jsonError('not_found', 'Client not found', 404);
@@ -740,11 +790,12 @@ export function registerBusinessRoutes(
     const id = crypto.randomUUID();
     await result.database.query(
       `INSERT INTO "business_invoice"
-        (id, "userId", "businessId", "clientId", "issuedOn", "dueOn", currency, "totalMinor", status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'draft')`,
+        (id, "userId", "workspaceId", "businessId", "clientId", "issuedOn", "dueOn", currency, "totalMinor", status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft')`,
       [
         id,
         userId,
+        result.access.workspaceId,
         business.id,
         parsed.data.clientId,
         parsed.data.issuedOn,
@@ -755,9 +806,16 @@ export function registerBusinessRoutes(
     );
     for (const line of parsed.data.lines) {
       await result.database.query(
-        `INSERT INTO "business_invoice_line" (id, "userId", "invoiceId", description, "amountMinor")
-         VALUES ($1, $2, $3, $4, $5)`,
-        [crypto.randomUUID(), userId, id, line.description, line.amountMinor],
+        `INSERT INTO "business_invoice_line" (id, "userId", "workspaceId", "invoiceId", description, "amountMinor")
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          crypto.randomUUID(),
+          userId,
+          result.access.workspaceId,
+          id,
+          line.description,
+          line.amountMinor,
+        ],
       );
     }
     await audit(
@@ -766,6 +824,7 @@ export function registerBusinessRoutes(
       'business.invoice.create',
       'invoice',
       id,
+      result.access.workspaceId,
     );
     return c.json({
       id,
@@ -776,14 +835,14 @@ export function registerBusinessRoutes(
   });
 
   app.post('/api/business/invoices/:id/send', async (c) => {
-    const result = await gate(c);
+    const result = await gate(c, true);
     if ('error' in result) {
       return result.error;
     }
     const userId = result.session.user.id;
     const invoice = await result.database.query<{ status: string }>(
-      `SELECT status FROM "business_invoice" WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), userId],
+      `SELECT status FROM "business_invoice" WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), result.access.workspaceId],
     );
     if (!invoice.rows[0]) {
       return jsonError('not_found', 'Invoice not found', 404);
@@ -792,8 +851,8 @@ export function registerBusinessRoutes(
       return jsonError('invalid', 'Only a draft invoice can be sent', 400);
     }
     await result.database.query(
-      `UPDATE "business_invoice" SET status = 'sent' WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), userId],
+      `UPDATE "business_invoice" SET status = 'sent' WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), result.access.workspaceId],
     );
     await audit(
       result.database,
@@ -801,19 +860,20 @@ export function registerBusinessRoutes(
       'business.invoice.send',
       'invoice',
       c.req.param('id'),
+      result.access.workspaceId,
     );
     return c.json({ id: c.req.param('id'), status: 'sent' });
   });
 
   app.post('/api/business/invoices/:id/void', async (c) => {
-    const result = await gate(c);
+    const result = await gate(c, true);
     if ('error' in result) {
       return result.error;
     }
     const userId = result.session.user.id;
     const invoice = await result.database.query<{ status: string }>(
-      `SELECT status FROM "business_invoice" WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), userId],
+      `SELECT status FROM "business_invoice" WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), result.access.workspaceId],
     );
     if (!invoice.rows[0]) {
       return jsonError('not_found', 'Invoice not found', 404);
@@ -822,8 +882,8 @@ export function registerBusinessRoutes(
       return jsonError('invalid', 'A paid invoice cannot be voided', 400);
     }
     await result.database.query(
-      `UPDATE "business_invoice" SET status = 'void' WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), userId],
+      `UPDATE "business_invoice" SET status = 'void' WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), result.access.workspaceId],
     );
     await audit(
       result.database,
@@ -831,12 +891,13 @@ export function registerBusinessRoutes(
       'business.invoice.void',
       'invoice',
       c.req.param('id'),
+      result.access.workspaceId,
     );
     return c.json({ id: c.req.param('id'), status: 'void' });
   });
 
   app.post('/api/business/invoices/:id/link', async (c) => {
-    const result = await gate(c);
+    const result = await gate(c, true);
     if ('error' in result) {
       return result.error;
     }
@@ -858,8 +919,8 @@ export function registerBusinessRoutes(
               i."linkedTransactionId", t.reversed
        FROM "business_invoice" i
        LEFT JOIN "ledger_transaction" t ON t.id = i."linkedTransactionId"
-       WHERE i.id = $1 AND i."userId" = $2`,
-      [c.req.param('id'), userId],
+       WHERE i.id = $1 AND i."workspaceId" = $2`,
+      [c.req.param('id'), result.access.workspaceId],
     );
     const row = invoice.rows[0];
     if (!row) {
@@ -871,7 +932,7 @@ export function registerBusinessRoutes(
     }
     const posted = await loadPostedTransaction(
       result.database,
-      userId,
+      result.access.workspaceId,
       parsed.data.transactionId,
     );
     if (!posted) {
@@ -879,7 +940,7 @@ export function registerBusinessRoutes(
     }
     const linked = await linkedAccountIds(
       result.database,
-      userId,
+      result.access.workspaceId,
       row.businessId,
     );
     if (!linked.includes(posted.financialAccountId)) {
@@ -908,8 +969,8 @@ export function registerBusinessRoutes(
     await result.database.query(
       `UPDATE "business_invoice"
        SET status = 'paid', "linkedTransactionId" = $1
-       WHERE id = $2 AND "userId" = $3`,
-      [posted.id, row.id, userId],
+       WHERE id = $2 AND "workspaceId" = $3`,
+      [posted.id, row.id, result.access.workspaceId],
     );
     await audit(
       result.database,
@@ -917,6 +978,7 @@ export function registerBusinessRoutes(
       'business.invoice.link',
       'invoice',
       row.id,
+      result.access.workspaceId,
     );
     return c.json({ id: row.id, status: 'paid' });
   });
@@ -940,11 +1002,11 @@ export function registerBusinessRoutes(
       `SELECT id, "businessId", "tripOn", "distanceMetres", purpose, "clientId",
               "rateMinorPerKilometre", "linkedTransactionId"
        FROM "mileage_record"
-       WHERE "userId" = $1 ${businessId ? 'AND "businessId" = $2' : ''}
+       WHERE "workspaceId" = $1 ${businessId ? 'AND "businessId" = $2' : ''}
        ORDER BY "tripOn"`,
       businessId
-        ? [result.session.user.id, businessId]
-        : [result.session.user.id],
+        ? [result.access.workspaceId, businessId]
+        : [result.access.workspaceId],
     );
     return c.json({
       mileage: rows.rows.map((row) => {
@@ -977,7 +1039,7 @@ export function registerBusinessRoutes(
   });
 
   app.post('/api/business/mileage', async (c) => {
-    const result = await gate(c);
+    const result = await gate(c, true);
     if ('error' in result) {
       return result.error;
     }
@@ -988,7 +1050,7 @@ export function registerBusinessRoutes(
     const userId = result.session.user.id;
     const business = await requireOwnedBusiness(
       result.database,
-      userId,
+      result.access.workspaceId,
       parsed.data.businessId,
     );
     if (!business) {
@@ -1006,11 +1068,12 @@ export function registerBusinessRoutes(
     const id = crypto.randomUUID();
     await result.database.query(
       `INSERT INTO "mileage_record"
-        (id, "userId", "businessId", "tripOn", "distanceMetres", purpose, "clientId", "rateMinorPerKilometre")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        (id, "userId", "workspaceId", "businessId", "tripOn", "distanceMetres", purpose, "clientId", "rateMinorPerKilometre")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         id,
         userId,
+        result.access.workspaceId,
         business.id,
         parsed.data.tripOn,
         distanceMetres,
@@ -1025,12 +1088,13 @@ export function registerBusinessRoutes(
       'business.mileage.create',
       'mileage',
       id,
+      result.access.workspaceId,
     );
     return c.json({ id, distanceMetres });
   });
 
   app.post('/api/business/mileage/:id/link', async (c) => {
-    const result = await gate(c);
+    const result = await gate(c, true);
     if ('error' in result) {
       return result.error;
     }
@@ -1043,15 +1107,15 @@ export function registerBusinessRoutes(
       id: string;
       businessId: string;
     }>(
-      `SELECT id, "businessId" FROM "mileage_record" WHERE id = $1 AND "userId" = $2`,
-      [c.req.param('id'), userId],
+      `SELECT id, "businessId" FROM "mileage_record" WHERE id = $1 AND "workspaceId" = $2`,
+      [c.req.param('id'), result.access.workspaceId],
     );
     if (!mileage.rows[0]) {
       return jsonError('not_found', 'Mileage record not found', 404);
     }
     const posted = await loadPostedTransaction(
       result.database,
-      userId,
+      result.access.workspaceId,
       parsed.data.transactionId,
     );
     if (
@@ -1061,7 +1125,7 @@ export function registerBusinessRoutes(
       !(
         await linkedAccountIds(
           result.database,
-          userId,
+          result.access.workspaceId,
           mileage.rows[0].businessId,
         )
       ).includes(posted.financialAccountId)
@@ -1074,8 +1138,8 @@ export function registerBusinessRoutes(
     }
     await result.database.query(
       `UPDATE "mileage_record" SET "linkedTransactionId" = $1
-       WHERE id = $2 AND "userId" = $3`,
-      [posted.id, mileage.rows[0].id, userId],
+       WHERE id = $2 AND "workspaceId" = $3`,
+      [posted.id, mileage.rows[0].id, result.access.workspaceId],
     );
     await audit(
       result.database,
@@ -1083,6 +1147,7 @@ export function registerBusinessRoutes(
       'business.mileage.link',
       'mileage',
       mileage.rows[0].id,
+      result.access.workspaceId,
     );
     return c.json({ id: mileage.rows[0].id, linkedTransactionId: posted.id });
   });
@@ -1104,6 +1169,7 @@ export function registerBusinessRoutes(
       businessId,
       fromOn,
       toOn,
+      result.access.workspaceId,
     );
     if (!pnl) {
       return jsonError('not_found', 'Business not found', 404);
@@ -1122,7 +1188,7 @@ export function registerBusinessRoutes(
     }
     const business = await requireOwnedBusiness(
       result.database,
-      result.session.user.id,
+      result.access.workspaceId,
       businessId,
     );
     if (!business) {
@@ -1130,14 +1196,14 @@ export function registerBusinessRoutes(
     }
     const linked = await linkedAccountIds(
       result.database,
-      result.session.user.id,
+      result.access.workspaceId,
       business.id,
     );
     let postedCashMinor = 0;
     for (const accountId of linked) {
       postedCashMinor += await accountBalanceMinor(
         result.database,
-        result.session.user.id,
+        result.access.workspaceId,
         accountId,
       );
     }
@@ -1149,8 +1215,8 @@ export function registerBusinessRoutes(
       `SELECT i."totalMinor", i.status, t.reversed
        FROM "business_invoice" i
        LEFT JOIN "ledger_transaction" t ON t.id = i."linkedTransactionId"
-       WHERE i."userId" = $1 AND i."businessId" = $2`,
-      [result.session.user.id, business.id],
+       WHERE i."workspaceId" = $1 AND i."businessId" = $2`,
+      [result.access.workspaceId, business.id],
     );
     const unpaidInvoiceMinor = invoices.rows
       .filter(
@@ -1166,7 +1232,7 @@ export function registerBusinessRoutes(
   });
 
   app.post('/api/business/tax-tables', async (c) => {
-    const result = await gate(c);
+    const result = await gate(c, true);
     if ('error' in result) {
       return result.error;
     }
@@ -1186,12 +1252,13 @@ export function registerBusinessRoutes(
     try {
       await result.database.query(
         `INSERT INTO "tax_rate_table"
-          (id, "userId", jurisdiction, "yearOfAssessment", "effectiveOn",
+          (id, "userId", "workspaceId", jurisdiction, "yearOfAssessment", "effectiveOn",
            "sourceCitation", "personalReliefMinor", currency)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           id,
           userId,
+          result.access.workspaceId,
           parsed.data.jurisdiction,
           parsed.data.yearOfAssessment,
           parsed.data.effectiveOn,
@@ -1209,9 +1276,16 @@ export function registerBusinessRoutes(
     }
     for (const band of parsed.data.bands) {
       await result.database.query(
-        `INSERT INTO "tax_rate_band" (id, "userId", "taxRateTableId", "thresholdMinor", "rateBps")
-         VALUES ($1, $2, $3, $4, $5)`,
-        [crypto.randomUUID(), userId, id, band.thresholdMinor, band.rateBps],
+        `INSERT INTO "tax_rate_band" (id, "userId", "workspaceId", "taxRateTableId", "thresholdMinor", "rateBps")
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          crypto.randomUUID(),
+          userId,
+          result.access.workspaceId,
+          id,
+          band.thresholdMinor,
+          band.rateBps,
+        ],
       );
     }
     await audit(
@@ -1220,6 +1294,7 @@ export function registerBusinessRoutes(
       'business.tax_table.create',
       'tax_table',
       id,
+      result.access.workspaceId,
     );
     return c.json({ id, yearOfAssessment: parsed.data.yearOfAssessment });
   });
@@ -1246,7 +1321,7 @@ export function registerBusinessRoutes(
     }
     const business = await requireOwnedBusiness(
       result.database,
-      result.session.user.id,
+      result.access.workspaceId,
       businessId,
     );
     if (!business) {
@@ -1259,12 +1334,12 @@ export function registerBusinessRoutes(
     }>(
       `SELECT id, "personalReliefMinor", "sourceCitation"
        FROM "tax_rate_table"
-       WHERE "userId" = $1 AND "yearOfAssessment" = $2`,
-      [result.session.user.id, yearOfAssessment],
+       WHERE "workspaceId" = $1 AND "yearOfAssessment" = $2`,
+      [result.access.workspaceId, yearOfAssessment],
     );
     const linked = await linkedAccountIds(
       result.database,
-      result.session.user.id,
+      result.access.workspaceId,
       business.id,
     );
     const pnl = businessProfitAndLoss({
@@ -1274,7 +1349,7 @@ export function registerBusinessRoutes(
       toOn: range.toOn,
       rows: await loadPostedBusinessRows(
         result.database,
-        result.session.user.id,
+        result.access.workspaceId,
         linked,
         range.fromOn,
         range.toOn,
@@ -1293,9 +1368,9 @@ export function registerBusinessRoutes(
       rateBps: string | number;
     }>(
       `SELECT "thresholdMinor", "rateBps" FROM "tax_rate_band"
-       WHERE "taxRateTableId" = $1 AND "userId" = $2
+       WHERE "taxRateTableId" = $1 AND "workspaceId" = $2
        ORDER BY "thresholdMinor"`,
-      [table.rows[0].id, result.session.user.id],
+      [table.rows[0].id, result.access.workspaceId],
     );
     const estimate = estimateTax({
       profitMinor: Math.max(0, pnl.profitMinor),
