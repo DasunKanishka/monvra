@@ -32,7 +32,8 @@ function sqlBeforeLedger(
         migration.id !== '0013_household' &&
         migration.id !== '0014_developer_platform' &&
         migration.id !== '0015_spreadsheet_import' &&
-        migration.id !== '0016_third_party_migration',
+        migration.id !== '0016_third_party_migration' &&
+        migration.id !== '0017_recurrence_detect',
     )
     .map((migration) => migration.sql)
     .join('\n');
@@ -377,6 +378,29 @@ test('third-party-migration migrations store preview status with no sample batch
   }
 });
 
+test('recurrence-detect migrations store dismissals with no sample rows', () => {
+  const postgres = POSTGRES_MIGRATIONS.find(
+    (migration) => migration.id === '0017_recurrence_detect',
+  );
+  const d1 = D1_MIGRATIONS.find(
+    (migration) => migration.id === '0017_recurrence_detect',
+  );
+
+  expect(postgres).toBeDefined();
+  expect(d1).toBeDefined();
+
+  for (const sql of [postgres!.sql, d1!.sql]) {
+    expect(sql).toMatch(/create table if not exists "recurrence_dismissal"/i);
+    expect(sql).toMatch(/"groupKey"/i);
+    expect(sql).toMatch(/"amountMinor"/i);
+    expect(sql).toMatch(/"evidenceIds"/i);
+    expect(sql).toMatch(/weekly/);
+    expect(sql).toMatch(/monthly/);
+    expect(sql).toMatch(/yearly/);
+    expect(sql).not.toMatch(/insert into "recurrence_dismissal"/i);
+  }
+});
+
 test('applies pending migrations once', async () => {
   const applied: string[] = [];
   const statements: string[] = [];
@@ -411,6 +435,7 @@ test('applies pending migrations once', async () => {
     '0014_developer_platform',
     '0015_spreadsheet_import',
     '0016_third_party_migration',
+    '0017_recurrence_detect',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
@@ -428,6 +453,7 @@ test('applies pending migrations once', async () => {
   expect(statements[13]).toContain('api_key');
   expect(statements[14]).toContain("'xlsx'");
   expect(statements[15]).toContain('migration_batch');
+  expect(statements[16]).toContain('recurrence_dismissal');
 
   statements.length = 0;
   await applyMigrations(
@@ -460,6 +486,7 @@ test('applies pending migrations once', async () => {
     '0014_developer_platform',
     '0015_spreadsheet_import',
     '0016_third_party_migration',
+    '0017_recurrence_detect',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');

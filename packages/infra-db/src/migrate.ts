@@ -2799,6 +2799,44 @@ CREATE INDEX IF NOT EXISTS "migration_batch_workspaceId_idx" ON "migration_batch
 CREATE INDEX IF NOT EXISTS "migration_report_item_batchId_idx" ON "migration_report_item" ("batchId");
 `;
 
+const POSTGRES_RECURRENCE_DETECT_SQL = `-- Recurrence detection dismissals. Candidates stay derived.
+-- No sample dismissals.
+
+CREATE TABLE IF NOT EXISTS "recurrence_dismissal" (
+  "id" text PRIMARY KEY,
+  "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+  "workspaceId" text NOT NULL REFERENCES "workspace" ("id") ON DELETE CASCADE,
+  "groupKey" text NOT NULL,
+  "amountMinor" bigint NOT NULL CHECK ("amountMinor" > 0),
+  "currency" text NOT NULL REFERENCES "currency" ("code"),
+  "cadence" text NOT NULL CHECK ("cadence" IN ('weekly', 'monthly', 'yearly')),
+  "evidenceIds" text NOT NULL,
+  "createdAt" timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS "recurrence_dismissal_userId_idx" ON "recurrence_dismissal" ("userId");
+CREATE INDEX IF NOT EXISTS "recurrence_dismissal_workspaceId_idx" ON "recurrence_dismissal" ("workspaceId");
+`;
+
+const D1_RECURRENCE_DETECT_SQL = `-- Recurrence detection dismissals. Candidates stay derived.
+-- No sample dismissals.
+
+CREATE TABLE IF NOT EXISTS "recurrence_dismissal" (
+  "id" text PRIMARY KEY,
+  "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+  "workspaceId" text NOT NULL REFERENCES "workspace" ("id") ON DELETE CASCADE,
+  "groupKey" text NOT NULL,
+  "amountMinor" integer NOT NULL CHECK ("amountMinor" > 0),
+  "currency" text NOT NULL REFERENCES "currency" ("code"),
+  "cadence" text NOT NULL CHECK ("cadence" IN ('weekly', 'monthly', 'yearly')),
+  "evidenceIds" text NOT NULL,
+  "createdAt" text NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS "recurrence_dismissal_userId_idx" ON "recurrence_dismissal" ("userId");
+CREATE INDEX IF NOT EXISTS "recurrence_dismissal_workspaceId_idx" ON "recurrence_dismissal" ("workspaceId");
+`;
+
 export const POSTGRES_MIGRATIONS: Migration[] = [
   ...FOUNDATION_MIGRATIONS,
   {
@@ -2860,6 +2898,10 @@ export const POSTGRES_MIGRATIONS: Migration[] = [
   {
     id: '0016_third_party_migration',
     sql: POSTGRES_THIRD_PARTY_MIGRATION_SQL,
+  },
+  {
+    id: '0017_recurrence_detect',
+    sql: POSTGRES_RECURRENCE_DETECT_SQL,
   },
 ];
 
@@ -2927,6 +2969,10 @@ export const D1_MIGRATIONS: Migration[] = [
   {
     id: '0016_third_party_migration',
     sql: D1_THIRD_PARTY_MIGRATION_SQL,
+  },
+  {
+    id: '0017_recurrence_detect',
+    sql: D1_RECURRENCE_DETECT_SQL,
   },
 ];
 
