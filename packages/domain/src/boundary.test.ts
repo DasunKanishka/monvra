@@ -8,6 +8,7 @@ const forbidden = [
   'hono',
   'react',
   'drizzle-orm/d1',
+  'exceljs',
 ];
 
 function listSourceFiles(directory: string): string[] {
