@@ -15,6 +15,7 @@ Legend:
 - `business` — present in the business module
 - `intelligence` — present in the intelligence module
 - `reporting` — present in the reporting module
+- `household` — present in the household module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -66,6 +67,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Merchants, rules, suggestions, reclassification, health score, insights, and rule-based assistant | intelligence |
 | Intelligence records in account export and deletion | intelligence |
 | Filtered report tables, charts, heatmap, comparison, and CSV or JSON report downloads | reporting |
+| Personal workspaces, empty households, invitations, roles, comments, and workspace-scoped books | household |
 
 ## Product brief
 
@@ -90,7 +92,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | D2 | Portfolio and investment analytics | CONDITIONAL | investments covers manual portfolios, FIFO lots, dividends, fees, stored prices, realised and unrealised gains, allocation, and numeric TWR/MWR; live CSE prices and charts remain not started |
 | D3 | Integrated financial services | FUTURE | excluded |
 | D4 | Side-hustle and business finance | CONDITIONAL | business covers profiles, dedicated linked accounts, clients, cash-basis invoices, mileage, numeric P&L, and labelled tax estimates; tax estimates stay CONDITIONAL on sourced rates |
-| E1 | Household collaboration | FEASIBLE | not started |
+| E1 | Household collaboration | FEASIBLE | household covers personal workspaces, empty households, invitations without claimed email delivery, owner/administrator/editor/viewer roles, comments, and workspace-scoped books; invite mail stays CONDITIONAL |
 | E2 | Conversational assistant | CONDITIONAL | intelligence covers the rule-based assistant; generative answers remain unavailable |
 | E3 | Financial health score | FEASIBLE | intelligence |
 | E4 | Reporting and visual analytics | FEASIBLE | reporting covers date, account, category, and tag filters, numeric tables, category chart, daily expense heatmap, prior-range comparison, reused budget, planning, investment, and business figures, and CSV or JSON downloads; PDF and XLSX remain unclaimed |
