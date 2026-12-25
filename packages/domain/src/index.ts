@@ -286,4 +286,19 @@ export {
   workspaceRevisionMatches,
   type WorkspaceRevisionInput,
 } from './workspace-revision.js';
+export {
+  apiKeyCanRead,
+  apiKeyCanWrite,
+  type ApiKeyScope,
+} from './api-key-scope.js';
+export {
+  apiKeyCanReadWorkspace,
+  apiKeyCanWriteWorkspace,
+  type ApiKeyAccessInput,
+} from './api-key-access.js';
+export {
+  webhookRedirectIsAllowed,
+  webhookUrlIsAllowed,
+  type WebhookUrlInput,
+} from './webhook-url.js';
 export type { PersistenceHealth, PersistencePort } from './ports.js';
