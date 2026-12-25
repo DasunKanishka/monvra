@@ -1,4 +1,8 @@
 import { createHmac } from 'node:crypto';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -158,4 +162,87 @@ test('enrolled user imports a synthetic LKR CSV, skips duplicates, and reverses 
   await expect(
     page.getByRole('link', { name: 'Developer-platform' }),
   ).toBeVisible();
+});
+
+async function writeSyntheticXlsx(): Promise<string> {
+  const require = createRequire(
+    new URL('../../api/package.json', import.meta.url),
+  );
+  const ExcelJS = require('exceljs') as {
+    Workbook: new () => {
+      addWorksheet: (name: string) => {
+        addRow: (values: Array<string>) => void;
+      };
+      xlsx: { writeBuffer: () => Promise<ArrayBuffer> };
+    };
+  };
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Statement');
+  sheet.addRow(['Date', 'Amount', 'Description']);
+  sheet.addRow(['2026-12-23', '-25.00', 'Market']);
+  const directory = await mkdtemp(join(tmpdir(), 'monvra-xlsx-'));
+  const filePath = join(directory, 'statement.xlsx');
+  await writeFile(filePath, Buffer.from(await workbook.xlsx.writeBuffer()));
+  return filePath;
+}
+
+test('enrolled user imports a synthetic LKR XLSX, skips duplicates, and reverses the batch', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120000);
+  const email = `import-xlsx-e2e-${testInfo.project.name}-${Date.now()}@example.com`;
+  await enrollFromRegister(page, email);
+
+  await page.getByRole('link', { name: 'Accounts' }).click();
+  await page.getByLabel('Account name').fill('Cash tin');
+  await page.getByLabel('Account kind').selectOption('cash');
+  await page.getByLabel('Account currency').selectOption('LKR');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText(/Cash tin/).first()).toBeVisible();
+  await expect(page.getByText(/cash · LKR · 0.00/).first()).toBeVisible();
+
+  await page.getByRole('link', { name: 'Imports' }).click();
+  await expect(page.getByRole('heading', { name: 'Imports' })).toBeVisible();
+
+  const imports = page.locator('#imports');
+  await expect(imports.getByRole('option', { name: 'XLSX' })).toBeAttached();
+  await expect(imports.getByRole('option', { name: /pdf/i })).toHaveCount(0);
+  const workbookPath = await writeSyntheticXlsx();
+  await imports.getByLabel('Statement format').selectOption('xlsx');
+  await imports.getByLabel('Statement file').setInputFiles(workbookPath);
+  await expect(imports.getByLabel('Worksheet')).toHaveValue('Statement');
+  await imports.getByLabel('Worksheet').focus();
+  await imports.getByLabel('Date column').focus();
+  await expect(imports.getByLabel('Date column')).toHaveValue('Date');
+  await imports.getByLabel('Amount column').focus();
+  await expect(imports.getByLabel('Amount column')).toHaveValue('Amount');
+  await imports.getByLabel('Description column').focus();
+  await expect(imports.getByLabel('Description column')).toHaveValue(
+    'Description',
+  );
+  await imports.getByRole('button', { name: 'Preview statement' }).focus();
+  await page.keyboard.press('Enter');
+
+  await expect(
+    imports.getByRole('cell', { name: 'Market', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/cash · LKR · 0.00/).first()).toBeVisible();
+  await imports.getByRole('button', { name: 'Commit import' }).focus();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByText(/cash · LKR · -25.00/).first()).toBeVisible();
+  await expect(imports.getByText(/Cash tin · LKR · -25.00/)).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
+
+  await imports.getByLabel('Statement file').setInputFiles([]);
+  await imports.getByLabel('Statement file').setInputFiles(workbookPath);
+  await expect(imports.getByLabel('Worksheet')).toHaveValue('Statement');
+  await imports.getByRole('button', { name: 'Preview statement' }).click();
+  await expect(imports.getByText(/duplicate/i)).toBeVisible();
+  await imports.getByRole('button', { name: 'Commit import' }).click();
+  await expect(page.getByText(/cash · LKR · -25.00/).first()).toBeVisible();
+
+  await imports.getByRole('button', { name: 'Reverse import' }).click();
+  await expect(page.getByText(/cash · LKR · 0.00/).first()).toBeVisible();
+  await expect(imports.getByText(/Cash tin · LKR · 0.00/)).toBeVisible();
 });
