@@ -318,10 +318,10 @@ test('enrolled user migrates a synthetic LKR Actual zip into an empty workspace'
 
   await page.getByRole('link', { name: 'Imports' }).click();
   await expect(page.getByRole('heading', { name: 'Imports' })).toBeVisible();
-  await expect(page.getByText(/no accounts yet/i)).toBeVisible();
+  const imports = page.locator('#imports');
+  await expect(imports.getByText(/no accounts yet/i)).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
 
-  const imports = page.locator('#imports');
   const zipPath = await writeSyntheticActualZip();
   await imports.getByLabel('Migration source').selectOption('actual');
   await imports.getByLabel('Actual export zip').setInputFiles(zipPath);

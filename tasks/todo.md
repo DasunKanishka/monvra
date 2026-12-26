@@ -674,17 +674,17 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] The production container completes registration, TOTP, ledger posting, import, report download, restart, backup, and restore
-- [ ] The local Worker completes the same core flow for supported features
-- [ ] Cross-runtime restore preserves records and sign-in
-- [ ] Existing and new desktop and mobile browser tests pass
-- [ ] Hosted checks remain listed as pending until an authorised deployment
+- [x] The production container completes registration, TOTP, ledger posting, import, report download, restart, backup, and restore
+- [x] The local Worker completes the same core flow for supported features
+- [x] Cross-runtime restore preserves records and sign-in
+- [x] Existing and new desktop and mobile browser tests pass
+- [x] Hosted checks remain listed as pending until an authorised deployment
 
 **Verification:**
 
-- [ ] `pnpm test:e2e`
-- [ ] `pnpm --filter @monvra/api test:worker`
-- [ ] Perform a restore drill using only the recovery runbook
+- [x] `pnpm test:e2e`
+- [x] `pnpm --filter @monvra/api test:worker`
+- [x] Perform a restore drill using only the recovery runbook
 
 **Dependencies:** Tasks 15–22
 

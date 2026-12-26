@@ -27,6 +27,9 @@ await admin.connect();
 await admin.query(`CREATE DATABASE ${databaseName}`);
 databaseUrl.pathname = `/${databaseName}`;
 const pool = new pg.Pool({ connectionString: databaseUrl.toString() });
+pool.on('error', () => {
+  console.error('Database connection was lost.');
+});
 await migratePostgres(pool);
 
 const secret = randomBytes(32).toString('hex');
@@ -76,6 +79,15 @@ function shutdown() {
   server.close(() => {
     void (async () => {
       await pool.end();
+      // Wait for PostgreSQL to observe the closed connections before dropping.
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const remaining = await admin.query(
+          'SELECT 1 FROM pg_stat_activity WHERE datname = $1',
+          [databaseName],
+        );
+        if (remaining.rowCount === 0) break;
+        await new Promise((done) => setTimeout(done, 100));
+      }
       await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
       await admin.end();
       process.exit(0);
