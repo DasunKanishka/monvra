@@ -445,6 +445,260 @@ test('saving terms writes no journal', async () => {
   expect(after.rows[0]?.count).toBe(before.rows[0]?.count);
 });
 
+test('unauthenticated and password-only payoff requests fail closed', async () => {
+  const app = createTestApp();
+  const listed = await app.request('/api/planning/payoff');
+  const saved = await app.request('/api/planning/payoff/cards/missing', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify({
+      rateNumerator: 12,
+      rateDenominator: 100,
+      minimumPaymentMinor: 5000,
+      nextDueOn: todayOn(),
+    }),
+  });
+  expect(listed.status).toBe(401);
+  expect(saved.status).toBe(401);
+
+  const registered = await signUp(app, `payoff-totp-${Date.now()}@example.com`);
+  const passwordOnly = await app.request('/api/planning/payoff', {
+    headers: { origin, cookie: cookieHeader(registered) },
+  });
+  expect(passwordOnly.status).toBe(403);
+});
+
+test('mixed-currency outstanding debts fail the planner run closed', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `payoff-fx-${Date.now()}@example.com`,
+  );
+  await createLoan(app, cookies, {
+    name: 'LKR loan',
+    principalMinor: 40000,
+    paymentMinor: 10000,
+    nextDueOn: todayOn(),
+  });
+  const usd = await app.request('/api/planning/loans', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      name: 'USD loan',
+      principalMinor: 40000,
+      rateNumerator: 0,
+      rateDenominator: 1,
+      paymentMinor: 10000,
+      nextDueOn: todayOn(),
+      currency: 'USD',
+    }),
+  });
+  expect(usd.status).toBe(200);
+  const payoff = await app.request('/api/planning/payoff', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(payoff.status).toBe(400);
+});
+
+test('another user cannot read personal card payoff terms', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `payoff-owner-${Date.now()}@example.com`,
+  );
+  const cardId = await createCard(app, cookies, 'Visa', 120000);
+  const saved = await app.request(`/api/planning/payoff/cards/${cardId}`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      rateNumerator: 12,
+      rateDenominator: 100,
+      minimumPaymentMinor: 5000,
+      nextDueOn: todayOn(),
+    }),
+  });
+  expect(saved.status).toBe(200);
+
+  const otherCookies = await enrolledCookies(
+    app,
+    `payoff-other-${Date.now()}@example.com`,
+  );
+  const other = await app.request('/api/planning/payoff', {
+    headers: { origin, cookie: otherCookies },
+  });
+  expect(other.status).toBe(200);
+  const body = (await other.json()) as { debts: unknown[] };
+  expect(body.debts).toEqual([]);
+});
+
+test('export includes card payoff terms and deletion removes them', async () => {
+  const app = createTestApp();
+  const email = `payoff-export-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const cardId = await createCard(app, cookies, 'Visa', 120000);
+  const saved = await app.request(`/api/planning/payoff/cards/${cardId}`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      rateNumerator: 12,
+      rateDenominator: 100,
+      minimumPaymentMinor: 5000,
+      nextDueOn: todayOn(),
+    }),
+  });
+  expect(saved.status).toBe(200);
+
+  const exported = await app.request('/api/account/export', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(exported.status).toBe(200);
+  const payload = (await exported.json()) as {
+    cardPayoffTerms?: Array<{ financialAccountId: string }>;
+  };
+  expect(payload.cardPayoffTerms?.[0]?.financialAccountId).toBe(cardId);
+
+  const user = await pool.query<{ id: string }>(
+    'SELECT id FROM "user" WHERE email = $1',
+    [email],
+  );
+  const userId = user.rows[0]?.id;
+  const deleted = await app.request('/api/account/delete', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ password }),
+  });
+  expect(deleted.status).toBe(200);
+  const remaining = await pool.query<{ count: string }>(
+    'SELECT count(*)::text AS count FROM card_payoff_term WHERE "userId" = $1',
+    [userId],
+  );
+  expect(remaining.rows[0]?.count).toBe('0');
+});
+
+test('a household viewer can read a plan and cannot save card terms', async () => {
+  const app = createTestApp();
+  const ownerCookies = await enrolledCookies(
+    app,
+    `payoff-hh-owner-${Date.now()}@example.com`,
+  );
+  const viewerEmail = `payoff-hh-viewer-${Date.now()}@example.com`;
+  const viewerCookies = await enrolledCookies(app, viewerEmail);
+  const created = await app.request('/api/households', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: ownerCookies,
+    },
+    body: JSON.stringify({ name: 'Home' }),
+  });
+  const household = (await created.json()) as { id: string };
+  const invited = await app.request(
+    `/api/households/${household.id}/invitations`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: ownerCookies,
+      },
+      body: JSON.stringify({ email: viewerEmail, role: 'viewer' }),
+    },
+  );
+  const invitation = (await invited.json()) as { token: string };
+  const accepted = await app.request('/api/households/invitations/accept', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: viewerCookies,
+    },
+    body: JSON.stringify({ token: invitation.token }),
+  });
+  expect(accepted.status).toBe(200);
+
+  const ownerHeaders = {
+    origin,
+    cookie: ownerCookies,
+    'x-monvra-workspace': household.id,
+  };
+  const card = await app.request('/api/ledger/accounts', {
+    method: 'POST',
+    headers: { ...ownerHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Household card',
+      kind: 'credit_card',
+      currency: 'LKR',
+    }),
+  });
+  const cardBody = (await card.json()) as { id: string };
+  await app.request('/api/ledger/transactions', {
+    method: 'POST',
+    headers: { ...ownerHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      date: todayOn(),
+      kind: 'opening_balance',
+      accountId: cardBody.id,
+      amountMinor: 120000,
+      currency: 'LKR',
+    }),
+  });
+  const saved = await app.request(`/api/planning/payoff/cards/${cardBody.id}`, {
+    method: 'PUT',
+    headers: { ...ownerHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      rateNumerator: 12,
+      rateDenominator: 100,
+      minimumPaymentMinor: 5000,
+      nextDueOn: todayOn(),
+    }),
+  });
+  expect(saved.status).toBe(200);
+
+  const viewerHeaders = {
+    origin,
+    cookie: viewerCookies,
+    'x-monvra-workspace': household.id,
+  };
+  const listed = await app.request('/api/planning/payoff', {
+    headers: viewerHeaders,
+  });
+  expect(listed.status).toBe(200);
+  const plan = (await listed.json()) as { debts: Array<{ id: string }> };
+  expect(plan.debts[0]?.id).toBe(cardBody.id);
+
+  const refused = await app.request(
+    `/api/planning/payoff/cards/${cardBody.id}`,
+    {
+      method: 'PUT',
+      headers: { ...viewerHeaders, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        rateNumerator: 18,
+        rateDenominator: 100,
+        minimumPaymentMinor: 6000,
+        nextDueOn: todayOn(),
+      }),
+    },
+  );
+  expect(refused.status).toBe(403);
+});
+
 test('existing loan list request shape stays unchanged', async () => {
   const app = createTestApp();
   const cookies = await enrolledCookies(

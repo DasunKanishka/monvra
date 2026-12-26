@@ -637,6 +637,13 @@ export async function loadOwnerPlanningExport(
      FROM "recurrence_dismissal" WHERE "workspaceId" = $1 ORDER BY "createdAt", id`,
     [workspaceId],
   );
+  const cardTerms = await database.query(
+    `SELECT id, "financialAccountId", "rateNumerator", "rateDenominator",
+            "minimumPaymentMinor", currency, "nextDueOn", "createdAt"
+     FROM "card_payoff_term" WHERE "workspaceId" = $1
+     ORDER BY "financialAccountId", id`,
+    [workspaceId],
+  );
   return {
     recurringBills: bills.rows,
     billOccurrences: occurrences.rows,
@@ -645,6 +652,7 @@ export async function loadOwnerPlanningExport(
     loans: loans.rows,
     loanPayments: payments.rows,
     recurrenceDismissals: dismissals.rows,
+    cardPayoffTerms: cardTerms.rows,
   };
 }
 

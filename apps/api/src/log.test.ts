@@ -82,6 +82,26 @@ test('redacts planning commitment names from log fields', () => {
   });
 });
 
+test('redacts card payoff names and rates from log fields', () => {
+  expect(
+    redactLogFields({
+      cardName: 'Visa',
+      rateNumerator: 12,
+      rateDenominator: 100,
+      extraMinor: 5000,
+      remainingPrincipalMinor: 120000,
+      action: 'planning.payoff.card_terms',
+    }),
+  ).toEqual({
+    cardName: '[redacted]',
+    rateNumerator: '[redacted]',
+    rateDenominator: '[redacted]',
+    extraMinor: '[redacted]',
+    remainingPrincipalMinor: '[redacted]',
+    action: 'planning.payoff.card_terms',
+  });
+});
+
 test('redacts investment names, tickers, quantities, and prices from log fields', () => {
   expect(
     redactLogFields({

@@ -977,6 +977,9 @@ export function createApp({
     app.get('/api/planning/payoff', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
+    app.put('/api/planning/payoff/cards/:accountId', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
     app.get('/api/investments/portfolios', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
