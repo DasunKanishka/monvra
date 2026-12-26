@@ -1,117 +1,160 @@
-# Implementation Plan: report-downloads — V1
+# Implementation Plan: hardening — V1
 
 Status: approved
 Approved: 2026-12-26
 
-Source spec: `spec/SPEC-report-downloads.md`
+Source spec: `spec/SPEC-hardening.md`
 
 ## Overview
 
-Add PDF and XLSX downloads of the filtered overview report. The Node API generates both files in memory from the existing report query. All four Reports download controls will use the selected workspace and the last successfully applied filters. No migration is needed. Work stays on `develop`, undeployed, at zero recurring cost.
+Prepare Monvra for cloud deployment on Cloudflare Workers and any host that runs Docker containers. Both runtimes use PostgreSQL. This module adds encrypted backups and verified recovery, restricts production to the owner, and fixes security, dependency, privacy, and accessibility issues. Work stays on local `develop`, undeployed, at zero recurring cost.
 
 ## Architecture Decisions
 
-- Verify the highest-risk dependencies first: PDFKit `0.21.0`, Inter, Noto Sans Sinhala, and Noto Sans Tamil. Check licences, transitive dependencies, security audit results, Node 22 compatibility, and rendering of mixed Latin, Sinhala, and Tamil names before building the feature. Stop and ask if a check fails.
-- Add the PDF library and font packages to `@monvra/api`, because the API Docker image does not copy the web app. Resolve fonts from installed packages and retain their licence notices. Load PDF and XLSX generators only when a download is requested, following the existing ExcelJS loading pattern, so the shared app and Worker entry do not load them at startup.
-- Reuse `buildOverviewReport`. Build one labelled download model containing the workspace, currency exponents, timezone, generation time, and resolved account, category, and tag names. Both generators consume this model. All name lookups are parameterised and scoped to the authorised workspace.
-- Add `GET /api/reports/download.pdf` and `GET /api/reports/download.xlsx` behind the existing read-only reporting gate. Validate calendar dates and the 3,660-day limit before building the report. Add matching unauthenticated fallback routes in `apps/api/src/app.ts`.
-- Generate attachments with date-based filenames and `Cache-Control: no-store`. Return a clear error for unsupported PDF characters, directing the user to XLSX. Log only format, outcome, and duration; never log names, figures, or file contents. Add no audit records.
-- Format money from integer minor units using each currency's exponent. XLSX contains five sheets and exact minor-unit columns. PDF uses A4 pages, a labelled category chart, wrapped text, and repeated table headers.
-- Replace the four Reports download controls with buttons that use workspace-aware `fetch`. Store the filters and workspace of each successfully loaded overview. Use request sequencing so an older overview response cannot replace a newer one. Capture the workspace for each download and discard responses after the panel unmounts or the workspace changes.
-- Check download responses before saving a Blob. Show server errors, allow retry, and release object URLs. Keep existing CSV and JSON API responses unchanged.
-- Verify PDF text and appearance with existing tools, such as Playwright and local macOS utilities, before considering any additional test dependency.
+- Start with a local Cloudflare feasibility check covering authentication, ledger writes, imports, Actual Budget migration, reports, and account export. Record compatibility, CPU time, memory, bundle size, and query counts. If a feature exceeds free limits or needs an unsupported API, document it and continue with the portable container. Keep password hashing unchanged.
+- Build backup and restore before switching production to explicit upgrades, so every production upgrade of an existing database has a verified backup.
+- Use additive PostgreSQL migrations for temporary import files, backup status, and shared rate limits. Keep the existing development Compose setup. Add a separate `docker-compose.production.yml`.
+- Use one operator backup format for both runtimes: a PostgreSQL custom-format dump encrypted with AES-256-GCM. Store it in a private directory or an optional S3-compatible bucket. Restore only into a separate empty database.
+- Store pending production imports in PostgreSQL so they persist across container restarts and are captured in the same backup. Copy and verify existing local pending files during upgrade.
+- Share the Hono application between Node and Workers. Keep connection lifecycle, static serving, and scheduling in runtime-specific entry points.
+- Enforce owner-only production access on the server. Preserve development and test behaviour for existing household tests.
+- Use failing tests before behaviour changes. All tests and restore drills use isolated databases and synthetic data.
 
 ## Dependency Graph
 
 ```
-dependency and font verification
-        │
-        ▼
-shared labelled report model and currency formatting
-        │
-        ├── XLSX generator ──┐
-        └── PDF generator ───┤
-                             ▼
-                 authorised download endpoints
-                             │
-                             ▼
-                 Reports download controls
-                             │
-                             ▼
-                 e2e, Docker, docs, spec review
+Cloudflare feasibility ── dependency audit
+          │
+          ▼
+production configuration and authentication
+          │
+          ├── owner-only production access
+          └── safe migrations
+                    │
+                    ▼
+          encrypted backup and restore
+                    │
+                    ├── remote storage, scheduling, upgrades
+                    └── database storage for pending imports
+                              │
+                              ▼
+                 production container and Cloudflare Worker
+                              │
+                              ▼
+                 security controls and scoped drafts
+                              │
+                              ▼
+                 accessibility, end-to-end verification
+                              │
+                              ▼
+                       docs and spec review
 ```
 
 ## Task List
 
 Detailed tasks are recorded in `tasks/todo.md`.
 
-### Phase 1: Dependencies and shared data
+### Phase 1: Feasibility and dependencies
 
-- [x] Task 1: Verify and add the PDF library and fonts
-- [x] Task 2: Build the shared labelled report model
+- [ ] Task 1: Check Cloudflare compatibility and measure the heaviest operations
+- [ ] Task 2: Audit dependencies, resolve licence findings, and check for committed secrets
 
-### Checkpoint: Foundation
+### Checkpoint: Feasibility
 
-- [x] Dependency licences and audit results are recorded
-- [x] A sample PDF renders Latin, Sinhala, and Tamil names correctly
-- [x] Resolved labels stay within the authorised workspace
+- [ ] Cloudflare results identify supported, unsupported, and unverified operations
+- [ ] Dependency and secret findings are recorded
+- [ ] Existing tests and build pass
 
-### Phase 2: Files and API
+### Phase 2: Production access
 
-- [x] Task 3: Generate the five-sheet XLSX workbook
-- [x] Task 4: Generate the multi-page PDF with a category chart
-- [x] Task 5: Expose authorised PDF and XLSX download endpoints
+- [ ] Task 3: Validate production configuration and configure authentication origins and passkeys
+- [ ] Task 4: Restrict production registration and household invitations to the owner-only pilot
 
-### Checkpoint: API
+### Checkpoint: Production access
 
-- [x] Both files match the existing overview report, including empty reports and unconverted amounts
-- [x] Viewers can download; unauthenticated users, unverified sessions, and non-members cannot
-- [x] Downloads write no journal and change no balance
+- [ ] Unsafe production configuration fails closed
+- [ ] Only the configured owner can register in production
+- [ ] Existing development sign-in and household tests pass
 
-### Phase 3: UI
+### Phase 3: Backup and recovery
 
-- [x] Task 6: Add workspace-aware downloads for all four formats on Reports
+- [ ] Task 5: Make PostgreSQL migrations transactional and hold migration locks on one connection
+- [ ] Task 6: Create and verify encrypted database backups
+- [ ] Task 7: Restore encrypted backups into a separate empty database
+- [ ] Task 8: Add optional S3-compatible backup storage
+- [ ] Task 9: Add daily scheduling, retention, and backup-before-upgrade
+- [ ] Task 10: Show the owner a warning when backups fail or are overdue
 
-### Checkpoint: Surfaces
+### Checkpoint: Recovery
 
-- [x] All four controls use the selected workspace and applied filters
-- [x] Loading, failure, retry, and workspace-switch cases are covered
-- [x] Existing CSV and JSON file contents remain unchanged
+- [ ] A restored synthetic database preserves all records and allows password and TOTP sign-in
+- [ ] Failed backups prevent upgrades, and failed restores leave the live database unchanged
+- [ ] Retention never removes the last valid backup
 
-### Phase 4: Verification and docs
+### Phase 4: Cloud runtimes
 
-- [x] Task 7: Add desktop and mobile e2e coverage and verify Docker downloads
-- [x] Task 8: Update documentation and security and privacy records
-- [x] Task 9: Review report downloads against the spec
+- [ ] Task 11: Store pending production imports in PostgreSQL and expire abandoned files
+- [ ] Task 12: Build and run the production container serving the web app and API
+- [ ] Task 13: Connect Cloudflare Workers to PostgreSQL, authentication, and financial routes
+- [ ] Task 14: Verify or document Cloudflare support for imports, reports, and webhooks
+
+### Checkpoint: Cloud runtimes
+
+- [ ] The production container serves the full app and preserves data after restart
+- [ ] The local Cloudflare Worker runs every supported feature
+- [ ] A backup restores successfully across the supported runtimes
+
+### Phase 5: Security and privacy
+
+- [ ] Task 15: Add access-control coverage across all API routes
+- [ ] Task 16: Apply security headers, cache rules, and cross-origin protections on both runtimes
+- [ ] Task 17: Add request-size limits and shared rate limits
+- [ ] Task 18: Harden webhook delivery and add private structured request logs and generic errors
+- [ ] Task 19: Scope local transaction drafts to the user and workspace
+- [ ] Task 20: Review account export and deletion and document least-privilege database roles
+
+### Checkpoint: Security
+
+- [ ] Every API route is classified and tested for access control
+- [ ] Both runtimes send the required security headers
+- [ ] Drafts do not appear for another user or workspace
+
+### Phase 6: Accessibility and completion
+
+- [ ] Task 21: Audit and fix accessibility on sign-in, account, ledger, and import screens
+- [ ] Task 22: Audit and fix accessibility on the remaining financial and collaboration screens
+- [ ] Task 23: Run container, Worker, browser, and restore-drill verification
+- [ ] Task 24: Update deployment, recovery, security, privacy, and architecture documentation
+- [ ] Task 25: Review hardening against the spec and run all verification gates
 
 ### Checkpoint: Complete
 
-- [x] Spec success criteria 1–13 are met
-- [x] Lint, typecheck, unit tests, build, format check, and e2e tests pass
-- [x] E4 records PDF and XLSX only after verification
-- [x] Ready for review
+- [ ] Spec success criteria 1–15 are met, with any Cloudflare limitations recorded
+- [ ] Lint, typecheck, unit tests, build, format check, and e2e tests pass
+- [ ] E5 is updated only after verification
+- [ ] Ready for review
 
 ## Parallelization Opportunities
 
-- Task 3 and Task 4 can proceed independently after Task 2 because they consume the same model.
-- Task 5 follows both generators. Task 6 follows Task 5.
-- Documentation follows the verified behaviour. Do not mark E4 complete before the final review.
-- Implementation will proceed sequentially by default, with a failing test before each behaviour change.
+- Task 2 can run independently of Task 1.
+- Task 4 follows Task 3. Recovery work in Tasks 5–10 can proceed independently of the authentication changes.
+- Task 19 and the accessibility audits can proceed independently of most runtime work.
+- Runtime integration follows storage and migration changes. Documentation follows verified behaviour.
+- Implementation proceeds sequentially by default.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| A household download returns personal data | High | Use workspace-aware fetch for all four formats; test household viewer downloads and workspace switching |
-| Downloaded filters differ from displayed filters | High | Save the filters associated with the last successful overview; ignore stale responses |
-| A foreign filter identifier reveals another workspace's name | High | Resolve names only within the authorised workspace and use a generic unavailable label |
-| Sinhala or Tamil text renders incorrectly | High | Verify mixed-script rendering in Task 1; fail clearly for unsupported characters |
-| XLSX loses precision or interprets a name as a formula | High | Preserve exact minor units, handle Excel's 15-digit precision, and write names as text |
-| PDF content is clipped or overlaps | Medium | Wrap long names, repeat table headers, and visually inspect single-page and multi-page PDFs |
-| Long date ranges consume excessive memory | Medium | Reject ranges over 3,660 days before generating the report; test a long permitted range |
-| Docker image lacks fonts or PDFKit runtime data | Medium | Install font packages in the API and generate both files through the rebuilt Compose API |
-| Existing ExcelJS release has dependency vulnerabilities | Medium | Audit during Task 1 and stop for a decision if a relevant vulnerability is found |
-| Financial data remains in caches or logs | High | Use `no-store`, release object URLs, and test that logs contain no report contents |
+| Cloudflare Free cannot run password hashing or other heavy operations | High | Measure first; keep security unchanged; recommend the container if Cloudflare falls short |
+| Backup or restore loses financial data | High | Test on isolated synthetic databases; verify encrypted files; restore only into a new empty database |
+| Existing local data is lost when changing storage | High | Leave development Compose intact; copy and verify pending files before removing originals |
+| Sleeping hosts miss daily backups | High | Prepare an external scheduler and warn the owner after 36 hours without a successful backup |
+| Backup storage incurs charges | Medium | Default to local storage; make remote storage optional; enforce a storage cap |
+| Production restrictions break development tests | Medium | Apply owner-only restrictions only in production and test both modes |
+| Worker bundle fails on Node-specific imports | High | Identify incompatible imports in Task 1 and isolate runtime-specific code |
+| Dependency fixes break spreadsheet imports or reports | Medium | Use compatible updates and rerun import and report tests |
+| Local tests are mistaken for hosted verification | Medium | Record hosted CPU and deployment checks as pending until the owner authorises deployment |
 
 ## Open Questions
 
