@@ -1,14 +1,24 @@
 import {
   isCurrencyCode,
+  monthlyPayoffInterestMinor,
   occurrenceStatus,
+  parsePlanningDate,
   planPayoff,
   type PayoffDebt,
 } from '@monvra/domain';
 import type { Hono } from 'hono';
 import type { Pool } from 'pg';
+import { z } from 'zod';
 import { asDateOnly } from './fx.js';
 import { jsonError } from './errors.js';
 import { requireWorkspaceAccess } from './workspace-access.js';
+
+const cardTermSchema = z.object({
+  rateNumerator: z.number().int().nonnegative(),
+  rateDenominator: z.number().int().positive(),
+  minimumPaymentMinor: z.number().int().positive(),
+  nextDueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
 
 type SessionGate = (
   headers: Headers,
@@ -268,5 +278,137 @@ export function registerLoanPayoffRoutes(
         error instanceof Error ? error.message : 'Payoff plan is invalid';
       return jsonError('invalid_request', message, 400);
     }
+  });
+
+  app.put('/api/planning/payoff/cards/:accountId', async (c) => {
+    const result = await requireEnrolledSession(c.req.raw.headers);
+    if ('error' in result) {
+      return result.error;
+    }
+    if (!database) {
+      return jsonError('not_found', 'Payoff planning is unavailable', 404);
+    }
+    const access = await requireWorkspaceAccess(
+      database,
+      c.req.raw.headers,
+      result.session.user.id,
+      jsonError('not_found', 'Payoff planning is unavailable', 404),
+      true,
+    );
+    if ('error' in access) {
+      return access.error;
+    }
+    const parsed = cardTermSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return jsonError('invalid_request', 'Card payoff terms are invalid', 400);
+    }
+    try {
+      parsePlanningDate(parsed.data.nextDueOn);
+    } catch {
+      return jsonError('invalid_request', 'Card payoff terms are invalid', 400);
+    }
+    const accountId = c.req.param('accountId');
+    const account = await database.query<{
+      id: string;
+      kind: string;
+      currency: string;
+      archived: boolean;
+    }>(
+      `SELECT id, kind, currency, archived
+       FROM "financial_account"
+       WHERE id = $1 AND "workspaceId" = $2`,
+      [accountId, access.access.workspaceId],
+    );
+    const card = account.rows[0];
+    if (!card) {
+      return jsonError('not_found', 'Card is unavailable', 404);
+    }
+    if (card.kind !== 'credit_card' || card.archived) {
+      return jsonError(
+        'invalid_request',
+        'Card payoff terms need a credit card',
+        400,
+      );
+    }
+    const balances = await cardBalances(database, access.access.workspaceId);
+    const remainingPrincipalMinor =
+      balances.find((row) => row.id === card.id)?.balanceMinor ?? 0;
+    const interestMinor = monthlyPayoffInterestMinor(
+      remainingPrincipalMinor,
+      parsed.data.rateNumerator,
+      parsed.data.rateDenominator,
+    );
+    if (
+      remainingPrincipalMinor > 0 &&
+      parsed.data.minimumPaymentMinor <= interestMinor
+    ) {
+      return jsonError(
+        'invalid_request',
+        'Card minimum payment must cover interest',
+        400,
+      );
+    }
+    const existing = await database.query<{ id: string }>(
+      `SELECT id FROM "card_payoff_term"
+       WHERE "workspaceId" = $1 AND "financialAccountId" = $2`,
+      [access.access.workspaceId, card.id],
+    );
+    const termId = existing.rows[0]?.id ?? crypto.randomUUID();
+    if (existing.rows[0]) {
+      await database.query(
+        `UPDATE "card_payoff_term"
+         SET "rateNumerator" = $1, "rateDenominator" = $2,
+             "minimumPaymentMinor" = $3, currency = $4, "nextDueOn" = $5
+         WHERE id = $6 AND "workspaceId" = $7`,
+        [
+          parsed.data.rateNumerator,
+          parsed.data.rateDenominator,
+          parsed.data.minimumPaymentMinor,
+          card.currency,
+          parsed.data.nextDueOn,
+          termId,
+          access.access.workspaceId,
+        ],
+      );
+    } else {
+      await database.query(
+        `INSERT INTO "card_payoff_term"
+          (id, "userId", "workspaceId", "financialAccountId", "rateNumerator",
+           "rateDenominator", "minimumPaymentMinor", currency, "nextDueOn")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          termId,
+          result.session.user.id,
+          access.access.workspaceId,
+          card.id,
+          parsed.data.rateNumerator,
+          parsed.data.rateDenominator,
+          parsed.data.minimumPaymentMinor,
+          card.currency,
+          parsed.data.nextDueOn,
+        ],
+      );
+    }
+    await database.query(
+      `INSERT INTO "audit_event" (id, "userId", "workspaceId", actor, action, "entityType", "entityId")
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        crypto.randomUUID(),
+        result.session.user.id,
+        access.access.workspaceId,
+        result.session.user.id,
+        'planning.payoff.card_terms',
+        'card_payoff_term',
+        termId,
+      ],
+    );
+    return c.json({
+      financialAccountId: card.id,
+      rateNumerator: parsed.data.rateNumerator,
+      rateDenominator: parsed.data.rateDenominator,
+      minimumPaymentMinor: parsed.data.minimumPaymentMinor,
+      currency: card.currency,
+      nextDueOn: parsed.data.nextDueOn,
+    });
   });
 }

@@ -276,6 +276,175 @@ test('empty books return an honest empty payoff result', async () => {
   expect(body.debts).toEqual([]);
 });
 
+async function createCard(
+  app: ReturnType<typeof createTestApp>,
+  cookies: string,
+  name: string,
+  amountMinor: number,
+) {
+  const created = await app.request('/api/ledger/accounts', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name, kind: 'credit_card', currency: 'LKR' }),
+  });
+  expect(created.status).toBe(200);
+  const card = (await created.json()) as { id: string };
+  const posted = await app.request('/api/ledger/transactions', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      date: todayOn(),
+      kind: 'opening_balance',
+      accountId: card.id,
+      amountMinor,
+      currency: 'LKR',
+    }),
+  });
+  expect(posted.status).toBe(200);
+  return card.id;
+}
+
+test('saving terms for an outstanding LKR card persists and is returned on the next GET', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `payoff-card-terms-${Date.now()}@example.com`,
+  );
+  const cardId = await createCard(app, cookies, 'Visa', 120000);
+  const saved = await app.request(`/api/planning/payoff/cards/${cardId}`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      rateNumerator: 12,
+      rateDenominator: 100,
+      minimumPaymentMinor: 5000,
+      nextDueOn: todayOn(),
+    }),
+  });
+  expect(saved.status).toBe(200);
+
+  const payoff = await app.request('/api/planning/payoff', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(payoff.status).toBe(200);
+  const body = (await payoff.json()) as {
+    debts: Array<{
+      id: string;
+      remainingPrincipalMinor: number;
+      paymentMinor: number;
+      nextDueOn: string;
+    }>;
+    snowball: { payoffOn: string };
+  };
+  expect(body.debts).toEqual([
+    expect.objectContaining({
+      id: cardId,
+      remainingPrincipalMinor: 120000,
+      paymentMinor: 5000,
+      nextDueOn: todayOn(),
+    }),
+  ]);
+  expect(body.snowball.payoffOn).toBeTruthy();
+});
+
+test('an outstanding card with missing terms fails the planner run closed', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `payoff-card-missing-${Date.now()}@example.com`,
+  );
+  await createCard(app, cookies, 'Visa', 120000);
+  const payoff = await app.request('/api/planning/payoff', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(payoff.status).toBe(400);
+});
+
+test('terms for a non-card account are rejected', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `payoff-noncard-${Date.now()}@example.com`,
+  );
+  const cash = await app.request('/api/ledger/accounts', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({ name: 'Cash', kind: 'cash', currency: 'LKR' }),
+  });
+  const cashBody = (await cash.json()) as { id: string };
+  const saved = await app.request(`/api/planning/payoff/cards/${cashBody.id}`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      rateNumerator: 12,
+      rateDenominator: 100,
+      minimumPaymentMinor: 5000,
+      nextDueOn: todayOn(),
+    }),
+  });
+  expect(saved.status).toBe(400);
+});
+
+test('saving terms writes no journal', async () => {
+  const app = createTestApp();
+  const cookies = await enrolledCookies(
+    app,
+    `payoff-card-journal-${Date.now()}@example.com`,
+  );
+  const cardId = await createCard(app, cookies, 'Visa', 120000);
+  const owner = await pool.query<{ id: string }>(
+    `SELECT u.id FROM "user" u
+     JOIN "financial_account" fa ON fa."userId" = u.id
+     WHERE fa.id = $1`,
+    [cardId],
+  );
+  const userId = owner.rows[0]?.id;
+  const before = await pool.query<{ count: string }>(
+    'SELECT count(*)::text AS count FROM "journal_entry" WHERE "userId" = $1',
+    [userId],
+  );
+  const saved = await app.request(`/api/planning/payoff/cards/${cardId}`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: cookies,
+    },
+    body: JSON.stringify({
+      rateNumerator: 12,
+      rateDenominator: 100,
+      minimumPaymentMinor: 5000,
+      nextDueOn: todayOn(),
+    }),
+  });
+  expect(saved.status).toBe(200);
+  const after = await pool.query<{ count: string }>(
+    'SELECT count(*)::text AS count FROM "journal_entry" WHERE "userId" = $1',
+    [userId],
+  );
+  expect(after.rows[0]?.count).toBe(before.rows[0]?.count);
+});
+
 test('existing loan list request shape stays unchanged', async () => {
   const app = createTestApp();
   const cookies = await enrolledCookies(
