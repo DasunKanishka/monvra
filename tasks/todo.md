@@ -166,16 +166,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] `node apps/api/dist/operations.js backup` creates a PostgreSQL custom-format dump encrypted with AES-256-GCM and a unique nonce
-- [ ] Encryption uses a separate `MONVRA_BACKUP_KEY`; neither that key nor `BETTER_AUTH_SECRET` is stored in the backup
-- [ ] No plaintext dump is written to disk, and secrets are not passed as command-line arguments
-- [ ] The stored backup is verified before success is recorded; incomplete files are removed after failure
-- [ ] A backup that would exceed the default 5 GiB or configured storage cap fails and preserves existing backups
+- [x] `node apps/api/dist/operations.js backup` creates a PostgreSQL custom-format dump encrypted with AES-256-GCM and a unique nonce
+- [x] Encryption uses a separate `MONVRA_BACKUP_KEY`; neither that key nor `BETTER_AUTH_SECRET` is stored in the backup
+- [x] No plaintext dump is written to disk, and secrets are not passed as command-line arguments
+- [x] The stored backup is verified before success is recorded; incomplete files are removed after failure
+- [x] A backup that would exceed the default 5 GiB or configured storage cap fails and preserves existing backups
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/backup.test.ts`
-- [ ] Create a backup of an isolated synthetic database and confirm the file is encrypted
+- [x] `pnpm exec vitest run apps/api/src/backup.test.ts`
+- [x] Create a backup of an isolated synthetic database and confirm the file is encrypted
 
 **Dependencies:** Task 5
 

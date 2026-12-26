@@ -16,6 +16,16 @@ docker compose exec -T db pg_dump -U monvra monvra > monvra-foundation.sql
 
 `pg_dump` writes a consistent SQL dump to standard output.
 
+## Encrypted backup command
+
+Install PostgreSQL client tools at least as new as the database server and build the application. Set `DATABASE_URL` and a separate `MONVRA_BACKUP_KEY`, generated with `openssl rand -hex 32`. Store this key and `BETTER_AUTH_SECRET` separately from the backups.
+
+```bash
+node apps/api/dist/operations.js backup
+```
+
+The command streams a PostgreSQL custom-format dump through AES-256-GCM encryption and verifies the stored file before reporting success. Backups are stored in `MONVRA_BACKUP_DIR`, or `data/backups` by default. `MONVRA_BACKUP_MAX_BYTES` limits storage to 5 GiB by default. If a backup would exceed this limit, the command fails and keeps existing backups.
+
 ## PostgreSQL restore
 
 Create an empty database, then restore with `psql`. Stop the API first if you are replacing the live Compose database.
