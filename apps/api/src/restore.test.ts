@@ -7,7 +7,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { createApp } from './app.js';
 import { createAuth } from './auth.js';
-import { createBackup } from './backup.js';
+import { createBackup, verifyBackupFile } from './backup.js';
 import { restoreBackup } from './restore.js';
 
 const adminUrl =
@@ -217,6 +217,17 @@ test('restores all records, clears sessions, and allows password and TOTP sign-i
     if (table === 'session' || table === 'verification') {
       expect(restored.rows).toEqual([]);
       expect(original.rows.length).toBeGreaterThan(0);
+    } else if (table === 'backup_status') {
+      const metadata = await verifyBackupFile(backup, env().MONVRA_BACKUP_KEY!);
+      const status = await target.query('SELECT * FROM backup_status');
+      expect(status.rows).toEqual([
+        {
+          id: 1,
+          lastAttemptAt: new Date(metadata.createdAt),
+          lastOutcome: 'success',
+          lastSuccessAt: new Date(metadata.createdAt),
+        },
+      ]);
     } else {
       expect(restored.rows, table).toEqual(original.rows);
     }

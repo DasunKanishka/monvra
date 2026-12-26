@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs';
+import pg from 'pg';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,11 +13,13 @@ import {
   BACKUP_NAME,
   BackupError,
   createBackup,
+  operatorDatabaseUrl,
   verifyBackupFile,
   withBackupLock,
   type BackupResult,
 } from './backup.js';
 import { createBackupStorage, StorageError } from './backup-storage.js';
+import { readBackupStatus, recordBackupOutcome } from './backup-status.js';
 import { loadLocalEnvFiles } from './load-env.js';
 import { restoreBackup } from './restore.js';
 
@@ -157,7 +160,10 @@ export function upgradeDatabase(
       });
     }
     await migratePostgres(client);
-    if (backup) await applyRetention(env, backup);
+    if (backup) {
+      await recordBackupOutcome(operatorDatabaseUrl(env), 'success');
+      await applyRetention(env, backup);
+    }
     return { migrated: pending.length, backup: backup?.name ?? null };
   });
 }
@@ -235,6 +241,18 @@ export async function runOperations(
     console.info(JSON.stringify({ status: 'upgraded', ...result }));
     return;
   }
+  if (command === 'status' && rest.length === 0) {
+    const client = new pg.Client({
+      connectionString: operatorDatabaseUrl(env),
+    });
+    try {
+      await client.connect();
+      console.info(JSON.stringify(await readBackupStatus(client)));
+    } finally {
+      await client.end().catch(() => undefined);
+    }
+    return;
+  }
   if (command === 'schedule' && rest.length === 0) {
     await schedule(env);
     return;
@@ -259,7 +277,7 @@ export async function runOperations(
     return;
   }
   throw new BackupError(
-    'Usage: operations backup [--if-due] | operations schedule | operations upgrade | operations restore --file <encrypted-file> | operations restore --backup <stored-name>',
+    'Usage: operations backup [--if-due] | operations schedule | operations upgrade | operations status | operations restore --file <encrypted-file> | operations restore --backup <stored-name>',
   );
 }
 

@@ -6,6 +6,7 @@ import type { MonvraAuth } from './auth.js';
 import type { AppEnv } from './env.js';
 import { pendingPostgresMigrations } from '@monvra/infra-db';
 import { jsonError } from './errors.js';
+import { readBackupStatus } from './backup-status.js';
 import {
   createConversionSnapshot,
   createMoney,
@@ -222,6 +223,26 @@ export function createApp({
     }
 
     // Source: https://better-auth.com/docs/concepts/session-management
+    app.get('/api/backup-status', async (c) => {
+      c.header('Cache-Control', 'no-store');
+      const result = await requireEnrolledSession(c.req.raw.headers);
+      if ('error' in result) return result.error;
+      if (env.MONVRA_ENV !== 'production') return c.body(null, 204);
+      const owner = env.MONVRA_OWNER_EMAIL?.trim().toLowerCase();
+      const email = result.session.user.email?.trim().toLowerCase();
+      if (!owner || email !== owner) {
+        return jsonError(
+          'forbidden',
+          'Backup status is available only to the owner',
+          403,
+        );
+      }
+      if (!database) {
+        return jsonError('unavailable', 'Backup status is unavailable', 503);
+      }
+      return c.json(await readBackupStatus(database));
+    });
+
     app.get('/api/workspace', async (c) => {
       const result = await requireEnrolledSession(c.req.raw.headers);
       if ('error' in result) {

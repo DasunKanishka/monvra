@@ -2939,6 +2939,14 @@ CREATE INDEX IF NOT EXISTS "long_term_scenario_userId_idx" ON "long_term_scenari
 CREATE INDEX IF NOT EXISTS "long_term_scenario_workspaceId_idx" ON "long_term_scenario" ("workspaceId");
 `;
 
+const POSTGRES_BACKUP_STATUS_SQL = `CREATE TABLE "backup_status" (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  "lastAttemptAt" TIMESTAMPTZ NOT NULL,
+  "lastOutcome" TEXT NOT NULL CHECK ("lastOutcome" IN ('success', 'failure')),
+  "lastSuccessAt" TIMESTAMPTZ
+);
+`;
+
 export const POSTGRES_MIGRATIONS: Migration[] = [
   ...FOUNDATION_MIGRATIONS,
   {
@@ -3012,6 +3020,10 @@ export const POSTGRES_MIGRATIONS: Migration[] = [
   {
     id: '0019_long_term_planning',
     sql: POSTGRES_LONG_TERM_PLANNING_SQL,
+  },
+  {
+    id: '0020_backup_status',
+    sql: POSTGRES_BACKUP_STATUS_SQL,
   },
 ];
 

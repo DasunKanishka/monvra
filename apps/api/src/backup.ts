@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import * as z from 'zod';
 import { createBackupStorage } from './backup-storage.js';
+import { recordBackupOutcome } from './backup-status.js';
 import { productionDatabaseUrl } from './env.js';
 
 const MAGIC = Buffer.from('MONVRABK');
@@ -407,6 +408,28 @@ export async function withBackupLock<T>(
 export async function createBackup(
   env: NodeJS.ProcessEnv,
   options: BackupOptions & { locked?: boolean } = {},
+): Promise<BackupResult> {
+  const record = async (outcome: 'success' | 'failure') => {
+    try {
+      await recordBackupOutcome(operatorDatabaseUrl(env), outcome);
+    } catch {
+      // An invalid database configuration cannot record a backup outcome.
+    }
+  };
+  let result: BackupResult;
+  try {
+    result = await createStoredBackup(env, options);
+  } catch (error) {
+    await record('failure');
+    throw error;
+  }
+  await record('success');
+  return result;
+}
+
+async function createStoredBackup(
+  env: NodeJS.ProcessEnv,
+  options: BackupOptions & { locked?: boolean },
 ): Promise<BackupResult> {
   const storage = createBackupStorage(env);
   if (storage.kind === 'local') return createLocalBackup(env, options);

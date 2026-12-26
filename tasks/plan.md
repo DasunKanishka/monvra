@@ -83,13 +83,13 @@ Detailed tasks are recorded in `tasks/todo.md`.
 - [x] Task 7: Restore encrypted backups into a separate empty database
 - [x] Task 8: Add optional S3-compatible backup storage
 - [x] Task 9: Add daily scheduling, retention, and backup-before-upgrade
-- [ ] Task 10: Show the owner a warning when backups fail or are overdue
+- [x] Task 10: Show the owner a warning when backups fail or are overdue
 
 ### Checkpoint: Recovery
 
-- [ ] A restored synthetic database preserves all records and allows password and TOTP sign-in
-- [ ] Failed backups prevent upgrades, and failed restores leave the live database unchanged
-- [ ] Retention never removes the last valid backup
+- [x] A restored synthetic database preserves all records and allows password and TOTP sign-in
+- [x] Failed backups prevent upgrades, and failed restores leave the live database unchanged
+- [x] Retention never removes the last valid backup
 
 ### Phase 4: Cloud runtimes
 

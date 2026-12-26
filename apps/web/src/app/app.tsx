@@ -25,6 +25,7 @@ import { RegisterForm } from '../components/auth/register-form';
 import { TotpChallengeForm } from '../components/auth/totp-challenge';
 import { TotpEnrollmentForm } from '../components/auth/totp-enrollment';
 import { BrandLogo } from '../components/shell/brand-logo';
+import { BackupStatus } from '../components/shell/backup-status';
 import { HealthStatus } from '../components/shell/health-status';
 import { SourceOffer } from '../components/shell/source-offer';
 import { Button } from '../components/ui/button';
@@ -232,6 +233,7 @@ export function App() {
                     figures, transactions, or charts.
                   </p>
                 </div>
+                <BackupStatus />
                 <HealthStatus />
                 <HouseholdPanel
                   selectedWorkspaceId={selectedWorkspace?.id ?? null}

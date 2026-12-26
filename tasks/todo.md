@@ -281,16 +281,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] An additive migration stores backup outcomes and times
-- [ ] The production owner sees an accessible warning when the latest backup failed or no successful backup exists within 36 hours
-- [ ] The warning disappears after a successful backup
-- [ ] Other users and unauthenticated requests cannot read backup status
-- [ ] `node apps/api/dist/operations.js status` reports the same state
+- [x] An additive migration stores backup outcomes and times
+- [x] The production owner sees an accessible warning when the latest backup failed or no successful backup exists within 36 hours
+- [x] The warning disappears after a successful backup
+- [x] Other users and unauthenticated requests cannot read backup status
+- [x] `node apps/api/dist/operations.js status` reports the same state
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/app.backup-status.test.ts apps/web/src/components/shell/backup-status.test.tsx`
-- [ ] Check failed, overdue, and healthy states in the browser
+- [x] `pnpm exec vitest run apps/api/src/app.backup-status.test.ts apps/web/src/components/shell/backup-status.test.tsx`
+- [x] Check failed, overdue, and healthy states in the browser
 
 **Dependencies:** Task 9
 
@@ -307,9 +307,9 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 ## Checkpoint: Recovery
 
-- [ ] A restored synthetic database preserves all records and allows password and TOTP sign-in
-- [ ] Failed backups prevent upgrades, and failed restores leave the live database unchanged
-- [ ] Retention never removes the last valid backup
+- [x] A restored synthetic database preserves all records and allows password and TOTP sign-in
+- [x] Failed backups prevent upgrades, and failed restores leave the live database unchanged
+- [x] Retention never removes the last valid backup
 
 ## Task 11: Store pending production imports in PostgreSQL and expire abandoned files
 

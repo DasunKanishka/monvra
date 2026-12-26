@@ -379,6 +379,21 @@ export async function restoreBackup(
       sql,
     );
     const expected = await readExpectedData(sql);
+    let restoredBackupStatus = '';
+    if (metadata.migrations.includes('0020_backup_status')) {
+      const createdAt = new Date(metadata.createdAt);
+      if (Number.isNaN(createdAt.getTime())) {
+        throw new BackupError('Incompatible backup format');
+      }
+      const timestamp = literal(createdAt.toISOString());
+      // The snapshot predates recording this backup's successful completion.
+      restoredBackupStatus =
+        `INSERT INTO public.backup_status (id, "lastAttemptAt", "lastOutcome", "lastSuccessAt")\n` +
+        `VALUES (1, ${timestamp}, 'success', ${timestamp})\n` +
+        `ON CONFLICT (id) DO UPDATE SET "lastAttemptAt" = EXCLUDED."lastAttemptAt",\n` +
+        `  "lastOutcome" = EXCLUDED."lastOutcome", "lastSuccessAt" = EXCLUDED."lastSuccessAt";\n`;
+      expected.counts['public.backup_status'] = '1';
+    }
 
     target = new pg.Client({ connectionString: targetUrl });
     try {
@@ -433,6 +448,7 @@ export async function restoreBackup(
       for await (const chunk of createReadStream(sql)) yield chunk as Buffer;
       yield Buffer.from(
         '\nDELETE FROM public.session;\nDELETE FROM public.verification;\n' +
+          restoredBackupStatus +
           verification +
           '\nCOMMIT;\n',
       );
