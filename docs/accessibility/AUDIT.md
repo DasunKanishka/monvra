@@ -48,3 +48,32 @@ These checks were exercised through Playwright keyboard and viewport controls, s
 - The core screens use inline forms and confirmations, such as the password confirmation for account deletion, rather than modal dialogs.
 
 Testing with VoiceOver or another screen reader has not been performed.
+
+## Financial and collaboration modules
+
+Test: `pnpm --filter @monvra/web exec playwright test e2e/accessibility-modules.spec.ts`
+
+The desktop and mobile projects passed. Each project ran 10 axe-core scans, for 20 scans in total. The final scans reported no axe violations.
+
+| State | Desktop | Mobile |
+| --- | --- | --- |
+| Loading modules | Pass, light and dark | Pass, light and dark |
+| Empty budgets, planning, investments, business, intelligence, reports, household, developer platform, and FX | Pass, light and dark | Pass, light and dark |
+| Validation errors in each of those modules, including currency conversion | Pass, light and dark | Pass, light and dark |
+| Populated modules, report charts and numeric tables, displayed API key, and currency conversion | Pass, light and dark | Pass, light and dark |
+| Shared household and displayed invitation | Pass, light and dark | Pass, light and dark |
+
+### Findings and fixes
+
+- Developer-platform errors were not announced to assistive technology. They now use an alert.
+- Budget alerts replaced the list semantics of their container. The status region now wraps the list, preserving the list.
+- The daily expense heatmap broke dates and amounts into very narrow cells. It now uses wider cells on smaller screens.
+
+### Keyboard and visual checks
+
+- Keyboard activation of the Reports navigation link moved to the reports section.
+- Tab and Shift+Tab reached controls in every module, with a visible focus indicator.
+- The spending chart has an accessible name, and the adjacent numeric tables contain the corresponding category and daily amounts.
+- Empty modules, populated modules, and the shared household reflowed without horizontal page scrolling at 320 CSS pixels and at the 640 × 450 equivalent of 200% zoom.
+- With reduced motion enabled, no animations or transitions remained on the populated page.
+- These modules use inline forms and actions rather than modal dialogs, so there was no modal focus behavior to check.

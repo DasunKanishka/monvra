@@ -503,11 +503,11 @@ export function ReportsPanel() {
 
             <div>
               <h3 className="font-medium text-ink">Daily expense heatmap</h3>
-              <div className="mt-2 grid grid-cols-7 gap-1">
+              <div className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">
                 {overview.heatmap.map((cell) => (
                   <div
                     key={cell.on}
-                    className="border border-line p-1 text-xs text-ink"
+                    className="min-w-0 border border-line p-1 text-xs text-ink [overflow-wrap:normal]"
                   >
                     {cell.on} · {money(cell.expenseMinor)}
                   </div>

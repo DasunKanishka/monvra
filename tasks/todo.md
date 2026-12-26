@@ -648,15 +648,15 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Budgets, planning, investments, business, intelligence, reports, household, developer platform, and FX are audited on desktop and mobile in light and dark themes
-- [ ] Empty, loading, validation-error, and dialog states are included where relevant
-- [ ] All axe violations are fixed
-- [ ] Manual checks cover keyboard navigation, dialog focus, charts and their numeric tables, 200% zoom, 320 CSS pixel reflow, and reduced motion
+- [x] Budgets, planning, investments, business, intelligence, reports, household, developer platform, and FX are audited on desktop and mobile in light and dark themes
+- [x] Empty, loading, validation-error, and dialog states are included where relevant
+- [x] All axe violations are fixed
+- [x] Manual checks cover keyboard navigation, dialog focus, charts and their numeric tables, 200% zoom, 320 CSS pixel reflow, and reduced motion
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/web exec playwright test e2e/accessibility-modules.spec.ts`
-- [ ] Record automated and manual results in `docs/accessibility/AUDIT.md`
+- [x] `pnpm --filter @monvra/web exec playwright test e2e/accessibility-modules.spec.ts`
+- [x] Record automated and manual results in `docs/accessibility/AUDIT.md`
 
 **Dependencies:** Task 21
 

@@ -796,15 +796,20 @@ export function BudgetPanel({ readOnly = false }: { readOnly?: boolean }) {
             </ul>
           )}
           {summary.alerts.length > 0 ? (
-            <ul className="mt-4 flex flex-col gap-2" role="status">
-              {summary.alerts.map((alert, index) => (
-                <li key={`${alert.kind}-${index}`} className="text-sm text-ink">
-                  {alert.kind === 'envelope_overspend'
-                    ? 'Envelope overspend'
-                    : 'Watchlist breach'}
-                </li>
-              ))}
-            </ul>
+            <div role="status" className="mt-4">
+              <ul className="flex flex-col gap-2">
+                {summary.alerts.map((alert, index) => (
+                  <li
+                    key={`${alert.kind}-${index}`}
+                    className="text-sm text-ink"
+                  >
+                    {alert.kind === 'envelope_overspend'
+                      ? 'Envelope overspend'
+                      : 'Watchlist breach'}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           {summary.watchlists.length > 0 ? (
             <ul className="mt-6 flex flex-col gap-3">

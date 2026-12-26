@@ -140,7 +140,11 @@ export function DeveloperPlatformPanel() {
         first-party app. Hardening, independent backups, and production deploy
         stay later.
       </p>
-      {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="mt-3 text-sm text-ink">
+          {error}
+        </p>
+      ) : null}
 
       <form className="mt-4 flex flex-col gap-3" onSubmit={createKey}>
         <Input id="api-key-name" label="Key name" name="name" required />
