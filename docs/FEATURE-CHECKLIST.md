@@ -22,6 +22,7 @@ Legend:
 - `recurrence-detect` — present in the recurrence-detect module
 - `loan-payoff` — present in the loan-payoff module
 - `long-term-planning` — present in the long-term-planning module
+- `report-downloads` — present in the report-downloads module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -79,6 +80,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Merchants, rules, suggestions, reclassification, health score, insights, and rule-based assistant | intelligence |
 | Intelligence records in account export and deletion | intelligence |
 | Filtered report tables, charts, heatmap, comparison, and CSV or JSON report downloads | reporting |
+| PDF and XLSX downloads of the filtered overview report | report-downloads |
 | Personal workspaces, empty households, invitations, roles, comments, and workspace-scoped books | household |
 | Hashed API keys, versioned ledger API, HMAC webhooks, and OpenAPI docs | developer-platform |
 
@@ -108,7 +110,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | E1 | Household collaboration | FEASIBLE | household covers personal workspaces, empty households, invitations without claimed email delivery, owner/administrator/editor/viewer roles, comments, and workspace-scoped books; invite mail stays CONDITIONAL |
 | E2 | Conversational assistant | CONDITIONAL | intelligence covers the rule-based assistant; generative answers remain unavailable |
 | E3 | Financial health score | FEASIBLE | intelligence |
-| E4 | Reporting and visual analytics | FEASIBLE | reporting covers date, account, category, and tag filters, numeric tables, category chart, daily expense heatmap, prior-range comparison, reused budget, planning, investment, and business figures, and CSV or JSON downloads; PDF and XLSX remain unclaimed |
+| E4 | Reporting and visual analytics | FEASIBLE | reporting covers date, account, category, and tag filters, numeric tables, category chart, daily expense heatmap, prior-range comparison, reused budget, planning, investment, and business figures, and CSV or JSON downloads; report-downloads adds PDF and XLSX of the filtered overview, and all four download controls use the selected workspace and applied filters |
 | E5 | Self-hosting, security, and APIs | FEASIBLE | foundation covers self-host plumbing; identity covers accounts, sessions, and auth rate limits; developer-platform covers hashed API keys, the versioned ledger API, HMAC webhooks, and OpenAPI docs; independent backups and production deploy remain later |
 
 ## Platform

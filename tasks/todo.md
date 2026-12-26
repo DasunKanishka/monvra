@@ -251,19 +251,19 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Each success criterion has recorded verification evidence, and any review findings are fixed and retested
-- [ ] All quality gates pass
-- [ ] E4 records PDF and XLSX downloads only after every criterion passes
-- [ ] The app remains undeployed, and circle onboarding remains blocked until legal review
+- [x] Each success criterion has recorded verification evidence, and any review findings are fixed and retested
+- [x] All quality gates pass
+- [x] E4 records PDF and XLSX downloads only after every criterion passes
+- [x] The app remains undeployed, and circle onboarding remains blocked until legal review
 
 **Verification:**
 
-- [ ] `pnpm lint`
-- [ ] `pnpm typecheck`
-- [ ] `pnpm test`
-- [ ] `pnpm build`
-- [ ] `pnpm format:check`
-- [ ] `pnpm test:e2e`
+- [x] `pnpm lint`
+- [x] `pnpm typecheck`
+- [x] `pnpm test`
+- [x] `pnpm build`
+- [x] `pnpm format:check`
+- [x] `pnpm test:e2e`
 
 **Dependencies:** Task 8
 
@@ -277,7 +277,27 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 ## Checkpoint: Complete
 
-- [ ] Spec success criteria 1–13 are met
-- [ ] Lint, typecheck, unit tests, build, format check, and e2e tests pass
-- [ ] E4 records PDF and XLSX only after verification
-- [ ] Ready for review
+- [x] Spec success criteria 1–13 are met
+- [x] Lint, typecheck, unit tests, build, format check, and e2e tests pass
+- [x] E4 records PDF and XLSX only after verification
+- [x] Ready for review
+
+## Verification record: 2026-12-26
+
+Reviewed at `ea55e7a` against `spec/SPEC-report-downloads.md`. The browser test initially used a label locator that did not match the report category filter; changing it to `#report-category` fixed the test. No remaining implementation findings.
+
+| Criterion | Evidence |
+| --- | --- |
+| 1 | Frozen-lockfile installation built the Docker image. `pnpm lint`, `pnpm typecheck`, `pnpm test` (631 tests), `pnpm build`, `pnpm format:check`, and `pnpm test:e2e` (42 desktop and mobile tests) passed. |
+| 2 | `apps/web/e2e/report-downloads.spec.ts` downloads filtered PDF and XLSX reports on desktop and mobile. `apps/api/src/app.report-downloads.test.ts` downloads empty reports in both formats. |
+| 3 | API integration tests compare every filter with the overview. Shared-model, PDF, and XLSX tests cover all five sections and resolved names. |
+| 4 | `apps/api/src/report-pdf.test.ts` covers formatted signed amounts, the category chart, pagination, repeated headers, and multilingual text. Rendered single-page and multi-page PDFs were visually inspected. |
+| 5 | `apps/api/src/report-xlsx.test.ts` reads back five sheets and checks exact amounts, large integers, and plain-text names. |
+| 6 | Shared-model and generator tests cover unconverted amounts in their original currencies and the conversion notice. |
+| 7 | `apps/web/src/components/reporting/report-downloads.test.tsx`, desktop and mobile e2e tests, and manual browser checks cover all four controls, applied filters, and household downloads. Existing CSV and JSON API code is unchanged, and reporting tests pass. |
+| 8 | API integration tests cover all four roles, unauthenticated requests, unverified sessions, non-members, removed members, and foreign identifiers. |
+| 9 | API tests check `Cache-Control: no-store`, unchanged journals, audit records, and balances. Component tests and manual browser checks cover failed downloads, retry, discarded downloads after switching workspaces, and released object URLs. |
+| 10 | `docker compose up --build -d` succeeded. The rebuilt Node 22 image generated both formats from PostgreSQL with packaged Inter, Sinhala, and Tamil fonts while external connections were blocked; only database connections occurred. The local health endpoint reported persistence up. |
+| 11 | README, CHANGELOG, security model, privacy draft, reporting spec, and E4 in `docs/FEATURE-CHECKLIST.md` describe the feature. E4 was updated after verification. |
+| 12 | `docs/research/REPORT-DOWNLOAD-LIBRARIES.md` records licences and audit results. No paid service was added. API tests verify that download logs contain only format, outcome, duration, level, and message. |
+| 13 | `spec/capability-map.md` places hardening next. PDF statement import remains unavailable. Work is on local `develop`, undeployed and unpushed; circle onboarding remains blocked until legal review. |

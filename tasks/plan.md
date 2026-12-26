@@ -82,14 +82,14 @@ Detailed tasks are recorded in `tasks/todo.md`.
 
 - [x] Task 7: Add desktop and mobile e2e coverage and verify Docker downloads
 - [x] Task 8: Update documentation and security and privacy records
-- [ ] Task 9: Review report downloads against the spec
+- [x] Task 9: Review report downloads against the spec
 
 ### Checkpoint: Complete
 
-- [ ] Spec success criteria 1–13 are met
-- [ ] Lint, typecheck, unit tests, build, format check, and e2e tests pass
-- [ ] E4 records PDF and XLSX only after verification
-- [ ] Ready for review
+- [x] Spec success criteria 1–13 are met
+- [x] Lint, typecheck, unit tests, build, format check, and e2e tests pass
+- [x] E4 records PDF and XLSX only after verification
+- [x] Ready for review
 
 ## Parallelization Opportunities
 
