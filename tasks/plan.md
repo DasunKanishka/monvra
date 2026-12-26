@@ -96,13 +96,13 @@ Detailed tasks are recorded in `tasks/todo.md`.
 - [x] Task 11: Store pending production imports in PostgreSQL and expire abandoned files
 - [x] Task 12: Build and run the production container serving the web app and API
 - [x] Task 13: Connect Cloudflare Workers to PostgreSQL, authentication, and financial routes
-- [ ] Task 14: Verify or document Cloudflare support for imports, reports, and webhooks
+- [x] Task 14: Verify or document Cloudflare support for imports, reports, and webhooks
 
 ### Checkpoint: Cloud runtimes
 
-- [ ] The production container serves the full app and preserves data after restart
-- [ ] The local Cloudflare Worker runs every supported feature
-- [ ] A backup restores successfully across the supported runtimes
+- [x] The production container serves the full app and preserves data after restart
+- [x] The local Cloudflare Worker runs every supported feature
+- [x] A backup restores successfully across the supported runtimes
 
 ### Phase 5: Security and privacy
 

@@ -8,7 +8,8 @@
     "node:module": "../worker-runtime/module.ts",
     "exceljs": "../node_modules/exceljs/excel.js",
     "pdfkit": "../node_modules/pdfkit/js/pdfkit.browser.mjs",
-    "@aws-sdk/client-s3": "../src/worker-unsupported-s3.ts"
+    "@aws-sdk/client-s3": "../src/worker-unsupported-s3.ts",
+    "util": "../worker-runtime/util.ts"
   },
   "rules": [
     {

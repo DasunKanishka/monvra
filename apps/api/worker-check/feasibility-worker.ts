@@ -1,8 +1,10 @@
 // Local test harness only. Requests are handled by the deployable Worker.
+import { lookup } from 'node:dns/promises';
 import { createRequire } from 'node:module';
 import type PDFDocument from 'pdfkit';
 import pg from 'pg';
 import { decodeActualZip } from '../src/migration-decode.js';
+import { webhookTargetIsAllowed } from '../src/webhooks.js';
 import worker from '../worker-runtime/index.js';
 import { bundledFont } from '../worker-runtime/fonts.js';
 
@@ -35,6 +37,18 @@ export default {
           )
         ) {
           throw new Error('Bundled font is missing');
+        }
+      });
+      await check('Webhook DNS', async () => {
+        const records = await lookup('example.com', { all: true });
+        if (records.length === 0) throw new Error('No DNS records returned');
+        if (
+          !(await webhookTargetIsAllowed('https://example.com/hook', false))
+        ) {
+          throw new Error('Public webhook destination was refused');
+        }
+        if (await webhookTargetIsAllowed('https://localhost/hook', false)) {
+          throw new Error('Local webhook destination was allowed');
         }
       });
       await check('PDF library', () => {

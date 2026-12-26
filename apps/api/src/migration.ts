@@ -75,6 +75,14 @@ async function sha256Hex(value: string): Promise<string> {
     .join('');
 }
 
+function unsupportedActualMigration(): Response {
+  return jsonError(
+    'unsupported_feature',
+    'Actual Budget migration is not supported on Cloudflare Workers. Use the Monvra container to import this file. Your existing data has not changed.',
+    501,
+  );
+}
+
 function decodeBase64(contentsBase64: string): Uint8Array {
   if (
     contentsBase64.length === 0 ||
@@ -628,6 +636,7 @@ export function registerMigrationRoutes(
     database?: Pool | undefined;
     files: FileStore;
     requireEnrolledSession: SessionGate;
+    actualBudgetSupported?: boolean;
   },
 ): void {
   const { database, files, requireEnrolledSession } = options;
@@ -672,6 +681,12 @@ export function registerMigrationRoutes(
       return jsonError('invalid_import', 'Migration is invalid', 400);
     }
 
+    if (
+      parsed.data.source === 'actual' &&
+      options.actualBudgetSupported === false
+    ) {
+      return unsupportedActualMigration();
+    }
     const currency = await fallbackCurrency(database, access.access.userId);
     let draft: MigrationDraft;
     try {
@@ -767,6 +782,9 @@ export function registerMigrationRoutes(
       return jsonError('invalid_import', 'Migration is invalid', 400);
     }
 
+    if (stored.source === 'actual' && options.actualBudgetSupported === false) {
+      return unsupportedActualMigration();
+    }
     const currency = await fallbackCurrency(database, access.access.userId);
     let draft: MigrationDraft;
     try {

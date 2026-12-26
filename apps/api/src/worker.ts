@@ -73,12 +73,16 @@ async function withPool<T>(
     max: 5,
     connectionTimeoutMillis: 10_000,
   });
-  pool.on('error', () => {
+  let closing = false;
+  pool.on('error', (error) => {
+    // Workers can report an already closed socket during normal pool shutdown.
+    if (closing && error.message === 'This socket has been closed.') return;
     console.error('Database connection was lost.');
   });
   try {
     return await work(pool);
   } finally {
+    closing = true;
     await pool.end();
   }
 }
@@ -106,6 +110,7 @@ export default {
           database: pool,
           files: createPostgresFileStore(pool),
           requireCurrentMigrations: production,
+          cloudflareWorker: true,
           auth: createAuth({
             database: pool,
             secret: config.BETTER_AUTH_SECRET,

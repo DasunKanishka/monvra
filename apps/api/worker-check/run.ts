@@ -11,10 +11,12 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { migratePostgres } from '@monvra/infra-db';
 import type { Workbook as ExcelWorkbook } from 'exceljs';
 import pg from 'pg';
+import { readReportPdf } from '../src/report-pdf-fixture.js';
 import { writeSyntheticActualZip } from '../src/migration-fixture.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -277,27 +279,31 @@ async function main() {
     const miniflare = await import(
       pathToFileURL(wranglerRequire.resolve('miniflare')).href
     );
-    runtime = new miniflare.Miniflare(
-      miniflare.convertV4MiniflareOptions({
-        modules: [
-          {
-            type: 'ESModule',
-            path: join(temporary, 'feasibility-worker.js'),
+    const authSecret = randomBytes(32).toString('hex');
+    const startWorker = async (databaseUrl: string): Promise<Runtime> =>
+      new miniflare.Miniflare(
+        miniflare.convertV4MiniflareOptions({
+          modules: [
+            {
+              type: 'ESModule',
+              path: join(temporary, 'feasibility-worker.js'),
+            },
+            ...readdirSync(temporary)
+              .filter((name) => /\.(woff|ttf)$/.test(name))
+              .map((name) => ({ type: 'Data', path: join(temporary, name) })),
+          ],
+          modulesRoot: temporary,
+          compatibilityDate: '2026-12-17',
+          compatibilityFlags: ['nodejs_compat'],
+          bindings: {
+            MONVRA_ENV: 'test',
+            DATABASE_URL: databaseUrl,
+            BETTER_AUTH_SECRET: authSecret,
           },
-          ...readdirSync(temporary)
-            .filter((name) => /\.(woff|ttf)$/.test(name))
-            .map((name) => ({ type: 'Data', path: join(temporary, name) })),
-        ],
-        modulesRoot: temporary,
-        compatibilityDate: '2026-12-17',
-        compatibilityFlags: ['nodejs_compat'],
-        bindings: {
-          MONVRA_ENV: 'test',
-          DATABASE_URL: url.toString(),
-          BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
-        },
-      }),
-    ) as Runtime;
+        }),
+      ) as Runtime;
+
+    runtime = await startWorker(url.toString());
 
     await runtime.ready;
     const client = new Client(runtime);
@@ -487,6 +493,174 @@ async function main() {
       );
     }
 
+    const featurePool = new pg.Pool({ connectionString: url.toString() });
+    const deliveries: Array<{ path: string; body: string; signature: string }> =
+      [];
+    const receiver = createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
+      request.on('end', () => {
+        deliveries.push({
+          path: request.url ?? '',
+          body: Buffer.concat(chunks).toString(),
+          signature: String(request.headers['x-monvra-signature'] ?? ''),
+        });
+        if (request.url === '/redirect') {
+          response.writeHead(302, { location: '/target' });
+        } else {
+          response.writeHead(204);
+        }
+        response.end();
+      });
+    });
+    try {
+      const actual = results.find(
+        (result) => result.operation === 'Actual Budget migration preview',
+      );
+      assert(
+        actual?.status === 501 &&
+          actual.error?.includes('Actual Budget migration is not supported'),
+        'Unsupported Actual Budget migration did not return a clear error',
+      );
+      const migrationUser = (
+        await featurePool.query(
+          `SELECT id FROM "user" WHERE name = 'Synthetic migration owner'`,
+        )
+      ).rows[0].id as string;
+      const migrationState = await featurePool.query(
+        `SELECT (SELECT count(*) FROM migration_batch WHERE "userId" = $1)::int AS batches,
+                (SELECT count(*) FROM temporary_files WHERE "userId" = $1)::int AS files,
+                (SELECT count(*) FROM financial_account WHERE "userId" = $1)::int AS accounts`,
+        [migrationUser],
+      );
+      assert(
+        JSON.stringify(migrationState.rows[0]) ===
+          JSON.stringify({ batches: 0, files: 0, accounts: 0 }),
+        'Unsupported migration changed stored data',
+      );
+
+      const firefly = await measure(
+        migrationClient,
+        'Firefly III migration preview',
+        '/api/import/migration/preview',
+        {
+          source: 'firefly',
+          files: [
+            {
+              name: 'transactions.csv',
+              contents:
+                'type,currency_code,amount,date,description,source_name,source_type,destination_name,destination_type,category,budget,bill,tags,notes\nWithdrawal,LKR,-25.00,2026-12-23T10:00:00+05:30,Market,Cash tin,Asset account,Market,Expense account,Food,,,,\n',
+            },
+          ],
+        },
+      );
+      assert(firefly?.id, 'Firefly III migration preview failed');
+      await measure(
+        migrationClient,
+        'Firefly III migration commit',
+        `/api/import/migration/${firefly.id}/commit`,
+        {},
+      );
+
+      await featurePool.query(
+        'UPDATE workspace SET name = $1 WHERE "ownerUserId" = (SELECT id FROM "user" WHERE email = $2)',
+        ['Café ආහාර உணவு', email],
+      );
+      await measure(
+        client,
+        'Multilingual PDF report',
+        `/api/reports/download.pdf${range}`,
+        undefined,
+        (bytes) => {
+          const text = bytes.toString('latin1');
+          assert(text.startsWith('%PDF-'), 'Invalid multilingual PDF');
+          const extracted = readReportPdf(bytes).pages.join('\n');
+          for (const value of ['Café', 'ආහාර', 'உண']) {
+            assert(extracted.includes(value), `PDF is missing ${value}`);
+          }
+          for (const font of ['Inter', 'NotoSansSinhala', 'NotoSansTamil']) {
+            assert(text.includes(font), `PDF is missing ${font}`);
+          }
+        },
+      );
+
+      await new Promise<void>((done) => receiver.listen(0, '127.0.0.1', done));
+      const address = receiver.address();
+      assert(address && typeof address === 'object', 'Webhook receiver failed');
+      const base = `http://127.0.0.1:${address.port}`;
+      const hook = await measure(
+        client,
+        'Webhook registration',
+        '/api/developer-platform/webhooks',
+        { url: `${base}/hook`, eventTypes: ['transaction.posted'] },
+      );
+      assert(hook?.id, 'Webhook registration failed');
+      const userId = (
+        await featurePool.query('SELECT id FROM "user" WHERE email = $1', [
+          email,
+        ])
+      ).rows[0].id as string;
+      for (const [id, target] of [
+        ['redirect', `${base}/redirect`],
+        ['private', 'https://10.0.0.1/hook'],
+        ['metadata', 'https://169.254.169.254/hook'],
+      ]) {
+        await featurePool.query(
+          `INSERT INTO webhook_endpoint (id, "ownerUserId", url, "signingSecret", "eventTypes")
+           VALUES ($1, $2, $3, 'synthetic-signing-secret', '["transaction.posted"]')`,
+          [`check-${id}`, userId, target],
+        );
+      }
+      const rejected = await client.send('/api/developer-platform/webhooks', {
+        url: 'https://169.254.169.254/hook',
+        eventTypes: ['transaction.posted'],
+      });
+      assert(rejected.response.status === 400, 'Unsafe webhook was registered');
+
+      await measure(client, 'Webhook delivery', '/api/ledger/transactions', {
+        date: '2026-12-23',
+        kind: 'expense',
+        accountId: account.id,
+        amountMinor: 100,
+        currency: 'LKR',
+      });
+      const delivered = deliveries.filter((item) => item.path === '/hook');
+      assert(delivered.length === 1, 'Expected one signed webhook delivery');
+      const expectedSignature = `sha256=${createHmac(
+        'sha256',
+        hook.signingSecret,
+      )
+        .update(delivered[0]!.body)
+        .digest('hex')}`;
+      assert(
+        delivered[0]!.signature === expectedSignature,
+        'Webhook signature is invalid',
+      );
+      assert(
+        deliveries.some((item) => item.path === '/redirect'),
+        'Redirecting webhook was not attempted',
+      );
+      assert(
+        !deliveries.some((item) => item.path === '/target'),
+        'Webhook followed a redirect',
+      );
+      const events = await featurePool.query(
+        `SELECT "endpointId", "lastStatus" FROM webhook_event`,
+      );
+      for (const id of ['check-private', 'check-metadata']) {
+        const event = events.rows.find((row) => row.endpointId === id);
+        assert(
+          event && event.lastStatus === null,
+          `Unsafe webhook ${id} was not blocked`,
+        );
+      }
+      await featurePool.query('DELETE FROM webhook_endpoint');
+    } finally {
+      receiver.closeAllConnections();
+      await new Promise<void>((done) => receiver.close(() => done()));
+      await featurePool.end();
+    }
+
     const checkPool = new pg.Pool({ connectionString: url.toString() });
     try {
       const readiness = await client.send('/health/ready');
@@ -554,14 +728,35 @@ async function main() {
       await checkPool.end();
     }
 
+    const crossRuntime = process.env.MONVRA_CHECK_CONTAINER_IMAGE
+      ? await (
+          await import('./cross-runtime.js')
+        ).checkCrossRuntimeRestore({
+          image: process.env.MONVRA_CHECK_CONTAINER_IMAGE,
+          admin,
+          databaseUrl: url.toString(),
+          authSecret,
+          cookies: client.cookies,
+          email,
+          password,
+          totpCode: () => totp(secret),
+          temporary,
+          startWorker,
+        })
+      : undefined;
+
     const diagnosticResponse = await client.send('/__check/diagnostics', {
       actual: Buffer.from(writeSyntheticActualZip()).toString('base64'),
     });
     const diagnostics = JSON.parse(
       diagnosticResponse.bytes.toString(),
     ) as Record<string, string>;
+    assert(
+      diagnostics['Webhook DNS'] === 'ok',
+      `Webhook DNS: ${diagnostics['Webhook DNS']}`,
+    );
     const output = JSON.stringify(
-      { bundle: sizes, results, diagnostics },
+      { bundle: sizes, results, diagnostics, crossRuntime },
       null,
       2,
     );

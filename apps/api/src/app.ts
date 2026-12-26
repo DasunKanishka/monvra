@@ -90,6 +90,7 @@ type CreateAppOptions = {
   files?: FileStore | undefined;
   turnstileSiteKey?: string | undefined;
   requireCurrentMigrations?: boolean | undefined;
+  cloudflareWorker?: boolean | undefined;
 };
 
 export function createApp({
@@ -100,6 +101,7 @@ export function createApp({
   files,
   turnstileSiteKey,
   requireCurrentMigrations = false,
+  cloudflareWorker = false,
 }: CreateAppOptions) {
   const allowLoopbackHttp = env.MONVRA_ENV !== 'production';
   const app = new Hono();
@@ -902,6 +904,7 @@ export function createApp({
       database,
       files: fileStore,
       requireEnrolledSession: requireImportSession,
+      actualBudgetSupported: !cloudflareWorker,
     });
     registerBudgetRoutes(app, {
       database,

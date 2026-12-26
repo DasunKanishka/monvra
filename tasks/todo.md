@@ -410,16 +410,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] CSV, XLSX, and Actual Budget imports, PDF and XLSX reports, and webhooks are tested in the local Workers runtime
-- [ ] Supported PDF reports include Latin, Sinhala, and Tamil fonts
-- [ ] Webhooks retain destination checks and do not follow redirects; delivery is disabled if equivalent checks are unavailable
-- [ ] Unsupported features return a clear error without losing data or weakening security
-- [ ] The feasibility record is updated, and a backup from each runtime restores into the other
+- [x] CSV, XLSX, and Actual Budget imports, PDF and XLSX reports, and webhooks are tested in the local Workers runtime
+- [x] Supported PDF reports include Latin, Sinhala, and Tamil fonts
+- [x] Webhooks retain destination checks and do not follow redirects; delivery is disabled if equivalent checks are unavailable
+- [x] Unsupported features return a clear error without losing data or weakening security
+- [x] The feasibility record is updated, and a backup from each runtime restores into the other
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api test:worker`
-- [ ] Restore synthetic backups between the local Worker and container databases
+- [x] `pnpm --filter @monvra/api test:worker`
+- [x] Restore synthetic backups between the local Worker and container databases
 
 **Dependencies:** Tasks 12 and 13
 
@@ -435,9 +435,9 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 ## Checkpoint: Cloud runtimes
 
-- [ ] The production container serves the full app and preserves data after restart
-- [ ] The local Cloudflare Worker runs every supported feature
-- [ ] A backup restores successfully across the supported runtimes
+- [x] The production container serves the full app and preserves data after restart
+- [x] The local Cloudflare Worker runs every supported feature
+- [x] A backup restores successfully across the supported runtimes
 
 ## Task 15: Add access-control coverage across all API routes
 

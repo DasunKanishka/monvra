@@ -9,6 +9,7 @@
   },
   "alias": {
     "@aws-sdk/client-s3": "./apps/api/src/worker-unsupported-s3.ts",
+    "util": "./apps/api/worker-runtime/util.ts",
     "node:module": "./apps/api/worker-runtime/module.ts",
     "exceljs": "./apps/api/node_modules/exceljs/excel.js",
     "pdfkit": "./apps/api/node_modules/pdfkit/js/pdfkit.browser.mjs",
