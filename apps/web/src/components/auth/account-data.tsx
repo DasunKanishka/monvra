@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
+import { deleteUserLedgerDrafts } from '../../lib/ledger-drafts';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 
 type AccountDataProps = {
+  userId?: string;
   onDeleted?: () => void;
 };
 
-export function AccountData({ onDeleted }: AccountDataProps) {
+export function AccountData({ userId, onDeleted }: AccountDataProps) {
   const [error, setError] = useState<string | null>(null);
   const [pendingExport, setPendingExport] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(false);
@@ -63,6 +65,16 @@ export function AccountData({ onDeleted }: AccountDataProps) {
           'Could not delete the account. Check the password and try again.',
         );
         return;
+      }
+      if (userId) {
+        try {
+          deleteUserLedgerDrafts(userId);
+        } catch {
+          setError(
+            'The account was deleted, but its drafts could not be removed from this device.',
+          );
+          return;
+        }
       }
       onDeleted?.();
     } catch {

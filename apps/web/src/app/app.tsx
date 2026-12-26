@@ -60,6 +60,8 @@ export function App() {
   async function handleSignOut() {
     await signOut();
     setPendingChallenge(false);
+    setSelectedWorkspaceId(null);
+    setSelectedWorkspace(null);
     setSession(null);
   }
 
@@ -245,7 +247,17 @@ export function App() {
                 <DeveloperPlatformPanel />
                 <div key={surfaceKey} className="flex flex-col gap-6">
                   <AccountList readOnly={workspaceReadOnly} />
-                  <TransactionForm readOnly={workspaceReadOnly} />
+                  <TransactionForm
+                    readOnly={workspaceReadOnly}
+                    {...(session?.user.id
+                      ? {
+                          draftScope: {
+                            userId: session.user.id,
+                            workspaceId: surfaceKey,
+                          },
+                        }
+                      : {})}
+                  />
                   <Reconciliation readOnly={workspaceReadOnly} />
                   <ImportPanel readOnly={workspaceReadOnly} />
                   <BudgetPanel readOnly={workspaceReadOnly} />
@@ -261,7 +273,10 @@ export function App() {
                 <ConvertForm />
                 <PreferenceSettings />
                 <AccountSettings />
-                <AccountData onDeleted={() => void handleSignOut()} />
+                <AccountData
+                  {...(session?.user.id ? { userId: session.user.id } : {})}
+                  onDeleted={() => void handleSignOut()}
+                />
               </>
             ) : null}
             <SourceOffer />

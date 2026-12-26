@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  deleteLegacyLedgerDrafts,
+  hasLegacyLedgerDrafts,
   listLedgerDrafts,
   removeLedgerDraft,
+  restoreLegacyLedgerDrafts,
   saveLedgerDraft,
   type LedgerDraft,
+  type LedgerDraftScope,
 } from '../../lib/ledger-drafts';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -50,7 +54,28 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function TransactionForm({ readOnly = false }: { readOnly?: boolean }) {
+type TransactionFormProps = {
+  readOnly?: boolean;
+  draftScope?: LedgerDraftScope;
+};
+
+export function TransactionForm(props: TransactionFormProps) {
+  const scope = props.draftScope;
+  return (
+    <ScopedTransactionForm
+      key={scope ? JSON.stringify([scope.userId, scope.workspaceId]) : 'none'}
+      {...props}
+    />
+  );
+}
+
+function ScopedTransactionForm({
+  readOnly = false,
+  draftScope,
+}: TransactionFormProps) {
+  const draftUserId = draftScope?.userId ?? '';
+  const draftWorkspaceId = draftScope?.workspaceId ?? '';
+  const [legacyDraft, setLegacyDraft] = useState(false);
   const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
   const [accounts, setAccounts] = useState<LedgerAccount[] | null>(null);
   const [categories, setCategories] = useState<LedgerCategory[] | null>(null);
@@ -180,44 +205,89 @@ export function TransactionForm({ readOnly = false }: { readOnly?: boolean }) {
 
   useEffect(() => {
     void load();
-    void listLedgerDrafts()
-      .then((drafts) => {
-        const latest = drafts[0];
-        if (latest) {
-          applyDraft(latest);
-        }
+    let active = true;
+    if (draftUserId && draftWorkspaceId) {
+      void listLedgerDrafts({
+        userId: draftUserId,
+        workspaceId: draftWorkspaceId,
       })
-      .catch(() => {
-        setError('Could not restore the local draft.');
-      });
+        .then((drafts) => {
+          if (!active) return;
+          const latest = drafts[0];
+          if (latest) {
+            applyDraft(latest);
+          }
+          setLegacyDraft(hasLegacyLedgerDrafts());
+        })
+        .catch(() => {
+          if (active) setError('Could not restore the local draft.');
+        });
+    }
     function refresh() {
       void load();
     }
     window.addEventListener('monvra:ledger-changed', refresh);
-    return () => window.removeEventListener('monvra:ledger-changed', refresh);
-  }, []);
+    return () => {
+      active = false;
+      window.removeEventListener('monvra:ledger-changed', refresh);
+    };
+  }, [draftUserId, draftWorkspaceId]);
+
+  function onRestoreLegacyDraft() {
+    setError(null);
+    try {
+      const restored = restoreLegacyLedgerDrafts({
+        userId: draftUserId,
+        workspaceId: draftWorkspaceId,
+      });
+      if (!restored) {
+        setError('Could not restore the older draft.');
+        return;
+      }
+      applyDraft(restored);
+      setLegacyDraft(false);
+    } catch {
+      setError('Could not restore the older draft.');
+    }
+  }
+
+  function onDeleteLegacyDraft() {
+    setError(null);
+    try {
+      deleteLegacyLedgerDrafts();
+      setLegacyDraft(false);
+    } catch {
+      setError('Could not delete the older draft.');
+    }
+  }
 
   async function onSaveDraft() {
     setError(null);
     try {
-      const saved = await saveLedgerDraft({
-        date,
-        kind,
-        accountId,
-        fromAccountId,
-        toAccountId,
-        cardAccountId,
-        categoryId,
-        amount,
-        destinationAmount,
-        overrideRate,
-        payee,
-        notes,
-        splitEnabled,
-        splitCategoryId,
-        splitAmount,
-        splitAmountA,
-      });
+      const saved = await saveLedgerDraft(
+        {
+          userId: draftUserId,
+          workspaceId: draftWorkspaceId,
+        },
+        {
+          date,
+          kind,
+          accountId,
+          fromAccountId,
+          toAccountId,
+          cardAccountId,
+          categoryId,
+          amount,
+          destinationAmount,
+          overrideRate,
+          payee,
+          notes,
+          splitEnabled,
+          splitCategoryId,
+          splitAmount,
+          splitAmountA,
+        },
+      );
       setDraftId(saved.id);
     } catch {
       setError('Could not save the draft on this device.');
@@ -360,8 +430,19 @@ export function TransactionForm({ readOnly = false }: { readOnly?: boolean }) {
         return;
       }
       if (draftId) {
-        await removeLedgerDraft(draftId);
+        const scope = {
+          userId: draftUserId,
+          workspaceId: draftWorkspaceId,
+        };
+        await removeLedgerDraft(scope, draftId);
         setDraftId(null);
+        const remaining = await listLedgerDrafts(scope);
+        if (remaining[0]) {
+          applyDraft(remaining[0]);
+          window.dispatchEvent(new Event('monvra:ledger-changed'));
+          await load();
+          return;
+        }
       }
       setAmount('');
       setPayee('');
@@ -460,6 +541,33 @@ export function TransactionForm({ readOnly = false }: { readOnly?: boolean }) {
         from posted entries only. Unposted drafts stay on this device until you
         post them.
       </p>
+      {legacyDraft && !readOnly ? (
+        <div className="mt-6 max-w-xl rounded-[var(--radius-control)] border border-line p-4">
+          <p className="text-sm text-ink">
+            An older draft exists on this device and is not assigned to a user
+            or workspace. Restore it only if it is yours and belongs in the
+            current workspace.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!accounts?.length || pending}
+              onClick={onRestoreLegacyDraft}
+            >
+              Restore older draft
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={onDeleteLegacyDraft}
+            >
+              Delete older draft
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {accounts && categories && transactions ? (
         <>
           {readOnly ? (

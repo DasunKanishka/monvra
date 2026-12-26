@@ -1,14 +1,18 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
-import { listLedgerDrafts, removeLedgerDraft } from '../../lib/ledger-drafts';
+import {
+  saveLedgerDraft,
+  type LedgerDraftScope,
+} from '../../lib/ledger-drafts';
 import { TransactionForm } from './transaction-form';
 
-afterEach(async () => {
+const scope: LedgerDraftScope = { userId: 'user-a', workspaceId: 'personal' };
+
+afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  const drafts = await listLedgerDrafts();
-  await Promise.all(drafts.map((draft) => removeLedgerDraft(draft.id)));
+  window.localStorage.clear();
 });
 
 function jsonResponse(body: unknown, ok = true) {
@@ -56,7 +60,7 @@ test('empty history stays empty until the user posts', async () => {
     }),
   );
 
-  render(<TransactionForm />);
+  render(<TransactionForm draftScope={scope} />);
 
   expect(
     await screen.findByRole('heading', { name: 'Transactions' }),
@@ -118,7 +122,7 @@ test('keyboard can complete a same-currency expense and show the derived balance
     }),
   );
 
-  render(<TransactionForm />);
+  render(<TransactionForm draftScope={scope} />);
 
   expect(await screen.findByText(/no transactions yet/i)).toBeInTheDocument();
 
@@ -192,7 +196,7 @@ test('a missing cross-currency rate stays visible and does not invent a posting'
     }),
   );
 
-  render(<TransactionForm />);
+  render(<TransactionForm draftScope={scope} />);
   expect(await screen.findByText(/no transactions yet/i)).toBeInTheDocument();
 
   await user.selectOptions(
@@ -273,7 +277,7 @@ test('saving a draft does not change the derived balance', async () => {
     },
   });
 
-  render(<TransactionForm />);
+  render(<TransactionForm draftScope={scope} />);
   expect(await screen.findByText(/Cash tin · LKR · 0.00/)).toBeInTheDocument();
 
   await user.selectOptions(screen.getByLabelText('Account'), 'acct-cash');
@@ -293,14 +297,14 @@ test('a saved draft is restored after reload without posting', async () => {
   const user = userEvent.setup();
   stubLedgerFetch();
 
-  const first = render(<TransactionForm />);
+  const first = render(<TransactionForm draftScope={scope} />);
   expect(await screen.findByText(/no transactions yet/i)).toBeInTheDocument();
   await user.type(screen.getByLabelText('Transaction amount'), '25.00');
   await user.type(screen.getByLabelText('Payee'), 'Market');
   await user.click(screen.getByRole('button', { name: 'Save draft' }));
   first.unmount();
 
-  render(<TransactionForm />);
+  render(<TransactionForm draftScope={scope} />);
   expect(await screen.findByDisplayValue('25.00')).toBeInTheDocument();
   expect(screen.getByDisplayValue('Market')).toBeInTheDocument();
   expect(screen.getByText(/Cash tin · LKR · 0.00/)).toBeInTheDocument();
@@ -381,7 +385,7 @@ test('an enrolled user can post a refund that restores the derived balance', asy
     }),
   );
 
-  render(<TransactionForm />);
+  render(<TransactionForm draftScope={scope} />);
   expect(await screen.findByText('Market')).toBeInTheDocument();
   expect(screen.getByText(/Cash tin · LKR · -2500\.00/)).toBeInTheDocument();
 
@@ -401,7 +405,7 @@ test('posting a restored draft creates a journal and clears the draft', async ()
   const user = userEvent.setup();
   stubLedgerFetch();
 
-  const first = render(<TransactionForm />);
+  const first = render(<TransactionForm draftScope={scope} />);
   expect(await screen.findByText(/no transactions yet/i)).toBeInTheDocument();
   await user.selectOptions(screen.getByLabelText('Category'), 'cat-food');
   await user.type(screen.getByLabelText('Transaction amount'), '25.00');
@@ -409,7 +413,7 @@ test('posting a restored draft creates a journal and clears the draft', async ()
   await user.click(screen.getByRole('button', { name: 'Save draft' }));
   first.unmount();
 
-  render(<TransactionForm />);
+  render(<TransactionForm draftScope={scope} />);
   expect(await screen.findByDisplayValue('Market')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Post transaction' }));
 
@@ -419,3 +423,97 @@ test('posting a restored draft creates a journal and clears the draft', async ()
     screen.queryByText(/unposted draft saved on this device/i),
   ).not.toBeInTheDocument();
 });
+
+test('switching users and workspaces clears the displayed draft', async () => {
+  const user = userEvent.setup();
+  stubLedgerFetch();
+  await saveLedgerDraft(scope, {
+    date: '2026-12-23',
+    kind: 'expense',
+    accountId: 'acct-cash',
+    amount: '25.00',
+    payee: 'Private first draft',
+    notes: '',
+  });
+  const view = render(<TransactionForm draftScope={scope} />);
+  expect(
+    await screen.findByDisplayValue('Private first draft'),
+  ).toBeInTheDocument();
+
+  view.rerender(
+    <TransactionForm
+      draftScope={{ userId: 'user-a', workspaceId: 'household-1' }}
+    />,
+  );
+  expect(await screen.findByText(/no transactions yet/i)).toBeInTheDocument();
+  expect(
+    screen.queryByDisplayValue('Private first draft'),
+  ).not.toBeInTheDocument();
+  await user.type(screen.getByLabelText('Payee'), 'Unsaved household text');
+
+  view.rerender(
+    <TransactionForm
+      draftScope={{ userId: 'user-b', workspaceId: 'personal' }}
+    />,
+  );
+  expect(await screen.findByText(/no transactions yet/i)).toBeInTheDocument();
+  expect(
+    screen.queryByDisplayValue('Private first draft'),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByDisplayValue('Unsaved household text'),
+  ).not.toBeInTheDocument();
+
+  view.rerender(<TransactionForm draftScope={scope} />);
+  expect(
+    await screen.findByDisplayValue('Private first draft'),
+  ).toBeInTheDocument();
+});
+
+test.each(['restore', 'delete'] as const)(
+  'legacy draft can be explicitly handled: %s',
+  async (action) => {
+    const user = userEvent.setup();
+    stubLedgerFetch();
+    window.localStorage.setItem(
+      'monvra-ledger-drafts',
+      JSON.stringify([
+        {
+          id: 'legacy',
+          date: '2026-12-23',
+          kind: 'expense',
+          accountId: 'acct-cash',
+          amount: '12.00',
+          payee: 'Older private draft',
+          notes: '',
+        },
+      ]),
+    );
+    render(<TransactionForm draftScope={scope} />);
+    expect(
+      await screen.findByText(/An older draft exists/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByDisplayValue('Older private draft'),
+    ).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('monvra-ledger-drafts')).not.toBeNull();
+
+    await user.click(
+      screen.getByRole('button', {
+        name:
+          action === 'restore' ? 'Restore older draft' : 'Delete older draft',
+      }),
+    );
+    expect(screen.queryByText(/An older draft exists/)).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('monvra-ledger-drafts')).toBeNull();
+    if (action === 'restore') {
+      expect(
+        screen.getByDisplayValue('Older private draft'),
+      ).toBeInTheDocument();
+    } else {
+      expect(
+        screen.queryByDisplayValue('Older private draft'),
+      ).not.toBeInTheDocument();
+    }
+  },
+);

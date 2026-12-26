@@ -560,15 +560,15 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Drafts are stored and loaded by signed-in user and selected workspace
-- [ ] Legacy unassigned drafts are preserved but not displayed automatically; the user can explicitly restore or delete them
-- [ ] Switching users or workspaces does not show the previous draft
-- [ ] Deleting an account removes that user's local drafts
+- [x] Drafts are stored and loaded by signed-in user and selected workspace
+- [x] Legacy unassigned drafts are preserved but not displayed automatically; the user can explicitly restore or delete them
+- [x] Switching users or workspaces does not show the previous draft
+- [x] Deleting an account removes that user's local drafts
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/web/src/lib/ledger-drafts.test.ts apps/web/src/components/ledger`
-- [ ] Save and switch between drafts for two synthetic users and a household in the browser
+- [x] `pnpm exec vitest run apps/web/src/lib/ledger-drafts.test.ts apps/web/src/components/ledger`
+- [x] Save and switch between drafts for two synthetic users and a household in the browser
 
 **Dependencies:** Task 4
 
