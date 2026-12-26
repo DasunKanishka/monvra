@@ -14,7 +14,13 @@ loadLocalEnvFiles(
   process.env,
 );
 
-const env = parseEnv(process.env);
+let env: ReturnType<typeof parseEnv>;
+try {
+  env = parseEnv(process.env);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : 'Invalid environment');
+  process.exit(1);
+}
 const pool = env.DATABASE_URL
   ? new Pool({ connectionString: env.DATABASE_URL })
   : null;
@@ -36,8 +42,9 @@ const app = pool
       auth: createAuth({
         database: pool,
         secret: env.BETTER_AUTH_SECRET,
-        baseURL: process.env.BETTER_AUTH_URL ?? `http://127.0.0.1:${env.PORT}`,
+        baseURL: env.BETTER_AUTH_URL ?? `http://127.0.0.1:${env.PORT}`,
         secureCookies: env.MONVRA_ENV === 'production',
+        production: env.MONVRA_ENV === 'production',
         turnstileSecret: env.TURNSTILE_SECRET_KEY,
       }),
       database: pool,

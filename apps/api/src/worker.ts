@@ -5,6 +5,9 @@ import { parseEnv } from './env.js';
 type WorkerEnv = {
   MONVRA_ENV?: string;
   BETTER_AUTH_SECRET?: string;
+  BETTER_AUTH_URL?: string;
+  DATABASE_URL?: string;
+  MONVRA_OWNER_EMAIL?: string;
   DB?: {
     prepare(sql: string): {
       first(): Promise<unknown>;
@@ -30,6 +33,9 @@ export default {
     const parsed = parseEnv({
       MONVRA_ENV: env.MONVRA_ENV ?? 'production',
       BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
+      BETTER_AUTH_URL: env.BETTER_AUTH_URL,
+      DATABASE_URL: env.DATABASE_URL,
+      MONVRA_OWNER_EMAIL: env.MONVRA_OWNER_EMAIL,
     });
     const persistence = env.DB
       ? createD1Persistence(env.DB)

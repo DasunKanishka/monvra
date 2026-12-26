@@ -74,16 +74,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Production requires a database URL, authentication secret, HTTPS public URL, and owner email; errors name invalid settings without revealing values
-- [ ] Known placeholder secrets and default development database passwords are rejected
-- [ ] Remote PostgreSQL connections verify TLS; private Compose database connections are supported
-- [ ] Trusted origins and passkeys use the configured production origin and exclude development origins in production
-- [ ] `.env.example` contains keys only, and development configuration continues to work
+- [x] Production requires a database URL, authentication secret, HTTPS public URL, and owner email; errors name invalid settings without revealing values
+- [x] Known placeholder secrets and default development database passwords are rejected
+- [x] Remote PostgreSQL connections verify TLS; private Compose database connections are supported
+- [x] Trusted origins and passkeys use the configured production origin and exclude development origins in production
+- [x] `.env.example` contains keys only, and development configuration continues to work
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/env.test.ts apps/api/src/app.auth.test.ts`
-- [ ] Start the API locally with invalid production settings and confirm it stops
+- [x] `pnpm exec vitest run apps/api/src/env.test.ts apps/api/src/app.auth.test.ts`
+- [x] Start the API locally with invalid production settings and confirm it stops
 
 **Dependencies:** Task 1
 

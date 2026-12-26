@@ -8,6 +8,7 @@ import {
 } from 'better-auth/api';
 import { captcha, twoFactor } from 'better-auth/plugins';
 import type { Pool } from 'pg';
+import { jsonError } from './errors.js';
 import { logInfo, redactLogText } from './log.js';
 
 type CreateAuthOptions = {
@@ -17,6 +18,7 @@ type CreateAuthOptions = {
   secureCookies?: boolean | undefined;
   rateLimit?: boolean | undefined;
   turnstileSecret?: string | undefined;
+  production?: boolean | undefined;
 };
 
 const passkeyManagementPaths = new Set([
@@ -78,8 +80,13 @@ export function createAuth({
   secureCookies,
   rateLimit = true,
   turnstileSecret,
+  production = false,
 }: CreateAuthOptions): MonvraAuth {
-  return betterAuth({
+  const publicUrl = production && baseURL ? new URL(baseURL) : null;
+  if (production && (!publicUrl || publicUrl.protocol !== 'https:')) {
+    throw new Error('Invalid environment: BETTER_AUTH_URL');
+  }
+  const auth = betterAuth({
     appName: 'Monvra',
     database,
     secret,
@@ -219,19 +226,21 @@ export function createAuth({
       // Docker dogfood sets NODE_ENV=production while serving HTTP locally.
       useSecureCookies: Boolean(secureCookies),
     },
-    trustedOrigins,
+    trustedOrigins: publicUrl ? [publicUrl.origin] : trustedOrigins,
     plugins: [
       twoFactor({ issuer: 'Monvra' }),
       // Source: https://better-auth.com/docs/plugins/passkey
       passkey({
         // Chrome rejects WebAuthn on IP hosts, including 127.0.0.1.
-        rpID: 'localhost',
+        rpID: publicUrl ? publicUrl.hostname : 'localhost',
         rpName: 'Monvra',
-        origin: [
-          'http://localhost:5173',
-          'http://localhost:4173',
-          'http://localhost:8787',
-        ],
+        origin: publicUrl
+          ? [publicUrl.origin]
+          : [
+              'http://localhost:5173',
+              'http://localhost:4173',
+              'http://localhost:8787',
+            ],
       }),
       // Source: https://better-auth.com/docs/plugins/captcha
       ...(turnstileSecret
@@ -244,4 +253,23 @@ export function createAuth({
         : []),
     ],
   }) as unknown as MonvraAuth;
+  if (!publicUrl) return auth;
+  return {
+    api: auth.api,
+    handler: async (request: Request) => {
+      const origin = request.headers.get('origin');
+      if (
+        !['GET', 'HEAD', 'OPTIONS'].includes(request.method) &&
+        origin !== null &&
+        origin !== publicUrl.origin
+      ) {
+        return jsonError(
+          'invalid_origin',
+          'Request origin is not allowed',
+          403,
+        );
+      }
+      return auth.handler(request);
+    },
+  };
 }

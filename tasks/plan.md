@@ -67,7 +67,7 @@ Detailed tasks are recorded in `tasks/todo.md`.
 
 ### Phase 2: Production access
 
-- [ ] Task 3: Validate production configuration and configure authentication origins and passkeys
+- [x] Task 3: Validate production configuration and configure authentication origins and passkeys
 - [ ] Task 4: Restrict production registration and household invitations to the owner-only pilot
 
 ### Checkpoint: Production access

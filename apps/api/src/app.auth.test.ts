@@ -1065,3 +1065,80 @@ test('Turnstile is skipped when keys are absent and required when configured', a
   });
   expect(accepted.status).toBe(200);
 });
+
+test('production authentication and passkeys use only the configured HTTPS origin', async () => {
+  const publicOrigin = 'https://money.example.com';
+  const auth = createAuth({
+    database: pool,
+    secret,
+    baseURL: publicOrigin,
+    secureCookies: true,
+    rateLimit: false,
+    production: true,
+  });
+  const request = (
+    path: string,
+    requestOrigin: string,
+    body?: unknown,
+    cookie = '',
+  ) =>
+    auth.handler(
+      new Request(`${publicOrigin}/api/auth${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: {
+          origin: requestOrigin,
+          cookie,
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+  const email = `production-origin-${Date.now()}@example.com`;
+  const registered = await request('/sign-up/email', publicOrigin, {
+    name: 'Owner',
+    email,
+    password,
+  });
+  expect(registered.status).toBe(200);
+  expect(sessionCookie(registered)).toContain('Secure');
+
+  for (const rejected of [
+    'http://localhost:5173',
+    'http://127.0.0.1:8787',
+    'https://other.example.com',
+  ]) {
+    const response = await request(
+      '/sign-in/email',
+      rejected,
+      { email, password },
+      cookieHeader(registered),
+    );
+    expect(response.status).toBe(403);
+  }
+
+  const enabled = await request(
+    '/two-factor/enable',
+    publicOrigin,
+    { password, method: 'totp' },
+    cookieHeader(registered),
+  );
+  expect(enabled.status).toBe(200);
+  const { totpURI } = (await enabled.json()) as { totpURI: string };
+  const verified = await request(
+    '/two-factor/verify-totp',
+    publicOrigin,
+    { code: totpCode(new URL(totpURI).searchParams.get('secret')!) },
+    cookieHeader(enabled) || cookieHeader(registered),
+  );
+  expect(verified.status).toBe(200);
+  const passkey = await request(
+    '/passkey/generate-register-options',
+    publicOrigin,
+    undefined,
+    cookieHeader(verified),
+  );
+  expect(passkey.status).toBe(200);
+  expect(((await passkey.json()) as { rp: { id: string } }).rp.id).toBe(
+    'money.example.com',
+  );
+});
