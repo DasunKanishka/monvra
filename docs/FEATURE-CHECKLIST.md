@@ -20,6 +20,7 @@ Legend:
 - `spreadsheet-import` — present in the spreadsheet-import module
 - `third-party-migration` — present in the third-party-migration module
 - `recurrence-detect` — present in the recurrence-detect module
+- `loan-payoff` — present in the loan-payoff module
 - `not started` — belongs to a later module
 - `excluded` — out of V1
 
@@ -36,7 +37,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | D1 and file-adapter plumbing | foundation |
 | Wrangler config for a free hostname, not deployed | foundation |
 | Design tokens, light and dark themes | foundation |
-| App shell with signed-in financial modules | foundation, identity, fx, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform, spreadsheet-import, third-party-migration, recurrence-detect |
+| App shell with signed-in financial modules | foundation, identity, fx, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform, spreadsheet-import, third-party-migration, recurrence-detect, loan-payoff |
 | PWA manifest and service worker for the shell | foundation |
 | Security headers and CSP | foundation |
 | AGPLv3 licence and Corresponding Source offer | foundation |
@@ -66,6 +67,8 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | Planning records in account export and deletion | planning |
 | On-demand recurrence detection, accept, and dismiss | recurrence-detect |
 | Recurrence dismissals in account export and deletion | recurrence-detect |
+| On-demand snowball and avalanche payoff planners | loan-payoff |
+| Card payoff terms in account export and deletion | loan-payoff |
 | Manual portfolios, FIFO lots, stored prices, and posted investment trades | investments |
 | Investment records in account export and deletion | investments |
 | Business profiles, dedicated account links, clients, cash-basis invoices, and mileage | business |
