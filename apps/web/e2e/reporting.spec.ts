@@ -166,7 +166,7 @@ test('enrolled user posts an LKR expense and reads it in Reports', async ({
   ).toBeVisible();
 
   const downloadPromise = page.waitForEvent('download');
-  await reports.getByRole('link', { name: 'Download CSV' }).click();
+  await reports.getByRole('button', { name: 'Download CSV' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/csv/i);
 

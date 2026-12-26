@@ -74,15 +74,15 @@ Detailed tasks are recorded in `tasks/todo.md`.
 
 ### Checkpoint: Surfaces
 
-- [ ] All four controls use the selected workspace and applied filters
-- [ ] Loading, failure, retry, and workspace-switch cases are covered
-- [ ] Existing CSV and JSON file contents remain unchanged
+- [x] All four controls use the selected workspace and applied filters
+- [x] Loading, failure, retry, and workspace-switch cases are covered
+- [x] Existing CSV and JSON file contents remain unchanged
 
 ### Phase 4: Verification and docs
 
-- [ ] Task 7: Add desktop and mobile e2e coverage and verify Docker downloads
-- [ ] Task 8: Update documentation and security and privacy records
-- [ ] Task 9: Review report downloads against the spec
+- [x] Task 7: Add desktop and mobile e2e coverage and verify Docker downloads
+- [x] Task 8: Update documentation and security and privacy records
+- [x] Task 9: Review report downloads against the spec
 
 ### Checkpoint: Complete
 

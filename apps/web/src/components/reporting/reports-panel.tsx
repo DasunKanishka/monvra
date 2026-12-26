@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { getSelectedWorkspaceId } from '../../lib/workspace';
+import { ReportDownloads, type AppliedReport } from './report-downloads';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { formatMinor } from '../ledger/money';
@@ -118,6 +120,9 @@ export function ReportsPanel() {
   const [investments, setInvestments] = useState<InvestmentReport | null>(null);
   const [business, setBusiness] = useState<BusinessReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [applied, setApplied] = useState<AppliedReport | null>(null);
+  const [loading, setLoading] = useState(true);
+  const loadSequence = useRef(0);
 
   const filters = useMemo(
     () => ({ fromOn, toOn, accountId, categoryId, tagId }),
@@ -173,52 +178,107 @@ export function ReportsPanel() {
   }
 
   async function loadReports() {
+    const sequence = ++loadSequence.current;
+    const workspaceId = getSelectedWorkspaceId();
+    const requested = { ...filters };
     setError(null);
-    const suffix = queryString(filters);
-    const [
-      overviewResponse,
-      budgetResponse,
-      cashResponse,
-      investmentResponse,
-      businessResponse,
-    ] = await Promise.all([
-      fetch(`/api/reports/overview${suffix}`, { credentials: 'include' }),
-      fetch(`/api/reports/budget${periodId ? `?periodId=${periodId}` : ''}`, {
-        credentials: 'include',
-      }),
-      fetch('/api/reports/cash', { credentials: 'include' }),
-      fetch(
-        `/api/reports/investments${portfolioId ? `?portfolioId=${portfolioId}` : ''}`,
-        { credentials: 'include' },
-      ),
-      fetch(
-        `/api/reports/business${
-          businessId
-            ? `?businessId=${businessId}${fromOn ? `&fromOn=${fromOn}` : ''}${toOn ? `&toOn=${toOn}` : ''}`
-            : ''
-        }`,
-        { credentials: 'include' },
-      ),
-    ]);
-    if (!overviewResponse.ok) {
-      setError('Could not load reports.');
-      return;
+    setLoading(true);
+    const suffix = queryString(requested);
+    try {
+      const [
+        overviewResponse,
+        budgetResponse,
+        cashResponse,
+        investmentResponse,
+        businessResponse,
+      ] = await Promise.all([
+        fetch(`/api/reports/overview${suffix}`, { credentials: 'include' }),
+        fetch(`/api/reports/budget${periodId ? `?periodId=${periodId}` : ''}`, {
+          credentials: 'include',
+        }),
+        fetch('/api/reports/cash', { credentials: 'include' }),
+        fetch(
+          `/api/reports/investments${portfolioId ? `?portfolioId=${portfolioId}` : ''}`,
+          { credentials: 'include' },
+        ),
+        fetch(
+          `/api/reports/business${
+            businessId
+              ? `?businessId=${businessId}${fromOn ? `&fromOn=${fromOn}` : ''}${toOn ? `&toOn=${toOn}` : ''}`
+              : ''
+          }`,
+          { credentials: 'include' },
+        ),
+      ]);
+      if (sequence !== loadSequence.current) return;
+      if (!overviewResponse.ok) {
+        setApplied(null);
+        setError('Could not load reports.');
+        return;
+      }
+      const nextOverview = (await overviewResponse.json()) as Overview;
+      if (
+        sequence !== loadSequence.current ||
+        workspaceId !== getSelectedWorkspaceId()
+      ) {
+        return;
+      }
+      setOverview(nextOverview);
+      setApplied({
+        workspaceId,
+        filters: {
+          ...requested,
+          fromOn: nextOverview.fromOn,
+          toOn: nextOverview.toOn,
+        },
+      });
+      setFromOn((current) => current || nextOverview.fromOn);
+      setToOn((current) => current || nextOverview.toOn);
+      await readModuleReports(
+        budgetResponse,
+        cashResponse,
+        investmentResponse,
+        businessResponse,
+        sequence,
+      );
+    } catch {
+      if (sequence === loadSequence.current) {
+        setApplied(null);
+        setError('Could not load reports.');
+      }
+    } finally {
+      if (sequence === loadSequence.current) setLoading(false);
     }
-    const nextOverview = (await overviewResponse.json()) as Overview;
-    setOverview(nextOverview);
-    setFromOn((current) => current || nextOverview.fromOn);
-    setToOn((current) => current || nextOverview.toOn);
-    if (budgetResponse.ok) {
-      setBudget((await budgetResponse.json()) as BudgetReport);
-    }
-    if (cashResponse.ok) {
-      setCash((await cashResponse.json()) as CashReport);
-    }
-    if (investmentResponse.ok) {
-      setInvestments((await investmentResponse.json()) as InvestmentReport);
-    }
-    if (businessResponse.ok) {
-      setBusiness((await businessResponse.json()) as BusinessReport);
+  }
+
+  async function readModuleReports(
+    budgetResponse: Response,
+    cashResponse: Response,
+    investmentResponse: Response,
+    businessResponse: Response,
+    sequence: number,
+  ) {
+    try {
+      const [nextBudget, nextCash, nextInvestments, nextBusiness] =
+        await Promise.all([
+          budgetResponse.ok ? budgetResponse.json() : Promise.resolve(null),
+          cashResponse.ok ? cashResponse.json() : Promise.resolve(null),
+          investmentResponse.ok
+            ? investmentResponse.json()
+            : Promise.resolve(null),
+          businessResponse.ok ? businessResponse.json() : Promise.resolve(null),
+        ]);
+      if (sequence !== loadSequence.current) return;
+      if (budgetResponse.ok) setBudget(nextBudget as BudgetReport);
+      if (cashResponse.ok) setCash(nextCash as CashReport);
+      if (investmentResponse.ok) {
+        setInvestments(nextInvestments as InvestmentReport);
+      }
+      if (businessResponse.ok) setBusiness(nextBusiness as BusinessReport);
+    } catch {
+      if (sequence === loadSequence.current) {
+        setError('Could not load reports.');
+      }
     }
   }
 
@@ -230,7 +290,10 @@ export function ReportsPanel() {
       void loadReports();
     }
     window.addEventListener('monvra:ledger-changed', refresh);
-    return () => window.removeEventListener('monvra:ledger-changed', refresh);
+    return () => {
+      loadSequence.current += 1;
+      window.removeEventListener('monvra:ledger-changed', refresh);
+    };
     // Initial load only; filter submits call loadReports directly.
   }, []);
 
@@ -244,13 +307,12 @@ export function ReportsPanel() {
     await loadReports();
   }
 
-  const downloadSuffix = queryString({
-    fromOn: overview?.fromOn ?? fromOn,
-    toOn: overview?.toOn ?? toOn,
-    accountId,
-    categoryId,
-    tagId,
-  });
+  const filtersChanged = Boolean(
+    applied &&
+    (Object.keys(filters) as Array<keyof typeof filters>).some(
+      (key) => filters[key] !== applied.filters[key],
+    ),
+  );
   const maxCategory = Math.max(
     1,
     ...(overview?.categories.map((row) => Math.abs(row.spentMinor)) ?? [1]),
@@ -265,8 +327,8 @@ export function ReportsPanel() {
       <h2 className="font-serif text-2xl text-ink">Reports</h2>
       <p className="mt-2 max-w-2xl text-muted">
         Filter posted books and read the same integer figures as tables, charts,
-        and CSV or JSON downloads. A report writes no journal. Posted cash stays
-        distinct from projected cash.
+        and CSV, JSON, PDF, or XLSX downloads. A report writes no journal.
+        Posted cash stays distinct from projected cash.
       </p>
       {error ? (
         <p className="mt-3 text-sm text-ink" role="alert">
@@ -667,23 +729,11 @@ export function ReportsPanel() {
         </p>
       ) : null}
 
-      <p className="mt-4 flex flex-wrap gap-4 text-sm">
-        <a
-          className="underline"
-          href={`/api/reports/download.csv${downloadSuffix}`}
-        >
-          Download CSV
-        </a>
-        <a
-          className="underline"
-          href={`/api/reports/download.json${downloadSuffix}`}
-        >
-          Download JSON
-        </a>
-      </p>
-      <p className="mt-2 text-sm text-muted">
-        PDF and XLSX downloads stay unavailable.
-      </p>
+      <ReportDownloads
+        applied={applied}
+        disabled={loading || !applied}
+        filtersChanged={filtersChanged}
+      />
     </section>
   );
 }

@@ -130,10 +130,10 @@ test('category, heatmap, and comparison figures appear beside numeric tables', a
     screen.getByRole('table', { name: /prior range comparison/i }),
   ).toBeInTheDocument();
   expect(
-    screen.getByRole('link', { name: /download csv/i }),
+    screen.getByRole('button', { name: /download csv/i }),
   ).toBeInTheDocument();
   expect(
-    screen.getByRole('link', { name: /download json/i }),
+    screen.getByRole('button', { name: /download json/i }),
   ).toBeInTheDocument();
   expect(screen.getByText(/budget report unavailable/i)).toBeInTheDocument();
   expect(screen.getByText(/posted cash and bank/i)).toBeInTheDocument();

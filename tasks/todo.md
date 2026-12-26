@@ -162,18 +162,18 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] All four buttons download from the selected workspace using the filters of the last successfully loaded overview
-- [ ] Reports explains when unapplied filter changes exist; an older overview response cannot replace a newer one
-- [ ] Downloads are disabled before the first successful load, while loading, and after a failed load
-- [ ] Failed downloads show an accessible error, save no file, and can be retried
-- [ ] Switching workspaces discards an in-flight download; object URLs are released
-- [ ] Controls work with the keyboard and wrap on mobile
+- [x] All four buttons download from the selected workspace using the filters of the last successfully loaded overview
+- [x] Reports explains when unapplied filter changes exist; an older overview response cannot replace a newer one
+- [x] Downloads are disabled before the first successful load, while loading, and after a failed load
+- [x] Failed downloads show an accessible error, save no file, and can be retried
+- [x] Switching workspaces discards an in-flight download; object URLs are released
+- [x] Controls work with the keyboard and wrap on mobile
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/web/src/components/reporting/reports-panel.test.tsx apps/web/src/lib/workspace.test.ts`
-- [ ] `pnpm --filter @monvra/web typecheck`
-- [ ] Exercise downloads in the browser on desktop and mobile
+- [x] `pnpm exec vitest run apps/web/src/components/reporting/reports-panel.test.tsx apps/web/src/lib/workspace.test.ts`
+- [x] `pnpm --filter @monvra/web typecheck`
+- [x] Exercise downloads in the browser on desktop and mobile
 
 **Dependencies:** Task 5
 
@@ -186,9 +186,9 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 ## Checkpoint: Surfaces
 
-- [ ] All four controls use the selected workspace and applied filters
-- [ ] Loading, failure, retry, and workspace-switch cases are covered
-- [ ] Existing CSV and JSON file contents remain unchanged
+- [x] All four controls use the selected workspace and applied filters
+- [x] Loading, failure, retry, and workspace-switch cases are covered
+- [x] Existing CSV and JSON file contents remain unchanged
 
 ## Task 7: Add desktop and mobile e2e coverage and verify Docker downloads
 
