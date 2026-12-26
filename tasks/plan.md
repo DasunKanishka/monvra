@@ -1,126 +1,118 @@
-# Implementation Plan: long-term-planning — V1
+# Implementation Plan: report-downloads — V1
 
-Source spec: `spec/SPEC-long-term-planning.md`
+Status: approved
+Approved: 2026-12-26
+
+Source spec: `spec/SPEC-report-downloads.md`
 
 ## Overview
 
-Add named goal and retirement scenarios on Planning. The API persists scenario inputs and seed, then returns an authorised snapshot. The browser runs 1,000 seeded monthly Monte Carlo paths and shows 10th/50th/90th percentiles plus calculated 10th-percentile suggestions. A save or run writes no journal, changes no remaining principal, rewrites no unpaid schedule row, and does not change cash-flow or safe-to-spend. Existing bills, cash-flow, goals, loans, payoff, investments, and FX stay unchanged. Dogfood on local/Docker PostgreSQL. Do not run Monte Carlo on the Worker, invent FX or market returns, scrape CSE or CBSL, add generative answers, or implement report downloads.
+Add PDF and XLSX downloads of the filtered overview report. The Node API generates both files in memory from the existing report query. All four Reports download controls will use the selected workspace and the last successfully applied filters. No migration is needed. Work stays on `develop`, undeployed, at zero recurring cost.
 
 ## Architecture Decisions
 
-These follow the approved long-term-planning spec, planning, ledger, fx, investments, household, loan-payoff, ADR-003, ADR-004, and ADR-006.
-
-- Domain owns scenario validation, pot assembly, 12-month posted averages, stored-FX conversion checks, inflation, scheduled debt payments, seeded monthly paths, percentiles, historical return and volatility fill, goal and retirement success, and 10th-percentile suggestions. `packages/domain` stays free of Cloudflare, D1, R2, Hono, React, and Better Auth.
-- The starting pot is derived cash and bank balances plus valued holdings. Settlement cash already in a linked cash or bank account is not added again. Card liability is not subtracted. Unvalued holdings are listed and omitted. D1 assets stay out.
-- Posted income and spending use the last 12 complete calendar months in the user's timezone, default Asia/Colombo. The current incomplete month stays out. Fewer than 3 complete months fails closed until overrides exist. Transfers, card payments, opening balances, reversed rows, and `excludedFromReport` rows stay out.
-- Mixed currencies convert with stored rates. Posted cash uses the journal FX snapshot. Current foreign cash, bank, and holdings use the latest user-entered FX rate on or before the run date. A missing rate fails the run closed.
-- Expected return, volatility, and inflation are required integer basis points. Historical fill may supply return and volatility from stored prices and is labelled past performance. Inflation stays user-entered. One return and volatility apply to the whole pot. Income, spending, and a goal target inflate yearly. Debt payments follow stored schedules and card terms and do not inflate. Omitted retirement income is zero.
-- Outstanding loans and cards reduce the path as scheduled payments. Remaining principal is not also subtracted from the starting pot. Missing card terms fail closed.
-- A goal succeeds on a percentile when the target-date pot meets the inflated target. A retirement scenario requires a plan-until date and succeeds when the pot stays at or above zero through that date. An end date more than 50 years from today fails closed.
-- Monte Carlo uses 1,000 monthly paths and a stored integer seed. The same seed and inputs reproduce the same percentiles. Money stays integer minor units. A documented seeded generator may use a numeric shock internally; no float money is persisted.
-- The API stores `long_term_scenario` inputs and seed. Path results are derived. Additive routes: `GET` and `POST /api/planning/scenarios`, `PUT /api/planning/scenarios/:id`, and `GET /api/planning/scenarios/:id/snapshot`. Existing planning and payoff routes stay on their current paths.
-- The Worker does not run the 1,000 paths. The snapshot is already converted into integer run-currency figures so the browser can simulate without inventing FX.
-- Scenario routes reuse enrolled-session and workspace gates. A viewer can read scenarios and snapshots. Saving requires a write role. A missing workspace header uses the personal workspace.
-- Account export includes scenarios. Password-confirmed deletion removes them. Household deletion includes the scenario table. PostgreSQL and D1 SQL exist. No sample rows are inserted.
-- Logs never contain scenario names, balances, holdings, rates, or simulation payloads.
-- Work stays on `develop`. `master` stays protected. Pilot recurring cost stays USD 0 / LKR 0. Report downloads, generative answers, and hardening stay later.
+- Verify the highest-risk dependencies first: PDFKit `0.21.0`, Inter, Noto Sans Sinhala, and Noto Sans Tamil. Check licences, transitive dependencies, security audit results, Node 22 compatibility, and rendering of mixed Latin, Sinhala, and Tamil names before building the feature. Stop and ask if a check fails.
+- Add the PDF library and font packages to `@monvra/api`, because the API Docker image does not copy the web app. Resolve fonts from installed packages and retain their licence notices. Load PDF and XLSX generators only when a download is requested, following the existing ExcelJS loading pattern, so the shared app and Worker entry do not load them at startup.
+- Reuse `buildOverviewReport`. Build one labelled download model containing the workspace, currency exponents, timezone, generation time, and resolved account, category, and tag names. Both generators consume this model. All name lookups are parameterised and scoped to the authorised workspace.
+- Add `GET /api/reports/download.pdf` and `GET /api/reports/download.xlsx` behind the existing read-only reporting gate. Validate calendar dates and the 3,660-day limit before building the report. Add matching unauthenticated fallback routes in `apps/api/src/app.ts`.
+- Generate attachments with date-based filenames and `Cache-Control: no-store`. Return a clear error for unsupported PDF characters, directing the user to XLSX. Log only format, outcome, and duration; never log names, figures, or file contents. Add no audit records.
+- Format money from integer minor units using each currency's exponent. XLSX contains five sheets and exact minor-unit columns. PDF uses A4 pages, a labelled category chart, wrapped text, and repeated table headers.
+- Replace the four Reports download controls with buttons that use workspace-aware `fetch`. Store the filters and workspace of each successfully loaded overview. Use request sequencing so an older overview response cannot replace a newer one. Capture the workspace for each download and discard responses after the panel unmounts or the workspace changes.
+- Check download responses before saving a Blob. Show server errors, allow retry, and release object URLs. Keep existing CSV and JSON API responses unchanged.
+- Verify PDF text and appearance with existing tools, such as Playwright and local macOS utilities, before considering any additional test dependency.
 
 ## Dependency Graph
 
 ```
-scenario validation, pot, 12-month averages, stored FX
+dependency and font verification
         │
-        ├── inflation, debt payments, 50-year cap
-        ├── seeded monthly paths and percentiles
-        └── historical fill, success rules, 10th-percentile suggestions
-                │
-                ▼
-        scenario tables
-                │
-                ├── persist scenarios
-                ├── return run snapshot without writing books
-                ├── auth, workspace, viewer, export, deletion
-                └── Planning UI: forms, browser Monte Carlo, percentiles, suggestions
-                        │
-                        ▼
-                e2e, docs, spec review
+        ▼
+shared labelled report model and currency formatting
+        │
+        ├── XLSX generator ──┐
+        └── PDF generator ───┤
+                             ▼
+                 authorised download endpoints
+                             │
+                             ▼
+                 Reports download controls
+                             │
+                             ▼
+                 e2e, Docker, docs, spec review
 ```
 
 ## Task List
 
-See `tasks/todo.md`.
+Detailed tasks are recorded in `tasks/todo.md`.
 
-### Phase 1: Domain
+### Phase 1: Dependencies and shared data
 
-- [x] Task 1: Validate scenarios, assemble the pot, and average posted cash-flow
-- [x] Task 2: Run seeded monthly paths and report percentiles
-- [x] Task 3: Fill historical assumptions, score success, and suggest 10th-percentile gaps
+- [ ] Task 1: Verify and add the PDF library and fonts
+- [ ] Task 2: Build the shared labelled report model
 
-### Checkpoint: Domain
+### Checkpoint: Foundation
 
-- [x] A synthetic LKR pot with a stored seed produces reproducible 10th/50th/90th paths
-- [x] Missing FX, missing assumptions, missing card terms, thin history without overrides, or an end date beyond 50 years fail closed
-- [x] Domain long-term helpers stay free of host imports
-- [x] Review with human before HTTP and UI work
+- [ ] Dependency licences and audit results are recorded
+- [ ] A sample PDF renders Latin, Sinhala, and Tamil names correctly
+- [ ] Resolved labels stay within the authorised workspace
 
-### Phase 2: Schema and API
+### Phase 2: Files and API
 
-- [x] Task 4: Add long-term scenario tables
-- [x] Task 5: Persist named scenarios
-- [x] Task 6: Return a run snapshot without writing books
-- [x] Task 7: Keep scenarios behind session, workspace, export, and write-role gates
+- [ ] Task 3: Generate the five-sheet XLSX workbook
+- [ ] Task 4: Generate the multi-page PDF with a category chart
+- [ ] Task 5: Expose authorised PDF and XLSX download endpoints
 
 ### Checkpoint: API
 
-- [x] A snapshot does not change balances, remaining principal, cash-flow, or safe-to-spend
-- [x] Scenario inputs and seed persist
-- [x] Missing FX fails closed
-- [x] Unauthenticated scenario routes return 401
+- [ ] Both files match the existing overview report, including empty reports and unconverted amounts
+- [ ] Viewers can download; unauthenticated users, unverified sessions, and non-members cannot
+- [ ] Downloads write no journal and change no balance
 
 ### Phase 3: UI
 
-- [x] Task 8: Offer scenarios, browser Monte Carlo, percentiles, and suggestions on Planning
+- [ ] Task 6: Add workspace-aware downloads for all four formats on Reports
 
 ### Checkpoint: Surfaces
 
-- [x] Existing cash-flow, goals, loans, and payoff still work
-- [x] Keyboard can save and run a scenario
-- [x] Empty books stay empty until the user saves a real scenario
+- [ ] All four controls use the selected workspace and applied filters
+- [ ] Loading, failure, retry, and workspace-switch cases are covered
+- [ ] Existing CSV and JSON file contents remain unchanged
 
 ### Phase 4: Verification and docs
 
-- [x] Task 9: Add long-term-planning e2e coverage
-- [x] Task 10: Update long-term docs, security model, privacy draft, and checklist
-- [x] Task 11: Review long-term-planning against the spec
+- [ ] Task 7: Add desktop and mobile e2e coverage and verify Docker downloads
+- [ ] Task 8: Update documentation and security and privacy records
+- [ ] Task 9: Review report downloads against the spec
 
 ### Checkpoint: Complete
 
-- [x] Spec success criteria 1–17 are met
-- [x] No Worker Monte Carlo, invented FX or returns, market scrape, generative answers, sample scenarios, floating-point money, or report downloads were added
-- [x] Ready for review
+- [ ] Spec success criteria 1–13 are met
+- [ ] Lint, typecheck, unit tests, build, format check, and e2e tests pass
+- [ ] E4 records PDF and XLSX only after verification
+- [ ] Ready for review
 
 ## Parallelization Opportunities
 
-- Task 2 depends on Task 1. Task 3 depends on Tasks 1 and 2.
-- Task 4 depends on Tasks 1–3. Task 5 depends on Task 4. Task 6 depends on Tasks 4 and 5. Task 7 can land with Task 5 and Task 6 if the existing planning gates stay in place.
-- Task 8 depends on Task 6 and Task 5.
-- Do not parallelize scenario snapshot loading with payoff or cash-flow changes in `apps/api/src/planning.ts`.
-- Do not parallelize scenario-table registration in `packages/infra-db/src/migrate.ts`.
+- Task 3 and Task 4 can proceed independently after Task 2 because they consume the same model.
+- Task 5 follows both generators. Task 6 follows Task 5.
+- Documentation follows the verified behaviour. Do not mark E4 complete before the final review.
+- Implementation will proceed sequentially by default, with a failing test before each behaviour change.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| A run writes a journal or changes cash-flow | High | Snapshot and save write no posting; tests assert balances, remaining principal, cash-flow, and safe-to-spend after a run |
-| Monte Carlo runs on the Worker and exceeds Free CPU | High | API returns a snapshot only; browser runs the 1,000 paths |
-| Missing FX or prices are invented | High | Fail closed; unvalued holdings stay listed and omitted |
-| Historical fill is shown as a forecast or advice | High | Label past performance; suggestions stay calculated; no advisor copy |
-| Settlement cash is counted twice | Medium | Pot adds valued holdings market value only, not settlement cash again |
-| Debt is counted twice by subtracting remaining principal and later payments | Medium | Scheduled payments only; tests pin the starting pot |
-| Two runs with the same seed diverge | Medium | Domain tests rerun the same seed and compare percentiles |
-| A viewer saves a scenario in a household | High | Saves use the existing write-role gate |
-| Scenario names or balances leak into routine logs | Medium | Audit saves with ids only; log-redaction tests cover scenario name and pot |
+| A household download returns personal data | High | Use workspace-aware fetch for all four formats; test household viewer downloads and workspace switching |
+| Downloaded filters differ from displayed filters | High | Save the filters associated with the last successful overview; ignore stale responses |
+| A foreign filter identifier reveals another workspace's name | High | Resolve names only within the authorised workspace and use a generic unavailable label |
+| Sinhala or Tamil text renders incorrectly | High | Verify mixed-script rendering in Task 1; fail clearly for unsupported characters |
+| XLSX loses precision or interprets a name as a formula | High | Preserve exact minor units, handle Excel's 15-digit precision, and write names as text |
+| PDF content is clipped or overlaps | Medium | Wrap long names, repeat table headers, and visually inspect single-page and multi-page PDFs |
+| Long date ranges consume excessive memory | Medium | Reject ranges over 3,660 days before generating the report; test a long permitted range |
+| Docker image lacks fonts or PDFKit runtime data | Medium | Install font packages in the API and generate both files through the rebuilt Compose API |
+| Existing ExcelJS release has dependency vulnerabilities | Medium | Audit during Task 1 and stop for a decision if a relevant vulnerability is found |
+| Financial data remains in caches or logs | High | Use `no-store`, release object URLs, and test that logs contain no report contents |
 
 ## Open Questions
 
-None blocking if these plan assumptions are accepted with the spec: domain simulates an already-converted snapshot, the API loads and persists scenarios, the browser runs Monte Carlo, historical fill is optional and labelled, suggestions target the 10th percentile, and existing planning routes stay unchanged. Correct a route, pot, or fail-closed rule now if it is wrong.
+None blocking.

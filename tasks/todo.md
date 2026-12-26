@@ -1,275 +1,239 @@
-# Tasks: long-term-planning — V1
+# Tasks: report-downloads — V1
 
-Source spec: `spec/SPEC-long-term-planning.md`  
+Status: approved  
+Approved: 2026-12-26  
+Source spec: `spec/SPEC-report-downloads.md`  
 Plan: `tasks/plan.md`
 
-## Task 1: Validate scenarios, assemble the pot, and average posted cash-flow
+Write a failing test before each behaviour change. Use synthetic books only. Work on `develop`; do not deploy or push without approval.
 
-**Description:** Validate goal and retirement scenario inputs. Assemble the starting pot from converted cash, bank, and valued holdings. Average posted income and spending over the last 12 complete months. Fail closed when FX is missing, required fields are blank, or posted history is too thin and not overridden.
+## Task 1: Verify and add the PDF library and fonts
+
+**Description:** Verify the proposed PDF library and fonts before building the feature, with particular attention to Sinhala and Tamil rendering.
 
 **Acceptance criteria:**
 
-- [x] The pot adds cash, bank, and valued holdings and does not double-count settlement cash
-- [x] Unvalued holdings are listed and omitted
-- [x] A missing FX rate fails closed
-- [x] Twelve-month averages ignore the current month, transfers, card payments, and reversed rows
-- [x] Fewer than 3 complete months fails closed without overrides
+- [ ] `docs/research/REPORT-DOWNLOAD-LIBRARIES.md` records licences for PDFKit, its transitive dependencies, the three font packages, and existing ExcelJS, together with security audit results
+- [ ] Approved packages are pinned in `@monvra/api`: `pdfkit` `0.21.0`, `@fontsource/inter` `5.3.2`, `@fontsource/noto-sans-sinhala` `6.0.0`, and `@fontsource/noto-sans-tamil` `6.0.0`, plus pinned PDFKit types if needed
+- [ ] A generated sample PDF renders mixed Latin, Sinhala, and Tamil names correctly on Node 22
+- [ ] A repeatable way to inspect PDF text and appearance is identified using existing tools
+- [ ] Work stops for a decision if a licence, audit, compatibility, or rendering check fails
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/domain test`
-- [x] Manual check: domain sources still import no host modules
+- [ ] Run `pnpm audit` and inspect the licences of the installed dependency trees
+- [ ] Generate a sample PDF and visually inspect it
+- [ ] `pnpm --filter @monvra/api typecheck`
 
 **Dependencies:** None
 
 **Files likely touched:**
 
-- `packages/domain/src/long-term-planning.ts`
-- `packages/domain/src/long-term-planning.test.ts`
-- `packages/domain/src/index.ts`
-- `packages/domain/src/boundary.test.ts` if a new forbidden import appears
+- `docs/research/REPORT-DOWNLOAD-LIBRARIES.md`
+- `apps/api/package.json`
+- `pnpm-lock.yaml`
 
-**Estimated scope:** Medium: 3-4 files
+**Estimated scope:** Medium: 3 files
 
-## Task 2: Run seeded monthly paths and report percentiles
+## Task 2: Build the shared labelled report model
 
-**Description:** Simulate 1,000 monthly paths from an already-converted snapshot. Apply income, spending, inflation, scheduled debt payments, and one pot-level return and volatility. Return 10th/50th/90th integer pots. The same seed reproduces the same paths.
+**Description:** Build one labelled download model from the existing overview report, resolving names and currency exponents within the authorised workspace.
 
 **Acceptance criteria:**
 
-- [x] The same seed and inputs reproduce the same percentiles
-- [x] Income and spending inflate yearly; debt payments do not
-- [x] Scheduled loan and card payments reduce the path without subtracting remaining principal from the starting pot
-- [x] Missing card terms fail closed
-- [x] An end date more than 50 years from today fails closed
+- [ ] The model includes workspace, currency, timezone, generation time, applied filters, and all existing overview figures
+- [ ] Names, including archived records, resolve only within the authorised workspace; unselected filters show `All …`, and unresolved identifiers show a generic unavailable label
+- [ ] Duplicate category names remain separate rows
+- [ ] Exact decimal formatting supports negative amounts and zero-, two-, and three-decimal currencies
+- [ ] Validation rejects invalid calendar dates, inverted ranges, and ranges over 3,660 days, and accepts a range of exactly 3,660 days
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/domain test`
+- [ ] `pnpm exec vitest run apps/api/src/report-downloads.test.ts`
+- [ ] `pnpm --filter @monvra/api typecheck`
 
 **Dependencies:** Task 1
 
 **Files likely touched:**
 
-- `packages/domain/src/long-term-planning.ts`
-- `packages/domain/src/long-term-planning.test.ts`
-- `packages/domain/src/index.ts`
+- `apps/api/src/report-downloads.ts`
+- `apps/api/src/report-downloads.test.ts`
+- `apps/api/src/reporting.ts`
 
-**Estimated scope:** Medium: 2-3 files
+**Estimated scope:** Medium: 3 files
 
-## Task 3: Fill historical assumptions, score success, and suggest 10th-percentile gaps
+## Checkpoint: Foundation
 
-**Description:** Optionally fill return and volatility from stored price history, labelled as past performance. Score goal and retirement success. Compute calculated suggestions that would fund the 10th percentile. Inflation stays user-entered.
+- [ ] Dependency licences and audit results are recorded
+- [ ] A sample PDF renders Latin, Sinhala, and Tamil names correctly
+- [ ] Resolved labels stay within the authorised workspace
+
+## Task 3: Generate the five-sheet XLSX workbook
+
+**Description:** Generate an in-memory workbook with the existing ExcelJS dependency.
 
 **Acceptance criteria:**
 
-- [x] Historical fill stays unavailable without enough stored history
-- [x] Filled figures can be overwritten
-- [x] A goal succeeds when the target-date pot meets the inflated target
-- [x] A retirement path succeeds only when the pot stays at or above zero through plan-until; omitted retirement income is zero
-- [x] Suggestions target the 10th percentile and write no journal
+- [ ] Reading the workbook back shows Summary, Categories, Daily expenses, Comparison, and Unconverted sheets with the model's figures
+- [ ] Sheets have bold frozen headers, readable column widths, currency columns, numeric amounts, and exact minor-unit columns
+- [ ] Amounts beyond Excel's 15 significant digits are preserved as exact text
+- [ ] Unicode and formula-like names remain plain text, with no formulas or hyperlinks
+- [ ] Empty reports and unconverted amounts are clearly labelled
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/domain test`
+- [ ] `pnpm exec vitest run apps/api/src/report-xlsx.test.ts`
+- [ ] `pnpm --filter @monvra/api typecheck`
 
 **Dependencies:** Task 2
 
 **Files likely touched:**
 
-- `packages/domain/src/long-term-planning.ts`
-- `packages/domain/src/long-term-planning.test.ts`
-- `packages/domain/src/index.ts`
+- `apps/api/src/report-xlsx.ts`
+- `apps/api/src/report-xlsx.test.ts`
 
-**Estimated scope:** Medium: 2-3 files
+**Estimated scope:** Small: 2 files
 
-## Checkpoint: Domain
+## Task 4: Generate the multi-page PDF with a category chart
 
-- [x] A synthetic LKR pot with a stored seed produces reproducible 10th/50th/90th paths
-- [x] Missing FX, missing assumptions, missing card terms, thin history without overrides, or an end date beyond 50 years fail closed
-- [x] Domain long-term helpers stay free of host imports
-- [x] Review with human before HTTP and UI work
-
-## Task 4: Add long-term scenario tables
-
-**Description:** Add PostgreSQL and D1 SQL for workspace-scoped scenario inputs and seed. Insert no sample rows. Register the migration after `0018_loan_payoff`.
+**Description:** Generate an in-memory A4 PDF containing the same report sections and a labelled category spending chart.
 
 **Acceptance criteria:**
 
-- [x] PostgreSQL migration creates the scenario table with workspace, kind, outcome fields, assumptions, and seed
-- [x] Matching D1 SQL exists
-- [x] Migration tests assert order and that no sample scenario is inserted
+- [ ] The PDF contains selectable text for all five sections, with formatted currencies and signed negative amounts
+- [ ] The category chart includes labelled amounts and is omitted when there is no category spending
+- [ ] Long names wrap, pages are numbered, and table headers repeat across pages
+- [ ] Latin, Sinhala, and Tamil names render correctly; unsupported characters return an error directing the user to XLSX
+- [ ] Empty reports and unconverted amounts are clearly labelled
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/infra-db test`
+- [ ] `pnpm exec vitest run apps/api/src/report-pdf.test.ts`
+- [ ] Visually inspect rendered single-page and multi-page PDFs for clipping, overlap, and missing glyphs
+- [ ] `pnpm --filter @monvra/api typecheck`
 
-**Dependencies:** Task 3
+**Dependencies:** Task 2
 
 **Files likely touched:**
 
-- `packages/infra-db/migrations/0019_long_term_planning.postgres.sql`
-- `packages/infra-db/migrations/0019_long_term_planning.d1.sql`
-- `packages/infra-db/src/migrate.ts`
-- `packages/infra-db/src/migrate.test.ts`
+- `apps/api/src/report-pdf.ts`
+- `apps/api/src/report-pdf.test.ts`
 
-**Estimated scope:** Medium: 4 files
+**Estimated scope:** Small: 2 files
 
-## Task 5: Persist named scenarios
+## Task 5: Expose authorised PDF and XLSX download endpoints
 
-**Description:** Add create, list, and update for named scenarios. Persist inputs and seed only. Path results stay derived.
+**Description:** Add both download endpoints behind the existing enrolled-session and workspace read gate.
 
 **Acceptance criteria:**
 
-- [x] An enrolled writer can save a goal scenario and a retirement scenario
-- [x] A later list returns the saved inputs and seed
-- [x] Saving writes no journal
+- [ ] `GET /api/reports/download.pdf` and `GET /api/reports/download.xlsx` return attachments with the correct content types, date-based filenames, and `Cache-Control: no-store`
+- [ ] Each date, account, category, and tag filter affects both files, and figures match the existing overview
+- [ ] Unauthenticated requests return 401, including the fallback app; unverified sessions and non-members are refused; all four workspace roles can download; removed members are refused
+- [ ] Invalid requests and generation failures return errors without a partial file; logs contain only format, outcome, and duration
+- [ ] Downloads store no files, add no audit records, write no journal, and change no balance; existing CSV and JSON responses remain unchanged
+- [ ] Generators load only when requested, and the existing Worker entry still loads
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/api test`
+- [ ] `pnpm exec vitest run apps/api/src/app.report-downloads.test.ts apps/api/src/app.reporting.test.ts apps/api/src/worker.test.ts`
+- [ ] `pnpm --filter @monvra/api build`
 
-**Dependencies:** Task 4
+**Dependencies:** Tasks 3 and 4
 
 **Files likely touched:**
 
-- `apps/api/src/long-term-planning.ts`
+- `apps/api/src/reporting.ts`
 - `apps/api/src/app.ts`
-- `apps/api/src/app.long-term-planning.test.ts`
+- `apps/api/src/app.report-downloads.test.ts`
+- `apps/api/src/log.ts` and `apps/api/src/log.test.ts`, only if additional redaction is needed
 
-**Estimated scope:** Medium: 3 files
+**Estimated scope:** Medium: 3–5 files
 
-## Task 6: Return a run snapshot without writing books
+## Checkpoint: API
 
-**Description:** Return an authorised, already-converted snapshot for one saved scenario. The Worker does not run the 1,000 paths. A snapshot writes no journal and does not change cash-flow or safe-to-spend.
+- [ ] Both files match the existing overview report, including empty reports and unconverted amounts
+- [ ] Viewers can download; unauthenticated users, unverified sessions, and non-members cannot
+- [ ] Downloads write no journal and change no balance
+
+## Task 6: Add workspace-aware downloads for all four formats on Reports
+
+**Description:** Add PDF and XLSX buttons and move CSV and JSON to the same workspace-aware download behaviour.
 
 **Acceptance criteria:**
 
-- [x] Snapshot includes pot, averages or overrides, debts, assumptions, seed, and unvalued holdings
-- [x] Missing FX or missing card terms fail closed
-- [x] Cash-flow, safe-to-spend, remaining principal, and derived balances stay unchanged
+- [ ] All four buttons download from the selected workspace using the filters of the last successfully loaded overview
+- [ ] Reports explains when unapplied filter changes exist; an older overview response cannot replace a newer one
+- [ ] Downloads are disabled before the first successful load, while loading, and after a failed load
+- [ ] Failed downloads show an accessible error, save no file, and can be retried
+- [ ] Switching workspaces discards an in-flight download; object URLs are released
+- [ ] Controls work with the keyboard and wrap on mobile
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/api test`
+- [ ] `pnpm exec vitest run apps/web/src/components/reporting/reports-panel.test.tsx apps/web/src/lib/workspace.test.ts`
+- [ ] `pnpm --filter @monvra/web typecheck`
+- [ ] Exercise downloads in the browser on desktop and mobile
 
 **Dependencies:** Task 5
 
 **Files likely touched:**
 
-- `apps/api/src/long-term-planning.ts`
-- `apps/api/src/app.ts`
-- `apps/api/src/app.long-term-planning.test.ts`
-- `apps/api/src/planning.ts` only if a shared loader is required
+- `apps/web/src/components/reporting/reports-panel.tsx`
+- `apps/web/src/components/reporting/reports-panel.test.tsx`
 
-**Estimated scope:** Medium: 3-4 files
-
-## Task 7: Keep scenarios behind session, workspace, export, and write-role gates
-
-**Description:** Require an enrolled TOTP session. Scope scenarios by workspace. Let a viewer read scenarios and snapshots. Refuse viewer saves. Include scenarios in account export and deletion. Add the scenario table to household deletion.
-
-**Acceptance criteria:**
-
-- [x] Unauthenticated scenario routes return 401
-- [x] A password-only session cannot read or write scenarios
-- [x] A viewer can read and cannot save
-- [x] Another member cannot read personal scenarios
-- [x] Export includes scenarios and deletion removes them
-
-**Verification:**
-
-- [x] Tests pass: `pnpm --filter @monvra/api test`
-
-**Dependencies:** Task 6
-
-**Files likely touched:**
-
-- `apps/api/src/long-term-planning.ts`
-- `apps/api/src/app.long-term-planning.test.ts`
-- `apps/api/src/household.ts`
-- `apps/api/src/planning.ts` if export lives there
-
-**Estimated scope:** Medium: 3-4 files
-
-## Checkpoint: API
-
-- [x] A snapshot does not change balances, remaining principal, cash-flow, or safe-to-spend
-- [x] Scenario inputs and seed persist
-- [x] Missing FX fails closed
-- [x] Unauthenticated scenario routes return 401
-
-## Task 8: Offer scenarios, browser Monte Carlo, percentiles, and suggestions on Planning
-
-**Description:** Add goal and retirement forms, historical fill and overwrite, seed entry, browser-side 1,000-path run, percentile results, unvalued holdings, and calculated suggestions to the existing Planning surface.
-
-**Acceptance criteria:**
-
-- [x] Empty books show an honest empty long-term state
-- [x] The browser runs the simulation from the snapshot
-- [x] Results show 10th/50th/90th figures and a simulation disclaimer
-- [x] Existing cash-flow, goals, loans, and payoff still work
-
-**Verification:**
-
-- [x] Tests pass: `pnpm --filter @monvra/web test`
-- [x] Manual check: keyboard can save and run a scenario
-
-**Dependencies:** Task 6
-
-**Files likely touched:**
-
-- `apps/web/src/components/planning/planning-panel.tsx`
-- `apps/web/src/components/planning/long-term-panel.tsx`
-- `apps/web/src/components/planning/long-term-panel.test.tsx`
-- `apps/web/src/components/planning/planning-panel.test.tsx`
-
-**Estimated scope:** Medium: 4 files
+**Estimated scope:** Small: 2 files
 
 ## Checkpoint: Surfaces
 
-- [x] Existing cash-flow, goals, loans, and payoff still work
-- [x] Keyboard can save and run a scenario
-- [x] Empty books stay empty until the user saves a real scenario
+- [ ] All four controls use the selected workspace and applied filters
+- [ ] Loading, failure, retry, and workspace-switch cases are covered
+- [ ] Existing CSV and JSON file contents remain unchanged
 
-## Task 9: Add long-term-planning e2e coverage
+## Task 7: Add desktop and mobile e2e coverage and verify Docker downloads
 
-**Description:** Cover a synthetic LKR goal run, same-seed rerun, spending overwrite, and unchanged books. Keep report downloads later.
+**Description:** Cover the complete download flow in Playwright and verify that the rebuilt local Docker image generates both new formats.
 
 **Acceptance criteria:**
 
-- [x] Enrolled user saves and runs a goal scenario from synthetic LKR books
-- [x] The same seed reproduces the same percentiles
-- [x] Cash, holdings, remaining principal, cash-flow, and safe-to-spend stay unchanged
-- [x] Report PDF and XLSX stay later
+- [ ] An enrolled user posts synthetic LKR income and expenses, applies filters, and downloads PDF and XLSX with verified contents
+- [ ] A household viewer downloads the household report
+- [ ] Existing CSV and JSON downloads still work; keyboard download and accessibility checks pass on desktop and mobile
+- [ ] The rebuilt Compose API generates both files against PostgreSQL using packaged fonts, without external network requests
 
 **Verification:**
 
-- [x] Tests pass: `pnpm test:e2e`
+- [ ] `docker compose up --build -d`
+- [ ] `pnpm --filter @monvra/web exec playwright test e2e/reporting.spec.ts e2e/report-downloads.spec.ts`
+- [ ] `curl -sS http://127.0.0.1:8787/health`
 
-**Dependencies:** Task 8
+**Dependencies:** Task 6
 
 **Files likely touched:**
 
-- `apps/web/e2e/long-term-planning.spec.ts`
-- `README.md` if the e2e command table lists covered modules
+- `apps/web/e2e/report-downloads.spec.ts`
+- `apps/web/e2e/reporting.spec.ts`
+- `apps/api/Dockerfile`, only if packaging needs a change
 
-**Estimated scope:** Small: 1-2 files
+**Estimated scope:** Medium: 2–3 files
 
-## Task 10: Update long-term docs, security model, privacy draft, and checklist
+## Task 8: Update documentation and security and privacy records
 
-**Description:** Document scenarios, browser Monte Carlo, fail-closed FX, labelled historical fill, and remaining later modules. Mark C3 present only after review.
+**Description:** Document the new downloads and their privacy behaviour. Leave the final E4 checklist update until the review in Task 9.
 
 **Acceptance criteria:**
 
-- [x] README and CHANGELOG describe long-term scenarios
-- [x] Security model and privacy draft mention scenario persistence, export, and redacted logs
-- [x] Feature checklist still leaves C3 unclaimed until review passes
+- [ ] README and CHANGELOG describe PDF and XLSX downloads and the corrected workspace and filter behaviour of all four controls
+- [ ] Security model and privacy draft state that files are generated locally, not stored, restricted to workspace members, and excluded from routine logs
+- [ ] Documentation states that hardening remains next and PDF statement import remains unavailable
+- [ ] The reporting spec references the new module
 
 **Verification:**
 
-- [x] Manual check: docs match the approved spec and do not claim generative answers or report downloads
+- [ ] `pnpm format:check`
+- [ ] Search current documentation for outdated statements that PDF and XLSX report downloads are unavailable
 
-**Dependencies:** Task 9
+**Dependencies:** Task 7
 
 **Files likely touched:**
 
@@ -277,37 +241,43 @@ Plan: `tasks/plan.md`
 - `CHANGELOG.md`
 - `docs/security/SECURITY-MODEL.md`
 - `docs/security/PRIVACY-AND-COMPLIANCE.md`
-- `docs/FEATURE-CHECKLIST.md`
+- `spec/SPEC-reporting.md`
 
 **Estimated scope:** Medium: 5 files
 
-## Task 11: Review long-term-planning against the spec
+## Task 9: Review report downloads against the spec
 
-**Description:** Run the long-term-planning success criteria and fix gaps without expanding into Worker Monte Carlo, invented FX or returns, market scrapes, generative answers, sample scenarios, or report downloads.
+**Description:** Review the complete change against all 13 success criteria, run the full quality gates, and record completion.
 
 **Acceptance criteria:**
 
-- [x] Spec success criteria 1–17 pass
-- [x] No Worker Monte Carlo, invented FX or returns, market scrape, generative answers, sample scenarios, floating-point money, or report downloads were added
-- [x] No Cloudflare account, deploy, or paid service was created
+- [ ] Each success criterion has recorded verification evidence, and any review findings are fixed and retested
+- [ ] All quality gates pass
+- [ ] E4 records PDF and XLSX downloads only after every criterion passes
+- [ ] The app remains undeployed, and circle onboarding remains blocked until legal review
 
 **Verification:**
 
-- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [x] `pnpm test:e2e`
-- [x] Docker Compose long-term path
-- [x] Manual check: `resources/` remains gitignored
+- [ ] `pnpm lint`
+- [ ] `pnpm typecheck`
+- [ ] `pnpm test`
+- [ ] `pnpm build`
+- [ ] `pnpm format:check`
+- [ ] `pnpm test:e2e`
 
-**Dependencies:** Task 10
+**Dependencies:** Task 8
 
 **Files likely touched:**
 
-- Long-term-planning files only if a success criterion fails
+- `docs/FEATURE-CHECKLIST.md`
+- `tasks/plan.md`
+- `tasks/todo.md`
 
-**Estimated scope:** Medium: review plus small fixes
+**Estimated scope:** Medium: 3 files, plus any fixes required by review
 
 ## Checkpoint: Complete
 
-- [x] All acceptance criteria met
-- [x] Spec success criteria met
-- [x] Ready for review
+- [ ] Spec success criteria 1–13 are met
+- [ ] Lint, typecheck, unit tests, build, format check, and e2e tests pass
+- [ ] E4 records PDF and XLSX only after verification
+- [ ] Ready for review
