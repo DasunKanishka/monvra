@@ -195,16 +195,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Restore reads the target from `MONVRA_RESTORE_DATABASE_URL` and refuses the live database or any non-empty target
-- [ ] Wrong keys, truncated files, tampering, and incompatible formats fail before data is written
-- [ ] Restored sessions and pending authentication challenges are removed
-- [ ] Restore verifies table counts, foreign keys, balanced journals per currency, and derived account balances
-- [ ] Restricted temporary files are removed after success or failure
+- [x] Restore reads the target from `MONVRA_RESTORE_DATABASE_URL` and refuses the live database or any non-empty target
+- [x] Wrong keys, truncated files, tampering, and incompatible formats fail before data is written
+- [x] Restored sessions and pending authentication challenges are removed
+- [x] Restore verifies table counts, foreign keys, balanced journals per currency, and derived account balances
+- [x] Restricted temporary files are removed after success or failure
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/backup.test.ts apps/api/src/restore.test.ts`
-- [ ] Restore synthetic data across all modules and sign in with the original password and TOTP
+- [x] `pnpm exec vitest run apps/api/src/backup.test.ts apps/api/src/restore.test.ts`
+- [x] Restore synthetic data across all modules and sign in with the original password and TOTP
 
 **Dependencies:** Task 6
 

@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BackupError, createBackup } from './backup.js';
 import { loadLocalEnvFiles } from './load-env.js';
+import { restoreBackup } from './restore.js';
 
 export async function runOperations(
   args: string[],
@@ -19,7 +20,14 @@ export async function runOperations(
     );
     return;
   }
-  throw new BackupError('Usage: operations backup');
+  if (command === 'restore' && rest.length === 2 && rest[0] === '--file') {
+    const result = await restoreBackup(env, rest[1]!);
+    console.info(JSON.stringify({ status: 'restored', tables: result.tables }));
+    return;
+  }
+  throw new BackupError(
+    'Usage: operations backup | operations restore --file <encrypted-file>',
+  );
 }
 
 function invokedDirectly(): boolean {

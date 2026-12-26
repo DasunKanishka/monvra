@@ -26,6 +26,16 @@ node apps/api/dist/operations.js backup
 
 The command streams a PostgreSQL custom-format dump through AES-256-GCM encryption and verifies the stored file before reporting success. Backups are stored in `MONVRA_BACKUP_DIR`, or `data/backups` by default. `MONVRA_BACKUP_MAX_BYTES` limits storage to 5 GiB by default. If a backup would exceed this limit, the command fails and keeps existing backups.
 
+## Encrypted restore command
+
+Create a separate empty PostgreSQL database. Set `DATABASE_URL` to the live database, `MONVRA_RESTORE_DATABASE_URL` to the new database, and `MONVRA_BACKUP_KEY` to the key used for the backup.
+
+```bash
+node apps/api/dist/operations.js restore --file /path/to/backup.mvbackup
+```
+
+The command verifies the encrypted backup before writing and refuses the live database or a non-empty target. Restoration, removal of sessions and pending authentication challenges, and verification of restored records occur in one transaction. After success, switch the application to the restored database using the original `BETTER_AUTH_SECRET`.
+
 ## PostgreSQL restore
 
 Create an empty database, then restore with `psql`. Stop the API first if you are replacing the live Compose database.
