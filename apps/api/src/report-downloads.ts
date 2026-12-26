@@ -273,7 +273,7 @@ export function reportDownloadSections(
     {
       name: 'Unconverted',
       title: 'Unconverted amounts',
-      headers: ['Currency', 'Amount'],
+      headers: ['Original currency', 'Amount'],
       rows: report.unconverted.map((row) => [
         row.currency,
         reportAmount(report, row.amountMinor, row.currency),

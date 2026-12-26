@@ -74,16 +74,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Reading the workbook back shows Summary, Categories, Daily expenses, Comparison, and Unconverted sheets with the model's figures
-- [ ] Sheets have bold frozen headers, readable column widths, currency columns, numeric amounts, and exact minor-unit columns
-- [ ] Amounts beyond Excel's 15 significant digits are preserved as exact text
-- [ ] Unicode and formula-like names remain plain text, with no formulas or hyperlinks
-- [ ] Empty reports and unconverted amounts are clearly labelled
+- [x] Reading the workbook back shows Summary, Categories, Daily expenses, Comparison, and Unconverted sheets with the model's figures
+- [x] Sheets have bold frozen headers, readable column widths, currency columns, numeric amounts, and exact minor-unit columns
+- [x] Amounts beyond Excel's 15 significant digits are preserved as exact text
+- [x] Unicode and formula-like names remain plain text, with no formulas or hyperlinks
+- [x] Empty reports and unconverted amounts are clearly labelled
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/report-xlsx.test.ts`
-- [ ] `pnpm --filter @monvra/api typecheck`
+- [x] `pnpm exec vitest run apps/api/src/report-xlsx.test.ts`
+- [x] `pnpm --filter @monvra/api typecheck`
 
 **Dependencies:** Task 2
 
