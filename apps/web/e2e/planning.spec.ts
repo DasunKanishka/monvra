@@ -239,3 +239,104 @@ test('enrolled user detects and accepts a monthly LKR bill from posted history',
 
   await expectNoSeriousAxeViolations(page);
 });
+
+test('enrolled user runs snowball and avalanche payoff without changing books', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180000);
+  const email = `payoff-e2e-${testInfo.project.name}-${Date.now()}@example.com`;
+  const today = todayOn();
+  await enrollFromRegister(page, email);
+
+  await page.getByRole('link', { name: 'Planning' }).click();
+  const planning = page.locator('#planning');
+  await expect(
+    planning.getByText(/no outstanding loans or cards yet/i),
+  ).toBeVisible();
+
+  await planning.getByLabel('Loan name', { exact: true }).fill('Small loan');
+  await planning.getByLabel('Loan principal', { exact: true }).fill('400.00');
+  await planning
+    .getByLabel('Annual interest percent', { exact: true })
+    .fill('0');
+  await planning.getByLabel('Loan payment', { exact: true }).fill('100.00');
+  await planning.getByLabel('Loan next due', { exact: true }).fill(today);
+  await planning.getByRole('button', { name: 'Create loan' }).click();
+  await expect(
+    planning.getByText(/Small loan · remaining 400.00 LKR/),
+  ).toBeVisible();
+
+  await planning.getByLabel('Loan name', { exact: true }).fill('Large loan');
+  await planning.getByLabel('Loan principal', { exact: true }).fill('800.00');
+  await planning
+    .getByLabel('Annual interest percent', { exact: true })
+    .fill('0');
+  await planning.getByLabel('Loan payment', { exact: true }).fill('100.00');
+  await planning.getByLabel('Loan next due', { exact: true }).fill(today);
+  await planning.getByRole('button', { name: 'Create loan' }).click();
+  await expect(
+    planning.getByText(/Large loan · remaining 800.00 LKR/),
+  ).toBeVisible();
+
+  await page.getByRole('link', { name: 'Accounts' }).click();
+  await page.getByLabel('Account name').fill('Visa');
+  await page.getByLabel('Account kind').selectOption('credit_card');
+  await page.getByLabel('Account currency').selectOption('LKR');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText(/Visa · LKR · 0.00/).first()).toBeVisible();
+
+  await page.getByRole('link', { name: 'Transactions' }).click();
+  const transactions = page.locator('#transactions');
+  await transactions
+    .getByLabel('Transaction kind')
+    .selectOption('opening_balance');
+  await transactions.getByLabel('Date', { exact: true }).fill(today);
+  await transactions.getByLabel('Account', { exact: true }).selectOption({
+    label: 'Visa',
+  });
+  await transactions.getByLabel('Transaction amount').fill('1200.00');
+  await transactions.getByRole('button', { name: 'Post transaction' }).click();
+  await expect(page.getByText(/Visa · LKR · 1200.00/).first()).toBeVisible();
+
+  await page.getByRole('link', { name: 'Planning' }).click();
+  await expect(
+    planning.getByText(/Visa · remaining 1200.00 LKR/),
+  ).toBeVisible();
+  await planning.getByLabel('Visa annual interest percent').focus();
+  await page.keyboard.type('12');
+  await planning.getByLabel('Visa minimum payment').focus();
+  await page.keyboard.type('50.00');
+  await planning.getByLabel('Visa next due').fill(today);
+  const termsSaved = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/planning/payoff/cards/') &&
+      response.request().method() === 'PUT',
+  );
+  await planning.getByRole('button', { name: 'Save Visa terms' }).focus();
+  await page.keyboard.press('Enter');
+  expect((await termsSaved).status()).toBe(200);
+  await planning.getByLabel('Monthly extra').fill('50.00');
+  const payoffResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/planning/payoff?') &&
+      response.request().method() === 'GET',
+  );
+  const runPlanner = planning.getByRole('button', {
+    name: 'Run payoff planner',
+  });
+  await runPlanner.focus();
+  await expect(runPlanner).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect((await payoffResponse).status()).toBe(200);
+  await expect(planning.getByText(/Snowball · payoff/)).toBeVisible();
+  await expect(planning.getByText(/Avalanche · payoff/)).toBeVisible();
+  await expect(
+    planning.getByText(/Small loan · remaining 400.00 LKR/),
+  ).toBeVisible();
+  await expect(
+    planning.getByText(/Large loan · remaining 800.00 LKR/),
+  ).toBeVisible();
+  await expect(page.getByText(/Visa · LKR · 1200.00/).first()).toBeVisible();
+
+  await expectNoSeriousAxeViolations(page);
+});
