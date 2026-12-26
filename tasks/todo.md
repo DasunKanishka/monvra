@@ -445,15 +445,15 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Every registered route is classified as public, session-protected, enrolled-session-protected, or API-key-protected
-- [ ] A route-inventory test fails when a new route is unclassified
-- [ ] Tests cover unauthenticated users, unverified sessions, non-members, removed members, and viewer writes across all modules
-- [ ] Any access-control defect found during the review is fixed with a regression test
+- [x] Every registered route is classified as public, session-protected, enrolled-session-protected, or API-key-protected
+- [x] A route-inventory test fails when a new route is unclassified
+- [x] Tests cover unauthenticated users, unverified sessions, non-members, removed members, and viewer writes across all modules
+- [x] Any access-control defect found during the review is fixed with a regression test
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/app.access-control.test.ts`
-- [ ] `pnpm --filter @monvra/api typecheck`
+- [x] `pnpm exec vitest run apps/api/src/app.access-control.test.ts`
+- [x] `pnpm --filter @monvra/api typecheck`
 
 **Dependencies:** Tasks 13 and 14
 
