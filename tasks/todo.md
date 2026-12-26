@@ -471,16 +471,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Web and API responses on both runtimes include CSP, HSTS in production, and the other specified security headers
-- [ ] Turnstile origins are allowed only when configured
-- [ ] Account and financial API responses use `Cache-Control: no-store`; hashed assets are cacheable; HTML and the service worker revalidate
-- [ ] Cookie-authenticated state-changing requests from foreign origins are rejected, while bearer-authenticated `/api/v1` requests continue to work
-- [ ] The service worker does not cache API or health responses
+- [x] Web and API responses on both runtimes include CSP, HSTS in production, and the other specified security headers
+- [x] Turnstile origins are allowed only when configured
+- [x] Account and financial API responses use `Cache-Control: no-store`; hashed assets are cacheable; HTML and the service worker revalidate
+- [x] Cookie-authenticated state-changing requests from foreign origins are rejected, while bearer-authenticated `/api/v1` requests continue to work
+- [x] The service worker does not cache API or health responses
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/security-headers.test.ts apps/api/src/app.security.test.ts apps/api/src/worker.test.ts`
-- [ ] Inspect response headers from the production container and local Worker
+- [x] `pnpm exec vitest run apps/api/src/security-headers.test.ts apps/api/src/app.security.test.ts apps/api/src/worker.test.ts`
+- [x] Inspect response headers from the production container and local Worker
 
 **Dependencies:** Tasks 12 and 13
 

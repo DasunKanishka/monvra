@@ -1,6 +1,6 @@
 import type { PersistencePort } from '@monvra/domain';
 import { Hono } from 'hono';
-import { secureHeaders } from 'hono/secure-headers';
+import { secureResponse } from './security-headers.js';
 import type { Pool } from 'pg';
 import type { MonvraAuth } from './auth.js';
 import type { AppEnv } from './env.js';
@@ -83,7 +83,8 @@ import { dispatchLedgerWebhooks } from './webhooks.js';
 type AuthInstance = MonvraAuth;
 
 type CreateAppOptions = {
-  env: Pick<AppEnv, 'MONVRA_ENV'> & Partial<Pick<AppEnv, 'MONVRA_OWNER_EMAIL'>>;
+  env: Pick<AppEnv, 'MONVRA_ENV'> &
+    Partial<Pick<AppEnv, 'MONVRA_OWNER_EMAIL' | 'BETTER_AUTH_URL'>>;
   persistence: PersistencePort;
   auth?: AuthInstance | undefined;
   database?: Pool | undefined;
@@ -110,16 +111,68 @@ export function createApp({
       ? createPostgresFileStore(database)
       : (files ?? createMemoryFileStore());
 
-  app.use(
-    '*',
-    secureHeaders({
-      xFrameOptions: 'DENY',
-      contentSecurityPolicy: {
-        defaultSrc: ["'none'"],
-        frameAncestors: ["'none'"],
-      },
-    }),
-  );
+  app.use('*', async (c, next) => {
+    const request = c.req.raw;
+    const path = new URL(request.url).pathname;
+    const bearerApi =
+      path.startsWith('/api/v1/') && Boolean(readBearerToken(request.headers));
+    if (
+      !['GET', 'HEAD', 'OPTIONS'].includes(request.method) &&
+      request.headers.has('cookie') &&
+      !bearerApi
+    ) {
+      const origin = request.headers.get('origin');
+      const referer = request.headers.get('referer');
+      let source = origin;
+      if (source === null && referer !== null) {
+        try {
+          source = new URL(referer).origin;
+        } catch {
+          source = 'null';
+        }
+      }
+      const allowed =
+        env.MONVRA_ENV === 'production'
+          ? [
+              env.BETTER_AUTH_URL
+                ? new URL(env.BETTER_AUTH_URL).origin
+                : new URL(request.url).origin,
+            ]
+          : [
+              'http://127.0.0.1:5173',
+              'http://127.0.0.1:4173',
+              'http://127.0.0.1:8787',
+              'http://localhost:5173',
+              'http://localhost:4173',
+              'http://localhost:8787',
+              new URL(request.url).origin,
+              ...(env.BETTER_AUTH_URL
+                ? [new URL(env.BETTER_AUTH_URL).origin]
+                : []),
+            ];
+      const fetchSite = request.headers.get('sec-fetch-site');
+      if (
+        (source !== null && !allowed.includes(source)) ||
+        (source === null &&
+          (fetchSite === 'cross-site' || fetchSite === 'same-site'))
+      ) {
+        c.res = jsonError(
+          'invalid_origin',
+          'Request origin is not allowed',
+          403,
+        );
+      } else {
+        await next();
+      }
+    } else {
+      await next();
+    }
+    c.res = secureResponse(c.res, {
+      production: env.MONVRA_ENV === 'production',
+      kind: 'api',
+      pathname: path,
+    });
+  });
 
   if (env.MONVRA_ENV === 'production' && requireCurrentMigrations) {
     app.use('*', async (c, next) => {

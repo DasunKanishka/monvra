@@ -9,6 +9,7 @@ import { createApp } from './app.js';
 import { createAuth } from './auth.js';
 import { parseEnv, type AppEnv } from './env.js';
 import { jsonError } from './errors.js';
+import { secureResponse } from './security-headers.js';
 
 type WorkerEnv = {
   MONVRA_ENV?: string;
@@ -91,14 +92,35 @@ export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
     if (!isApiPath(url.pathname) && env.ASSETS) {
-      return env.ASSETS.fetch(request);
+      let asset = await env.ASSETS.fetch(request);
+      if (
+        (url.pathname.startsWith('/assets/') ||
+          url.pathname.startsWith('/brand/')) &&
+        (asset.headers.get('content-type') ?? '').includes('text/html')
+      ) {
+        await asset.body?.cancel();
+        asset = jsonError('not_found', 'Route not found', 404);
+      }
+      return secureResponse(asset, {
+        production: (env.MONVRA_ENV ?? 'production') === 'production',
+        kind: 'web',
+        pathname: url.pathname,
+        turnstileEnabled: Boolean(env.TURNSTILE_SITE_KEY),
+      });
     }
 
     let config: AppEnv & { DATABASE_URL: string };
     try {
       config = configuration(env);
     } catch {
-      return jsonError('unavailable', 'The service is not configured', 503);
+      return secureResponse(
+        jsonError('unavailable', 'The service is not configured', 503),
+        {
+          production: (env.MONVRA_ENV ?? 'production') === 'production',
+          kind: 'api',
+          pathname: url.pathname,
+        },
+      );
     }
 
     try {
@@ -130,7 +152,14 @@ export default {
       });
     } catch {
       console.error('Worker request failed');
-      return jsonError('unavailable', 'The service is unavailable', 503);
+      return secureResponse(
+        jsonError('unavailable', 'The service is unavailable', 503),
+        {
+          production: (env.MONVRA_ENV ?? 'production') === 'production',
+          kind: 'api',
+          pathname: url.pathname,
+        },
+      );
     }
   },
 

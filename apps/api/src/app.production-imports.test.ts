@@ -151,7 +151,7 @@ function production() {
     app.request(`http://127.0.0.1:8787${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
-        origin: 'http://127.0.0.1:5173',
+        origin: 'http://127.0.0.1:8787',
         cookie,
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },

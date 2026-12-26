@@ -107,7 +107,7 @@ Detailed tasks are recorded in `tasks/todo.md`.
 ### Phase 5: Security and privacy
 
 - [x] Task 15: Add access-control coverage across all API routes
-- [ ] Task 16: Apply security headers, cache rules, and cross-origin protections on both runtimes
+- [x] Task 16: Apply security headers, cache rules, and cross-origin protections on both runtimes
 - [ ] Task 17: Add request-size limits and shared rate limits
 - [ ] Task 18: Harden webhook delivery and add private structured request logs and generic errors
 - [ ] Task 19: Scope local transaction drafts to the user and workspace

@@ -92,3 +92,39 @@ test('readiness fails without a database while liveness remains available', asyn
   expect(await ready.json()).toEqual({ ok: false });
   expect((await app.request('/health')).status).toBe(200);
 });
+
+test('production web responses include security headers and configured Turnstile origins', async () => {
+  for (const turnstileEnabled of [false, true]) {
+    const handler = withStaticWeb(() => new Response('api'), root, {
+      production: true,
+      turnstileEnabled,
+    });
+    for (const path of [
+      '/',
+      '/accounts',
+      '/sw.js',
+      '/assets/app-123.js',
+      '/missing.png',
+    ]) {
+      const response = await handler(
+        new Request(`https://money.example.com${path}`),
+      );
+      const csp = response.headers.get('content-security-policy') ?? '';
+      expect(csp).toContain("default-src 'self'");
+      expect(csp.includes('https://challenges.cloudflare.com')).toBe(
+        turnstileEnabled,
+      );
+      expect(response.headers.get('strict-transport-security')).toContain(
+        'max-age=',
+      );
+      expect(response.headers.get('permissions-policy')).toBe(
+        'camera=(), microphone=(), geolocation=()',
+      );
+      expect(response.headers.get('cache-control')).toBe(
+        path === '/assets/app-123.js'
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache',
+      );
+    }
+  }
+});

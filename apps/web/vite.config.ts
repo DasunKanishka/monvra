@@ -93,20 +93,20 @@ export default defineConfig(({ mode }) => {
         ],
         workbox: {
           // Source: https://vite-pwa-org.netlify.app/workbox/generate-sw
-          navigateFallbackDenylist: [/^\/api\//, /^\/health$/],
+          navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/health(?:\/|$)/],
           runtimeCaching: [
             {
-              urlPattern: /\/api\//,
+              urlPattern: /\/api(?:\/|$)/,
               handler: 'NetworkOnly',
               method: 'GET',
             },
             {
-              urlPattern: /\/api\//,
+              urlPattern: /\/api(?:\/|$)/,
               handler: 'NetworkOnly',
               method: 'POST',
             },
             {
-              urlPattern: /\/health$/,
+              urlPattern: /\/health(?:\/|$)/,
               handler: 'NetworkOnly',
               method: 'GET',
             },

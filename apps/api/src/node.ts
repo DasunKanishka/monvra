@@ -135,7 +135,10 @@ const webRoot =
 const server = serve(
   {
     fetch: webRoot
-      ? withStaticWeb((request) => app.fetch(request), webRoot)
+      ? withStaticWeb((request) => app.fetch(request), webRoot, {
+          production: env.MONVRA_ENV === 'production',
+          turnstileEnabled: Boolean(env.TURNSTILE_SITE_KEY),
+        })
       : app.fetch,
     port: env.PORT,
     hostname: '0.0.0.0',
