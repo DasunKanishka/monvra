@@ -57,13 +57,13 @@ Detailed tasks are recorded in `tasks/todo.md`.
 ### Phase 1: Feasibility and dependencies
 
 - [x] Task 1: Check Cloudflare compatibility and measure the heaviest operations
-- [ ] Task 2: Audit dependencies, resolve licence findings, and check for committed secrets
+- [x] Task 2: Audit dependencies, resolve licence findings, and check for committed secrets
 
 ### Checkpoint: Feasibility
 
-- [ ] Cloudflare results identify supported, unsupported, and unverified operations
-- [ ] Dependency and secret findings are recorded
-- [ ] Existing tests and build pass
+- [x] Cloudflare results identify supported, unsupported, and unverified operations
+- [x] Dependency and secret findings are recorded
+- [x] Existing tests and build pass
 
 ### Phase 2: Production access
 

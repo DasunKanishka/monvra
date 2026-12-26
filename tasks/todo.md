@@ -40,16 +40,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Production and full dependency audits are recorded, including the previous `unzipper` and `uuid` findings
-- [ ] Compatible pinned updates or overrides fix reachable critical and high findings; deferred findings include reachability, mitigation, reason, and review date
-- [ ] The undeclared licence of `buffers` is resolved or documented
-- [ ] Tracked files and Git history are checked for committed secrets without printing secret values
+- [x] Production and full dependency audits are recorded, including the previous `unzipper` and `uuid` findings
+- [x] Compatible pinned updates or overrides fix reachable critical and high findings; deferred findings include reachability, mitigation, reason, and review date
+- [x] The undeclared licence of `buffers` is resolved or documented
+- [x] Tracked files and Git history are checked for committed secrets without printing secret values
 
 **Verification:**
 
-- [ ] `pnpm audit --prod` and `pnpm audit`
-- [ ] `pnpm exec vitest run apps/api/src/app.import.test.ts apps/api/src/report-xlsx.test.ts apps/api/src/report-pdf.test.ts`
-- [ ] `pnpm build`
+- [x] `pnpm audit --prod` and `pnpm audit`
+- [x] `pnpm exec vitest run apps/api/src/app.import.test.ts apps/api/src/report-xlsx.test.ts apps/api/src/report-pdf.test.ts`
+- [x] `pnpm build`
 
 **Dependencies:** Task 1
 
@@ -64,9 +64,9 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 ## Checkpoint: Feasibility
 
-- [ ] Cloudflare results identify supported, unsupported, and unverified operations
-- [ ] Dependency and secret findings are recorded
-- [ ] Existing tests and build pass
+- [x] Cloudflare results identify supported, unsupported, and unverified operations
+- [x] Dependency and secret findings are recorded
+- [x] Existing tests and build pass
 
 ## Task 3: Validate production configuration and configure authentication origins and passkeys
 
