@@ -64,39 +64,39 @@ See `tasks/todo.md`.
 
 ### Phase 2: Schema and API
 
-- [ ] Task 3: Add card payoff term tables
-- [ ] Task 4: Return both strategies without writing books
-- [ ] Task 5: Persist card payoff terms
-- [ ] Task 6: Keep payoff behind session, workspace, and write-role gates
+- [x] Task 3: Add card payoff term tables
+- [x] Task 4: Return both strategies without writing books
+- [x] Task 5: Persist card payoff terms
+- [x] Task 6: Keep payoff behind session, workspace, and write-role gates
 
 ### Checkpoint: API
 
-- [ ] A planner run does not change remaining principal or derived balances
-- [ ] Card terms persist
-- [ ] Mixed-currency debts fail closed
-- [ ] Unauthenticated payoff returns 401
+- [x] A planner run does not change remaining principal or derived balances
+- [x] Card terms persist
+- [x] Mixed-currency debts fail closed
+- [x] Unauthenticated payoff returns 401
 
 ### Phase 3: UI
 
-- [ ] Task 7: Offer card terms, extra amount, and both strategies on Planning
+- [x] Task 7: Offer card terms, extra amount, and both strategies on Planning
 
 ### Checkpoint: Surfaces
 
-- [ ] Existing loan create and payment link still work
-- [ ] Keyboard can save card terms and run the planner
-- [ ] Empty books stay empty until the user creates a real loan or posts a real card balance
+- [x] Existing loan create and payment link still work
+- [x] Keyboard can save card terms and run the planner
+- [x] Empty books stay empty until the user creates a real loan or posts a real card balance
 
 ### Phase 4: Verification and docs
 
-- [ ] Task 8: Add loan-payoff e2e coverage
-- [ ] Task 9: Update payoff docs, security model, privacy draft, and checklist
-- [ ] Task 10: Review loan-payoff against the spec
+- [x] Task 8: Add loan-payoff e2e coverage
+- [x] Task 9: Update payoff docs, security model, privacy draft, and checklist
+- [x] Task 10: Review loan-payoff against the spec
 
 ### Checkpoint: Complete
 
-- [ ] Spec success criteria 1–14 are met
-- [ ] No rewritten schedules, extra posted-payment path, mixed-currency conversion, invented card terms, sample debts, floating-point money, or amortisation library was added
-- [ ] Ready for review
+- [x] Spec success criteria 1–14 are met
+- [x] No rewritten schedules, extra posted-payment path, mixed-currency conversion, invented card terms, sample debts, floating-point money, or amortisation library was added
+- [x] Ready for review
 
 ## Parallelization Opportunities
 

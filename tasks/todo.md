@@ -70,13 +70,13 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] PostgreSQL migration creates the card-term table with workspace, card account, rate, minimum payment, currency, and next due date
-- [ ] Matching D1 SQL exists
-- [ ] Migration tests assert order and that no sample term is inserted
+- [x] PostgreSQL migration creates the card-term table with workspace, card account, rate, minimum payment, currency, and next due date
+- [x] Matching D1 SQL exists
+- [x] Migration tests assert order and that no sample term is inserted
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/infra-db test`
+- [x] Tests pass: `pnpm --filter @monvra/infra-db test`
 
 **Dependencies:** Task 2
 
@@ -95,14 +95,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] GET returns both strategies for two outstanding LKR loans and an extra amount
-- [ ] GET does not change remaining principal, unpaid schedule rows, derived balances, cash-flow, or safe-to-spend
-- [ ] Empty books return an honest empty payoff result
-- [ ] Existing `/api/planning/loans` request shapes stay unchanged
+- [x] GET returns both strategies for two outstanding LKR loans and an extra amount
+- [x] GET does not change remaining principal, unpaid schedule rows, derived balances, cash-flow, or safe-to-spend
+- [x] Empty books return an honest empty payoff result
+- [x] Existing `/api/planning/loans` request shapes stay unchanged
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/api test`
+- [x] Tests pass: `pnpm --filter @monvra/api test`
 
 **Dependencies:** Task 3
 
@@ -120,14 +120,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Saving terms for an outstanding LKR card persists and is returned on the next GET
-- [ ] An outstanding card with missing terms fails the planner run closed
-- [ ] Terms for a non-card account are rejected
-- [ ] Saving terms writes no journal
+- [x] Saving terms for an outstanding LKR card persists and is returned on the next GET
+- [x] An outstanding card with missing terms fails the planner run closed
+- [x] Terms for a non-card account are rejected
+- [x] Saving terms writes no journal
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/api test`
+- [x] Tests pass: `pnpm --filter @monvra/api test`
 
 **Dependencies:** Task 4
 
@@ -144,15 +144,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Unauthenticated payoff returns 401
-- [ ] A password-only session returns 403
-- [ ] A viewer can GET a plan and cannot save card terms
-- [ ] One member cannot read another member's personal card terms
-- [ ] Account export includes card terms; deletion removes them
+- [x] Unauthenticated payoff returns 401
+- [x] A password-only session returns 403
+- [x] A viewer can GET a plan and cannot save card terms
+- [x] One member cannot read another member's personal card terms
+- [x] Account export includes card terms; deletion removes them
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/api test`
+- [x] Tests pass: `pnpm --filter @monvra/api test`
 
 **Dependencies:** Task 4, Task 5
 
@@ -168,10 +168,10 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: API
 
-- [ ] A planner run does not change remaining principal or derived balances
-- [ ] Card terms persist
-- [ ] Mixed-currency debts fail closed
-- [ ] Unauthenticated payoff returns 401
+- [x] A planner run does not change remaining principal or derived balances
+- [x] Card terms persist
+- [x] Mixed-currency debts fail closed
+- [x] Unauthenticated payoff returns 401
 
 ## Task 7: Offer card terms, extra amount, and both strategies on Planning
 
@@ -179,15 +179,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Planning can save card terms, enter an extra amount, and show both strategies
-- [ ] Existing loan create and payment link still work
-- [ ] Read-only Planning hides card-term saves
-- [ ] Empty books show an honest empty payoff state
+- [x] Planning can save card terms, enter an extra amount, and show both strategies
+- [x] Existing loan create and payment link still work
+- [x] Read-only Planning hides card-term saves
+- [x] Empty books show an honest empty payoff state
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/web test`
-- [ ] Manual check: keyboard can save card terms and run the planner
+- [x] Tests pass: `pnpm --filter @monvra/web test`
+- [x] Manual check: keyboard can save card terms and run the planner
 
 **Dependencies:** Task 4, Task 5
 
@@ -201,9 +201,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Surfaces
 
-- [ ] Existing loan create and payment link still work
-- [ ] Keyboard can save card terms and run the planner
-- [ ] Empty books stay empty until the user creates a real loan or posts a real card balance
+- [x] Existing loan create and payment link still work
+- [x] Keyboard can save card terms and run the planner
+- [x] Empty books stay empty until the user creates a real loan or posts a real card balance
 
 ## Task 8: Add loan-payoff e2e coverage
 
@@ -211,14 +211,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Enrolled user creates two LKR loans, stores card terms, and runs both strategies with an extra amount
-- [ ] Cash and remaining principals stay unchanged after the planner run
-- [ ] axe or equivalent runs on the Planning payoff surface
+- [x] Enrolled user creates two LKR loans, stores card terms, and runs both strategies with an extra amount
+- [x] Cash and remaining principals stay unchanged after the planner run
+- [x] axe or equivalent runs on the Planning payoff surface
 
 **Verification:**
 
-- [ ] `pnpm test:e2e`
-- [ ] Manual check: mobile viewport still reaches Planning
+- [x] `pnpm test:e2e`
+- [x] Manual check: mobile viewport still reaches Planning
 
 **Dependencies:** Task 6, Task 7
 
@@ -234,14 +234,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] README, CHANGELOG, security model, and privacy draft describe payoff planners and remaining later modules
-- [ ] Feature checklist records C4 snowball and avalanche as present only after the criteria pass
-- [ ] Docs do not claim rewritten schedules, extra posted payments, mixed-currency conversion, invented card terms, sample debts, or production deploy
+- [x] README, CHANGELOG, security model, and privacy draft describe payoff planners and remaining later modules
+- [x] Feature checklist records C4 snowball and avalanche as present only after the criteria pass
+- [x] Docs do not claim rewritten schedules, extra posted payments, mixed-currency conversion, invented card terms, sample debts, or production deploy
 
 **Verification:**
 
-- [ ] Manual check: docs do not claim rewritten schedules or invented card terms
-- [ ] Manual check: checklist still excludes bank aggregation and asset tracking
+- [x] Manual check: docs do not claim rewritten schedules or invented card terms
+- [x] Manual check: checklist still excludes bank aggregation and asset tracking
 
 **Dependencies:** Task 6, Task 8
 
@@ -261,16 +261,16 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Spec success criteria 1–14 pass
-- [ ] No rewritten schedules, extra posted-payment path, mixed-currency conversion, invented card terms, sample debts, floating-point money, or amortisation library was added
-- [ ] No Cloudflare account, deploy, or paid service was created
+- [x] Spec success criteria 1–14 pass
+- [x] No rewritten schedules, extra posted-payment path, mixed-currency conversion, invented card terms, sample debts, floating-point money, or amortisation library was added
+- [x] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
-- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [ ] `pnpm test:e2e`
-- [ ] Docker Compose payoff path
-- [ ] Manual check: `resources/` remains gitignored
+- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [x] `pnpm test:e2e`
+- [x] Docker Compose payoff path
+- [x] Manual check: `resources/` remains gitignored
 
 **Dependencies:** Task 9
 
@@ -282,6 +282,6 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Complete
 
-- [ ] All acceptance criteria met
-- [ ] Spec success criteria met
-- [ ] Ready for review
+- [x] All acceptance criteria met
+- [x] Spec success criteria met
+- [x] Ready for review
