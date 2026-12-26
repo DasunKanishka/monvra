@@ -1,6 +1,6 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { migratePostgres } from '@monvra/infra-db';
-import { Pool } from 'pg';
+import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createApp } from './app.js';
 import { createAuth } from './auth.js';
@@ -10,15 +10,30 @@ const databaseUrl =
 const secret = 'test-only-better-auth-secret-value';
 const origin = 'http://127.0.0.1:5173';
 const password = 'correct-horse-battery';
-const pool = new Pool({ connectionString: databaseUrl });
+// Authentication rate limits are shared by client address, so isolate this file
+// from other test files that reset those limits.
+const admin = new Client({ connectionString: databaseUrl });
+const databaseName = `monvra_auth_${randomUUID().replaceAll('-', '')}`;
+let pool: Pool;
+let created = false;
 
 beforeAll(async () => {
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${databaseName}`);
+  created = true;
+  const url = new URL(databaseUrl);
+  url.pathname = `/${databaseName}`;
+  pool = new Pool({ connectionString: url.toString() });
   await migratePostgres(pool);
   await pool.query('DELETE FROM "rateLimit"');
 });
 
 afterAll(async () => {
-  await pool.end();
+  await pool?.end();
+  if (created) {
+    await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
+  }
+  await admin.end();
 });
 
 function createTestApp(secureCookies = false) {
@@ -999,6 +1014,7 @@ test('registration, login, and TOTP endpoints are rate-limited', async () => {
 });
 
 test('Turnstile is skipped when keys are absent and required when configured', async () => {
+  await pool.query('DELETE FROM "rateLimit"');
   const openApp = createRateLimitedApp();
   const allowed = await signUp(
     openApp,
