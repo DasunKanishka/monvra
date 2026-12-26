@@ -102,6 +102,26 @@ test('redacts card payoff names and rates from log fields', () => {
   });
 });
 
+test('redacts scenario names and pots from log fields', () => {
+  expect(
+    redactLogFields({
+      scenarioName: 'House',
+      startPotMinor: 80_000,
+      returnBps: 400,
+      volatilityBps: 1_200,
+      inflationBps: 500,
+      action: 'planning.scenario.save',
+    }),
+  ).toEqual({
+    scenarioName: '[redacted]',
+    startPotMinor: '[redacted]',
+    returnBps: '[redacted]',
+    volatilityBps: '[redacted]',
+    inflationBps: '[redacted]',
+    action: 'planning.scenario.save',
+  });
+});
+
 test('redacts investment names, tickers, quantities, and prices from log fields', () => {
   expect(
     redactLogFields({

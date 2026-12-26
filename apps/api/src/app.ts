@@ -41,6 +41,10 @@ import { loadOwnerPlanningExport, registerPlanningRoutes } from './planning.js';
 import { registerRecurrenceRoutes } from './recurrence-detect.js';
 import { registerLoanPayoffRoutes } from './loan-payoff.js';
 import {
+  loadOwnerLongTermExport,
+  registerLongTermPlanningRoutes,
+} from './long-term-planning.js';
+import {
   loadOwnerInvestmentsExport,
   registerInvestmentsRoutes,
 } from './investments.js';
@@ -486,6 +490,7 @@ export function createApp({
       const migrations = await loadOwnerMigrationExport(database, userId);
       const budgets = await loadOwnerBudgetExport(database, userId);
       const planning = await loadOwnerPlanningExport(database, userId);
+      const longTerm = await loadOwnerLongTermExport(database, userId);
       const investments = await loadOwnerInvestmentsExport(database, userId);
       const business = await loadOwnerBusinessExport(database, userId);
       const intelligence = await loadOwnerIntelligenceExport(database, userId);
@@ -521,6 +526,11 @@ export function createApp({
             membership.workspaceId,
           )),
           ...(await loadOwnerPlanningExport(
+            database,
+            userId,
+            membership.workspaceId,
+          )),
+          ...(await loadOwnerLongTermExport(
             database,
             userId,
             membership.workspaceId,
@@ -603,6 +613,7 @@ export function createApp({
         ...migrations,
         ...budgets,
         ...planning,
+        ...longTerm,
         ...investments,
         ...business,
         ...intelligence,
@@ -755,6 +766,10 @@ export function createApp({
       requireEnrolledSession,
     });
     registerLoanPayoffRoutes(app, {
+      database,
+      requireEnrolledSession,
+    });
+    registerLongTermPlanningRoutes(app, {
       database,
       requireEnrolledSession,
     });
@@ -978,6 +993,18 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.put('/api/planning/payoff/cards/:accountId', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/planning/scenarios', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.post('/api/planning/scenarios', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.put('/api/planning/scenarios/:id', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/planning/scenarios/:id/snapshot', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.get('/api/investments/portfolios', () =>

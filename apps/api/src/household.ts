@@ -198,6 +198,7 @@ export async function reassignHouseholdActor(
     'health_score_snapshot',
     'recurrence_dismissal',
     'card_payoff_term',
+    'long_term_scenario',
   ];
   for (const table of tables) {
     await database.query(
