@@ -4,7 +4,11 @@ import { secureHeaders } from 'hono/secure-headers';
 import type { Pool } from 'pg';
 import type { MonvraAuth } from './auth.js';
 import type { AppEnv } from './env.js';
-import { pendingPostgresMigrations } from '@monvra/infra-db';
+import {
+  createPostgresFileStore,
+  expirePendingFiles,
+  pendingPostgresMigrations,
+} from '@monvra/infra-db';
 import { jsonError } from './errors.js';
 import { readBackupStatus } from './backup-status.js';
 import {
@@ -99,7 +103,10 @@ export function createApp({
 }: CreateAppOptions) {
   const allowLoopbackHttp = env.MONVRA_ENV !== 'production';
   const app = new Hono();
-  const fileStore = files ?? createMemoryFileStore();
+  const fileStore: FileStore =
+    env.MONVRA_ENV === 'production' && database
+      ? createPostgresFileStore(database)
+      : (files ?? createMemoryFileStore());
 
   app.use(
     '*',
@@ -745,6 +752,19 @@ export function createApp({
           400,
         );
       }
+      const accountFiles = database
+        ? (
+            await database.query<{ key: string }>(
+              `SELECT 'imports/' || "workspaceId" || '/' || id AS key
+                 FROM import_batch
+                WHERE "userId" = $1 AND "workspaceId" IS NOT NULL
+               UNION ALL
+               SELECT 'migrations/' || "workspaceId" || '/' || id AS key
+                 FROM migration_batch WHERE "userId" = $1`,
+              [result.session.user.id],
+            )
+          ).rows
+        : [];
       if (database) {
         if (await ownerHasHouseholdMembers(database, result.session.user.id)) {
           return jsonError(
@@ -787,6 +807,9 @@ export function createApp({
         result.session.user.id,
         migrationBatchIds,
       );
+      for (const file of accountFiles) {
+        await fileStore.delete(file.key);
+      }
       return deleted;
     });
 
@@ -841,15 +864,25 @@ export function createApp({
       requireEnrolledSession,
       allowLoopbackHttp,
     });
+    const requireImportSession: typeof requireEnrolledSession = async (
+      headers,
+    ) => {
+      const result = await requireEnrolledSession(headers);
+      if (!('error' in result) && database) {
+        await expirePendingFiles(database);
+        await fileStore.cleanupExpired?.();
+      }
+      return result;
+    };
     registerImportRoutes(app, {
       database,
       files: fileStore,
-      requireEnrolledSession,
+      requireEnrolledSession: requireImportSession,
     });
     registerMigrationRoutes(app, {
       database,
       files: fileStore,
-      requireEnrolledSession,
+      requireEnrolledSession: requireImportSession,
     });
     registerBudgetRoutes(app, {
       database,

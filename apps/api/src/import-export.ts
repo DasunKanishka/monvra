@@ -711,6 +711,17 @@ export function registerImportRoutes(
     const client = await database.connect();
     try {
       await client.query('BEGIN');
+      const locked = await client.query<{ status: string; expired: boolean }>(
+        `SELECT status,
+                "createdAt" < CURRENT_TIMESTAMP - interval '168 hours' AS expired
+           FROM "import_batch"
+          WHERE id = $1 AND "workspaceId" = $2
+          FOR UPDATE`,
+        [batchId, workspaceId],
+      );
+      if (locked.rows[0]?.status !== 'preview' || locked.rows[0].expired) {
+        throw new Error('Import preview is unavailable');
+      }
       const posted = await postedFingerprints(
         database,
         workspaceId,
@@ -1036,10 +1047,14 @@ export function registerImportRoutes(
     if (batch.rows[0].status !== 'preview') {
       return jsonError('invalid_import', 'Import discard is invalid', 400);
     }
-    await database.query(
-      `UPDATE "import_batch" SET status = 'discarded' WHERE id = $1 AND "workspaceId" = $2`,
+    const discarded = await database.query(
+      `UPDATE "import_batch" SET status = 'discarded'
+        WHERE id = $1 AND "workspaceId" = $2 AND status = 'preview'`,
       [batchId, workspaceId],
     );
+    if (discarded.rowCount !== 1) {
+      return jsonError('invalid_import', 'Import discard is invalid', 400);
+    }
     await files.delete(statementKey(workspaceId, batchId));
     const payload = await serializeBatch(
       database,

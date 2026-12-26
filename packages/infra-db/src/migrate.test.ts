@@ -50,7 +50,8 @@ function sqlBeforeLedger(
         migration.id !== '0017_recurrence_detect' &&
         migration.id !== '0018_loan_payoff' &&
         migration.id !== '0019_long_term_planning' &&
-        migration.id !== '0020_backup_status',
+        migration.id !== '0020_backup_status' &&
+        migration.id !== '0021_temporary_files',
     )
     .map((migration) => migration.sql)
     .join('\n');
@@ -496,6 +497,7 @@ test('applies pending migrations once', async () => {
     '0018_loan_payoff',
     '0019_long_term_planning',
     '0020_backup_status',
+    '0021_temporary_files',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
@@ -552,6 +554,7 @@ test('applies pending migrations once', async () => {
     '0018_loan_payoff',
     '0019_long_term_planning',
     '0020_backup_status',
+    '0021_temporary_files',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');

@@ -93,7 +93,7 @@ Detailed tasks are recorded in `tasks/todo.md`.
 
 ### Phase 4: Cloud runtimes
 
-- [ ] Task 11: Store pending production imports in PostgreSQL and expire abandoned files
+- [x] Task 11: Store pending production imports in PostgreSQL and expire abandoned files
 - [ ] Task 12: Build and run the production container serving the web app and API
 - [ ] Task 13: Connect Cloudflare Workers to PostgreSQL, authentication, and financial routes
 - [ ] Task 14: Verify or document Cloudflare support for imports, reports, and webhooks

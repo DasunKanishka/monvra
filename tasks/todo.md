@@ -317,16 +317,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] An additive migration stores temporary files in a private PostgreSQL table used by production on both runtimes
-- [ ] Existing local pending files are copied and verified before originals are removed
-- [ ] Commit, discard, and account deletion remove temporary files
-- [ ] Pending files older than 7 days are removed, and expired previews cannot be committed partially
-- [ ] Local development can continue using filesystem storage
+- [x] An additive migration stores temporary files in a private PostgreSQL table used by production on both runtimes
+- [x] Existing local pending files are copied and verified before originals are removed
+- [x] Commit, discard, and account deletion remove temporary files
+- [x] Pending files older than 7 days are removed, and expired previews cannot be committed partially
+- [x] Local development can continue using filesystem storage
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/app.import.test.ts apps/api/src/app.migration.test.ts packages/infra-db/src/temporary-files.test.ts`
-- [ ] Restart an isolated production API with a pending import and confirm the import can still be committed
+- [x] `pnpm exec vitest run apps/api/src/app.import.test.ts apps/api/src/app.migration.test.ts packages/infra-db/src/temporary-files.test.ts`
+- [x] Restart an isolated production API with a pending import and confirm the import can still be committed
 
 **Dependencies:** Task 9
 

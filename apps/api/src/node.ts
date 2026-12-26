@@ -1,7 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import {
+  createPostgresFileStore,
   createPostgresPersistence,
+  expirePendingFiles,
   migratePostgres,
   pendingPostgresMigrations,
 } from '@monvra/infra-db';
@@ -11,6 +13,10 @@ import { createApp } from './app.js';
 import { createAuth } from './auth.js';
 import { parseEnv } from './env.js';
 import { loadLocalEnvFiles } from './load-env.js';
+import {
+  localFilesDirectory,
+  removeExpiredLocalFiles,
+} from './legacy-files.js';
 import { logInfo } from './log.js';
 
 loadLocalEnvFiles(
@@ -67,16 +73,45 @@ const app = pool
       }),
       database: pool,
       requireCurrentMigrations: env.MONVRA_ENV === 'production',
-      files: createFilesystemStore(
-        process.env.MONVRA_FILES_DIR ??
-          fileURLToPath(new URL('../../../data', import.meta.url)),
-      ),
+      files:
+        env.MONVRA_ENV === 'production'
+          ? createPostgresFileStore(pool)
+          : {
+              ...createFilesystemStore(localFilesDirectory(process.env)),
+              cleanupExpired: () =>
+                removeExpiredLocalFiles(pool, localFilesDirectory(process.env)),
+            },
       turnstileSiteKey: env.TURNSTILE_SITE_KEY,
     })
   : createApp({
       env,
       persistence,
     });
+
+if (pool) {
+  const database = pool;
+  const cleanup = async () => {
+    try {
+      if (
+        env.MONVRA_ENV === 'production' &&
+        (await pendingPostgresMigrations(database)).length > 0
+      ) {
+        return;
+      }
+      await expirePendingFiles(database);
+      if (env.MONVRA_ENV !== 'production') {
+        await removeExpiredLocalFiles(
+          database,
+          localFilesDirectory(process.env),
+        );
+      }
+    } catch {
+      console.error('Could not remove expired temporary files.');
+    }
+  };
+  void cleanup();
+  setInterval(() => void cleanup(), 60 * 60 * 1000).unref();
+}
 
 serve({ fetch: app.fetch, port: env.PORT }, () => {
   logInfo('api listening', { port: env.PORT, env: env.MONVRA_ENV });

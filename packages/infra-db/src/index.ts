@@ -1,5 +1,9 @@
 export { createD1Persistence } from './d1.js';
 export {
+  createPostgresFileStore,
+  expirePendingFiles,
+} from './temporary-files.js';
+export {
   applyMigrations,
   D1_MIGRATIONS,
   FOUNDATION_MIGRATIONS,

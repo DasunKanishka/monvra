@@ -682,7 +682,6 @@ export function registerMigrationRoutes(
 
     const batchId = crypto.randomUUID();
     const stored = JSON.stringify(parsed.data);
-    await files.put(migrationKey(access.access.workspaceId, batchId), stored);
     await database.query(
       `INSERT INTO "migration_batch"
         (id, "userId", "workspaceId", source, "fileHash", status)
@@ -695,6 +694,7 @@ export function registerMigrationRoutes(
         await sha256Hex(stored),
       ],
     );
+    await files.put(migrationKey(access.access.workspaceId, batchId), stored);
     for (const item of draft.report) {
       await database.query(
         `INSERT INTO "migration_report_item"
@@ -783,6 +783,17 @@ export function registerMigrationRoutes(
     const client = await database.connect();
     try {
       await client.query('BEGIN');
+      const locked = await client.query<{ status: string; expired: boolean }>(
+        `SELECT status,
+                "createdAt" < CURRENT_TIMESTAMP - interval '168 hours' AS expired
+           FROM "migration_batch"
+          WHERE id = $1 AND "workspaceId" = $2
+          FOR UPDATE`,
+        [batchId, access.access.workspaceId],
+      );
+      if (locked.rows[0]?.status !== 'preview' || locked.rows[0].expired) {
+        throw new Error('Migration preview is unavailable');
+      }
       await commitDraft(client, {
         userId: access.access.userId,
         workspaceId: access.access.workspaceId,
@@ -844,10 +855,14 @@ export function registerMigrationRoutes(
     if (batch.rows[0].status !== 'preview') {
       return jsonError('invalid_import', 'Migration is invalid', 400);
     }
-    await database.query(
-      `UPDATE "migration_batch" SET status = 'discarded' WHERE id = $1`,
+    const discarded = await database.query(
+      `UPDATE "migration_batch" SET status = 'discarded'
+        WHERE id = $1 AND status = 'preview'`,
       [batchId],
     );
+    if (discarded.rowCount !== 1) {
+      return jsonError('invalid_import', 'Migration is invalid', 400);
+    }
     await files.delete(migrationKey(access.access.workspaceId, batchId));
     logInfo('import.migration.discard', { discarded: true });
     return c.json({ id: batchId, status: 'discarded' as const });

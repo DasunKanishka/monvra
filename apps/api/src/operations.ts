@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  expirePendingFiles,
   migratePostgres,
   pendingPostgresMigrations,
   POSTGRES_MIGRATIONS,
@@ -20,6 +21,11 @@ import {
 } from './backup.js';
 import { createBackupStorage, StorageError } from './backup-storage.js';
 import { readBackupStatus, recordBackupOutcome } from './backup-status.js';
+import {
+  copyLegacyFiles,
+  localFilesDirectory,
+  removeCopiedLegacyFiles,
+} from './legacy-files.js';
 import { loadLocalEnvFiles } from './load-env.js';
 import { restoreBackup } from './restore.js';
 
@@ -107,7 +113,13 @@ export function runScheduledBackup(
   env: NodeJS.ProcessEnv,
   now = new Date(),
 ): Promise<BackupResult | null> {
-  return withBackupLock(env, async () => {
+  return withBackupLock(env, async (client) => {
+    const temporary = await client.query<{ name: string | null }>(
+      "SELECT to_regclass('temporary_files') AS name",
+    );
+    if (temporary.rows[0]?.name) {
+      await expirePendingFiles(client);
+    }
     const today = now.toISOString().slice(0, 10).replaceAll('-', '');
     const files = await createBackupStorage(env).list();
     const exists = files.some((file) => {
@@ -143,7 +155,10 @@ export function upgradeDatabase(
         );
       }
     }
-    if (pending.length === 0) return { migrated: 0, backup: null };
+    if (pending.length === 0) {
+      await transferLegacyFiles(env, client);
+      return { migrated: 0, backup: null };
+    }
 
     const existing = await client.query<{ occupied: boolean }>(`
       SELECT EXISTS (
@@ -164,8 +179,39 @@ export function upgradeDatabase(
       await recordBackupOutcome(operatorDatabaseUrl(env), 'success');
       await applyRetention(env, backup);
     }
-    return { migrated: pending.length, backup: backup?.name ?? null };
+    const transferred = await transferLegacyFiles(env, client);
+    return {
+      migrated: pending.length,
+      backup: transferred ?? backup?.name ?? null,
+    };
   });
+}
+
+async function transferLegacyFiles(
+  env: NodeJS.ProcessEnv,
+  client: pg.Client,
+): Promise<string | null> {
+  if (env.MONVRA_ENV !== 'production') return null;
+  const root = localFilesDirectory(env);
+  try {
+    const copied = await copyLegacyFiles(client, root);
+    if (copied.length === 0) return null;
+    // Preserve the transferred files in a database backup before removing originals.
+    const backup = await createBackup(env, {
+      kind: 'pre-upgrade',
+      locked: true,
+    });
+    await removeCopiedLegacyFiles(client, root, copied);
+    await applyRetention(env, backup);
+    return backup.name;
+  } catch (error) {
+    if (error instanceof BackupError || error instanceof StorageError) {
+      throw error;
+    }
+    throw new BackupError(
+      'Could not transfer local pending files to PostgreSQL. Check the file storage and retry the upgrade.',
+    );
+  }
 }
 
 async function schedule(env: NodeJS.ProcessEnv): Promise<void> {
