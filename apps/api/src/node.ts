@@ -45,6 +45,7 @@ const app = pool
         baseURL: env.BETTER_AUTH_URL ?? `http://127.0.0.1:${env.PORT}`,
         secureCookies: env.MONVRA_ENV === 'production',
         production: env.MONVRA_ENV === 'production',
+        ownerEmail: env.MONVRA_OWNER_EMAIL,
         turnstileSecret: env.TURNSTILE_SECRET_KEY,
       }),
       database: pool,

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useAccessPolicy } from '../auth/access-policy';
 import { Button } from '../ui/button';
 import { EmptyState } from '../ui/empty-state';
 import { Input } from '../ui/input';
@@ -85,6 +86,7 @@ export function HouseholdPanel({
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const privatePilot = useAccessPolicy()?.privatePilot === true;
 
   const selected = workspaces?.find((row) => row.id === selectedWorkspaceId);
   const householdSelected = selected?.kind === 'household';
@@ -414,8 +416,9 @@ export function HouseholdPanel({
       <div>
         <h2 className="font-serif text-3xl text-ink">Household</h2>
         <p className="mt-2 max-w-2xl text-muted">
-          Personal books stay private. A new household starts empty. Invite
-          someone with a copied token. Monvra does not send invite email.
+          {privatePilot
+            ? 'Personal books stay private. Invitations are unavailable in this private pilot.'
+            : 'Personal books stay private. A new household starts empty. Invite someone with a copied token. Monvra does not send invite email.'}
         </p>
       </div>
       {error ? (
@@ -463,20 +466,22 @@ export function HouseholdPanel({
           Create household
         </Button>
       </form>
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => void acceptInvitation(event)}
-      >
-        <Input
-          id="accept-token"
-          label="Invitation token"
-          value={acceptToken}
-          onChange={(event) => setAcceptToken(event.target.value)}
-        />
-        <Button type="submit" disabled={pending || acceptToken.trim() === ''}>
-          Accept invitation
-        </Button>
-      </form>
+      {!privatePilot ? (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => void acceptInvitation(event)}
+        >
+          <Input
+            id="accept-token"
+            label="Invitation token"
+            value={acceptToken}
+            onChange={(event) => setAcceptToken(event.target.value)}
+          />
+          <Button type="submit" disabled={pending || acceptToken.trim() === ''}>
+            Accept invitation
+          </Button>
+        </form>
+      ) : null}
       {!householdSelected ? (
         <EmptyState
           title="Personal workspace"
@@ -529,7 +534,7 @@ export function HouseholdPanel({
                     >
                       Remove {member.email}
                     </Button>
-                    {detail.role === 'owner' ? (
+                    {!privatePilot && detail.role === 'owner' ? (
                       <Button
                         variant="outline"
                         onClick={() => void transferOwnership(member)}
@@ -550,7 +555,7 @@ export function HouseholdPanel({
               {detail.role === 'owner' ? 'Delete household' : 'Leave household'}
             </Button>
           ) : null}
-          {canManage(detail.role) ? (
+          {!privatePilot && canManage(detail.role) ? (
             <form
               className="flex flex-col gap-3"
               onSubmit={(event) => void inviteMember(event)}

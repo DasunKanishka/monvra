@@ -68,13 +68,13 @@ Detailed tasks are recorded in `tasks/todo.md`.
 ### Phase 2: Production access
 
 - [x] Task 3: Validate production configuration and configure authentication origins and passkeys
-- [ ] Task 4: Restrict production registration and household invitations to the owner-only pilot
+- [x] Task 4: Restrict production registration and household invitations to the owner-only pilot
 
 ### Checkpoint: Production access
 
-- [ ] Unsafe production configuration fails closed
-- [ ] Only the configured owner can register in production
-- [ ] Existing development sign-in and household tests pass
+- [x] Unsafe production configuration fails closed
+- [x] Only the configured owner can register in production
+- [x] Existing development sign-in and household tests pass
 
 ### Phase 3: Backup and recovery
 

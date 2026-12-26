@@ -60,7 +60,11 @@ import {
   reassignHouseholdActor,
   registerHouseholdRoutes,
 } from './household.js';
-import { requireApiKeyActor } from './api-key-auth.js';
+import {
+  hashApiKey,
+  readBearerToken,
+  requireApiKeyActor,
+} from './api-key-auth.js';
 import {
   loadDeveloperPlatformExport,
   registerDeveloperPlatformRoutes,
@@ -73,7 +77,7 @@ import { dispatchLedgerWebhooks } from './webhooks.js';
 type AuthInstance = MonvraAuth;
 
 type CreateAppOptions = {
-  env: Pick<AppEnv, 'MONVRA_ENV'>;
+  env: Pick<AppEnv, 'MONVRA_ENV'> & Partial<Pick<AppEnv, 'MONVRA_OWNER_EMAIL'>>;
   persistence: PersistencePort;
   auth?: AuthInstance | undefined;
   database?: Pool | undefined;
@@ -104,9 +108,53 @@ export function createApp({
     }),
   );
 
+  if (env.MONVRA_ENV === 'production') {
+    app.use('/api/v1/*', async (c, next) => {
+      const authorization = c.req.header('authorization');
+      if (authorization) {
+        const token = readBearerToken(c.req.raw.headers);
+        if (token && database) {
+          const owner = env.MONVRA_OWNER_EMAIL?.trim().toLowerCase();
+          const result = await database.query<{ email: string }>(
+            `SELECT u.email FROM "api_key" k
+             JOIN "user" u ON u.id = k."ownerUserId"
+             WHERE k."keyHash" = $1 AND k."revokedAt" IS NULL`,
+            [hashApiKey(token)],
+          );
+          const email = result.rows[0]?.email.toLowerCase();
+          if (email && (!owner || email !== owner)) {
+            return jsonError(
+              'forbidden',
+              'This private pilot is limited to its owner',
+              403,
+            );
+          }
+        }
+      }
+      await next();
+    });
+  }
+
   app.get('/api/bot-protection', (c) =>
     c.json({ turnstileSiteKey: turnstileSiteKey ?? null }),
   );
+
+  app.get('/api/access-policy', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    if (env.MONVRA_ENV !== 'production') {
+      return c.json({ privatePilot: false, registrationAvailable: true });
+    }
+    let registrationAvailable = false;
+    if (database) {
+      try {
+        const users = await database.query('SELECT 1 FROM "user" LIMIT 1');
+        registrationAvailable = users.rowCount === 0;
+      } catch {
+        registrationAvailable = false;
+      }
+    }
+    return c.json({ privatePilot: true, registrationAvailable });
+  });
 
   app.get('/health', async (c) => {
     const persistenceHealth = await persistence.health();
@@ -792,6 +840,7 @@ export function createApp({
     registerHouseholdRoutes(app, {
       database,
       requireEnrolledSession,
+      production: env.MONVRA_ENV === 'production',
     });
   } else {
     app.get('/api/workspace', () =>

@@ -103,16 +103,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Every account-creation path allows only the configured owner email, and concurrent registration attempts create at most one production user
-- [ ] Production refuses household invitation creation, acceptance, and any other addition of a different member
-- [ ] A restored owner account can still sign in
-- [ ] The UI explains that registration and invitations are unavailable
-- [ ] Development and existing household tests retain their current behaviour
+- [x] Every account-creation path allows only the configured owner email, and concurrent registration attempts create at most one production user
+- [x] Production refuses household invitation creation, acceptance, and any other addition of a different member
+- [x] A restored owner account can still sign in
+- [x] The UI explains that registration and invitations are unavailable
+- [x] Development and existing household tests retain their current behaviour
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/app.auth.test.ts apps/api/src/app.household.test.ts apps/api/src/app.production-access.test.ts`
-- [ ] Check registration and Household screens in the browser
+- [x] `pnpm exec vitest run apps/api/src/app.auth.test.ts apps/api/src/app.household.test.ts apps/api/src/app.production-access.test.ts`
+- [x] Check registration and Household screens in the browser
 
 **Dependencies:** Task 3
 
@@ -128,9 +128,9 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 ## Checkpoint: Production access
 
-- [ ] Unsafe production configuration fails closed
-- [ ] Only the configured owner can register in production
-- [ ] Existing development sign-in and household tests pass
+- [x] Unsafe production configuration fails closed
+- [x] Only the configured owner can register in production
+- [x] Existing development sign-in and household tests pass
 
 ## Task 5: Make PostgreSQL migrations transactional and hold migration locks on one connection
 

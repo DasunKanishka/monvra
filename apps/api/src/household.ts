@@ -219,9 +219,28 @@ export function registerHouseholdRoutes(
   options: {
     database?: Pool | undefined;
     requireEnrolledSession: SessionGate;
+    production?: boolean | undefined;
   },
 ): void {
   const { database, requireEnrolledSession } = options;
+
+  if (options.production) {
+    for (const path of [
+      '/api/households/:id/invitations',
+      '/api/households/invitations/accept',
+      '/api/households/:id/transfer',
+    ]) {
+      app.post(path, async (c) => {
+        const gated = await gate(c.req.raw.headers);
+        if ('error' in gated) return gated.error;
+        return jsonError(
+          'private_pilot',
+          'Invitations and adding members are unavailable in this private pilot.',
+          403,
+        );
+      });
+    }
+  }
 
   async function gate(headers: Headers) {
     const result = await requireEnrolledSession(headers);

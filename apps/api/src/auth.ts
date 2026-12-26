@@ -19,6 +19,7 @@ type CreateAuthOptions = {
   rateLimit?: boolean | undefined;
   turnstileSecret?: string | undefined;
   production?: boolean | undefined;
+  ownerEmail?: string | undefined;
 };
 
 const passkeyManagementPaths = new Set([
@@ -49,6 +50,7 @@ export type MonvraAuth = {
     getSession: (input: { headers: Headers }) => Promise<{
       user: {
         id: string;
+        email?: string | null;
         name?: string | null;
         twoFactorEnabled?: boolean | null;
         locale?: string | null;
@@ -81,11 +83,17 @@ export function createAuth({
   rateLimit = true,
   turnstileSecret,
   production = false,
+  ownerEmail,
 }: CreateAuthOptions): MonvraAuth {
   const publicUrl = production && baseURL ? new URL(baseURL) : null;
   if (production && (!publicUrl || publicUrl.protocol !== 'https:')) {
     throw new Error('Invalid environment: BETTER_AUTH_URL');
   }
+  const owner = ownerEmail?.trim().toLowerCase();
+  const isOwner = (email: unknown) =>
+    Boolean(owner) &&
+    typeof email === 'string' &&
+    email.trim().toLowerCase() === owner;
   const auth = betterAuth({
     appName: 'Monvra',
     database,
@@ -133,14 +141,70 @@ export function createAuth({
       },
     },
     databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            if (!production) return;
+            // The unique email constraint serialises concurrent owner sign-ups.
+            if (!database || !isOwner(user.email)) {
+              throw new APIError('FORBIDDEN', {
+                message: 'Registration is unavailable in this private pilot',
+              });
+            }
+            const existing = await database.query(
+              'SELECT 1 FROM "user" LIMIT 1',
+            );
+            if (existing.rowCount) {
+              throw new APIError('FORBIDDEN', {
+                message: 'Registration is unavailable in this private pilot',
+              });
+            }
+            return { data: { ...user, email: owner! } };
+          },
+        },
+        update: {
+          before: async (user) => {
+            if (
+              production &&
+              'email' in user &&
+              user.email !== undefined &&
+              !isOwner(user.email)
+            ) {
+              throw new APIError('FORBIDDEN', {
+                message: 'Changing the owner email is unavailable',
+              });
+            }
+          },
+        },
+      },
       session: {
         create: {
-          before: async (session) => ({
-            data: {
-              ...session,
-              twoFactorVerified: false,
-            },
-          }),
+          before: async (session, context) => {
+            if (production) {
+              // Registration creates its session in the same transaction as the user.
+              const user = context
+                ? await context.context.internalAdapter.findUserById(
+                    session.userId,
+                  )
+                : (
+                    await database?.query<{ email: string }>(
+                      'SELECT email FROM "user" WHERE id = $1',
+                      [session.userId],
+                    )
+                  )?.rows[0];
+              if (!isOwner(user?.email)) {
+                throw new APIError('FORBIDDEN', {
+                  message: 'This private pilot is limited to its owner',
+                });
+              }
+            }
+            return {
+              data: {
+                ...session,
+                twoFactorVerified: false,
+              },
+            };
+          },
         },
       },
     },
@@ -254,8 +318,16 @@ export function createAuth({
     ],
   }) as unknown as MonvraAuth;
   if (!publicUrl) return auth;
+  const getSession: MonvraAuth['api']['getSession'] = async (input) => {
+    const session = await auth.api.getSession(input);
+    return session && isOwner(session.user.email) ? session : null;
+  };
   return {
-    api: auth.api,
+    api: {
+      getSession,
+      listSessions: (input) => auth.api.listSessions(input),
+      revokeSession: (input) => auth.api.revokeSession(input),
+    },
     handler: async (request: Request) => {
       const origin = request.headers.get('origin');
       if (
@@ -268,6 +340,16 @@ export function createAuth({
           'Request origin is not allowed',
           403,
         );
+      }
+      if (request.headers.has('cookie')) {
+        const session = await auth.api.getSession({ headers: request.headers });
+        if (session && !isOwner(session.user.email)) {
+          return jsonError(
+            'forbidden',
+            'This private pilot is limited to its owner',
+            403,
+          );
+        }
       }
       return auth.handler(request);
     },

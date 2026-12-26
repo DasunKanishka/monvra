@@ -446,3 +446,46 @@ test('switching back to personal ignores a late household load', async () => {
     screen.queryByRole('button', { name: 'Create invitation' }),
   ).not.toBeInTheDocument();
 });
+
+test('private pilot explains that household invitations are unavailable', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo) => {
+      const url = String(input);
+      if (url === '/api/access-policy') {
+        return jsonResponse({
+          privatePilot: true,
+          registrationAvailable: false,
+        });
+      }
+      if (url === '/api/workspaces') {
+        return jsonResponse({ workspaces: [personal, household] });
+      }
+      if (url === '/api/households/household-1') {
+        return jsonResponse({
+          ...household,
+          members: [],
+          invitations: [],
+        });
+      }
+      return jsonResponse({}, false);
+    }),
+  );
+  render(
+    <HouseholdPanel
+      selectedWorkspaceId={household.id}
+      onSelectWorkspace={vi.fn()}
+    />,
+  );
+  expect(
+    await screen.findByText(
+      /Invitations are unavailable in this private pilot/,
+    ),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Accept invitation' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Create invitation' }),
+  ).not.toBeInTheDocument();
+});

@@ -1068,6 +1068,7 @@ test('Turnstile is skipped when keys are absent and required when configured', a
 
 test('production authentication and passkeys use only the configured HTTPS origin', async () => {
   const publicOrigin = 'https://money.example.com';
+  const email = `production-origin-${Date.now()}@example.com`;
   const auth = createAuth({
     database: pool,
     secret,
@@ -1075,6 +1076,7 @@ test('production authentication and passkeys use only the configured HTTPS origi
     secureCookies: true,
     rateLimit: false,
     production: true,
+    ownerEmail: email,
   });
   const request = (
     path: string,
@@ -1093,9 +1095,21 @@ test('production authentication and passkeys use only the configured HTTPS origi
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
     );
-  const email = `production-origin-${Date.now()}@example.com`;
-  const registered = await request('/sign-up/email', publicOrigin, {
-    name: 'Owner',
+  const development = createAuth({
+    database: pool,
+    secret,
+    baseURL: 'http://127.0.0.1:8787',
+    rateLimit: false,
+  });
+  const created = await development.handler(
+    new Request('http://127.0.0.1:8787/api/auth/sign-up/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin },
+      body: JSON.stringify({ name: 'Owner', email, password }),
+    }),
+  );
+  expect(created.status).toBe(200);
+  const registered = await request('/sign-in/email', publicOrigin, {
     email,
     password,
   });
