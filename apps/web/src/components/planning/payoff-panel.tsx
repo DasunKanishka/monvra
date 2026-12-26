@@ -101,6 +101,11 @@ export function PayoffPanel({
 
   useEffect(() => {
     void load();
+    const refresh = () => {
+      void load();
+    };
+    window.addEventListener('monvra:ledger-changed', refresh);
+    return () => window.removeEventListener('monvra:ledger-changed', refresh);
   }, [refreshKey]);
 
   async function onSaveTerms(
