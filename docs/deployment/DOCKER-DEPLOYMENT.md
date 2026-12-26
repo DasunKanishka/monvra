@@ -31,9 +31,11 @@ Those database credentials are local development defaults from `docker-compose.y
 
 Foundation migrations create `schema_migrations`. Identity migrations add Better Auth tables. FX migrations add the catalogue, rates, and snapshots. Ledger migrations add owner-scoped books and insert no sample data. Budgeting migrations add periods, envelopes, allocations, tags, and watchlists and insert no sample budgets. Planning migrations add owner-scoped bills, occurrences, goals, contributions, loans, and loan payments and insert no sample schedules. Investments migrations add owner-scoped portfolios, securities, prices, lots, and benchmark series and insert no sample holdings. Business migrations add owner-scoped profiles, account links, clients, invoices, mileage, and tax-rate tables and insert no sample clients. Intelligence migrations add owner-scoped merchants, aliases, rules, merchant links, category corrections, and health-score snapshots and insert no sample merchants or rules. Spreadsheet-import migrations allow `xls` and `xlsx` parser values and insert no sample batches. Third-party-migration migrations add migration batch and report tables and insert no sample batches. Recurrence-detect migrations add workspace-scoped dismissals and insert no sample dismissals. Loan-payoff migrations add workspace-scoped card payoff terms and insert no sample terms.
 
-This is not a production hardening guide. Backup and restore notes are in `docs/deployment/BACKUP-AND-RECOVERY.md`. Tested recovery belongs to `hardening`.
+Use the production container below for the private pilot. Encrypted backup and restore instructions are in [backup and recovery](BACKUP-AND-RECOVERY.md).
 
 ## Production container
+
+The production image serves the built web app, PWA assets, API, and health endpoints from one origin. It runs as a non-root user with a read-only root filesystem.
 
 Create a private `.env.production` file with `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `MONVRA_BACKUP_KEY`, `BETTER_AUTH_URL`, and `MONVRA_OWNER_EMAIL`. Generate each secret separately with `openssl rand -hex 32`. Set `BETTER_AUTH_URL` to the public HTTPS origin served by a TLS reverse proxy forwarding to `127.0.0.1:8787`.
 
@@ -43,7 +45,69 @@ docker compose --env-file .env.production -f docker-compose.production.yml run -
 docker compose --env-file .env.production -f docker-compose.production.yml up -d
 ```
 
+Set `.env.production` to mode `600`. Save `BETTER_AUTH_SECRET` and `MONVRA_BACKUP_KEY` in a password manager separately from backups. `MONVRA_PORT` optionally changes the published loopback port from 8787.
+
+`/health` reports liveness. `/health/ready` returns 503 if PostgreSQL is unavailable or migrations are pending. Register with `MONVRA_OWNER_EMAIL` and enroll TOTP immediately. Production refuses other registrations and household invitations until legal review.
+
 The application and backup services use the same image. PostgreSQL and encrypted backups persist in named volumes. Only the application port is published, on loopback.
+
+## HTTPS and free hostnames
+
+Point a hostname to the Docker host and open ports 80 and 443. A free dynamic DNS hostname, such as one from [Duck DNS](https://www.duckdns.org/), avoids buying a domain. Render and Cloudflare also provide free hostnames; see [cloud deployment](CLOUD-DEPLOYMENT.md).
+
+Install Caddy on the Docker host and create a `Caddyfile`:
+
+```caddyfile
+monvra.example.duckdns.org {
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+Caddy obtains and renews HTTPS certificates automatically. Validate and reload the configuration on the host:
+
+```bash
+caddy validate --config /etc/caddy/Caddyfile
+caddy reload --config /etc/caddy/Caddyfile
+```
+
+Set `BETTER_AUTH_URL` to the same HTTPS origin. Keep PostgreSQL unpublished. If Caddy connects through the Docker bridge, the container sees the bridge gateway address. To use forwarded client addresses for rate limiting, set `MONVRA_TRUSTED_PROXIES` to only the address or narrow CIDR from which that proxy connects, by adding it to the `app` environment in a Compose override. Leave it unset if the proxy address is unknown; Monvra then ignores forwarded headers and clients behind the proxy share the proxy's rate-limit address.
+
+## Upgrades and rollback
+
+Record the current Git commit and retain the current image before upgrading:
+
+```bash
+docker tag monvra:production monvra:previous
+docker compose --env-file .env.production -f docker-compose.production.yml \
+  exec -T app node apps/api/dist/operations.js backup
+```
+
+Stop application writes, build the new version, run its upgrade command, and start it:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml stop app backup
+docker compose --env-file .env.production -f docker-compose.production.yml build
+docker compose --env-file .env.production -f docker-compose.production.yml \
+  run --rm app node apps/api/dist/operations.js upgrade
+docker compose --env-file .env.production -f docker-compose.production.yml up -d
+```
+
+With separate roles, use the migration-role upgrade command below and include the roles override in all service commands. If pending migrations exist, the upgrade creates and verifies another encrypted backup before changing the database. A failed backup stops the upgrade.
+
+To roll back, stop the application and backup services. If the previous application is compatible with the current database schema, restore the previous image tag and start it without rebuilding:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml stop app backup
+docker tag monvra:previous monvra:production
+```
+
+Check out the previous version in a separate working directory, or otherwise ensure the Compose files match that version. Then start it:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml up -d --no-build
+```
+
+If the schema is incompatible, use the previous version to restore its pre-upgrade backup into a separate empty database. Reapply any later account deletions and switch both services to the restored database as described in [backup and recovery](BACKUP-AND-RECOVERY.md). Preserve the newer database until the owner has recovered any transactions entered after that backup. Do not use `docker compose down -v` during an upgrade or rollback; it deletes the named volumes.
 
 ## Separate database roles
 

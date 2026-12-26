@@ -11,7 +11,8 @@ Current assets include account credentials, session cookies, TOTP secrets, backu
 - Browser to web app
 - Web app to same-origin `/api` and `GET /health`
 - Node API to PostgreSQL
-- Worker to D1, after a future authorised deploy
+- Cloudflare Worker to PostgreSQL, after a future authorised deploy
+- Operator backup commands to local backup storage or an optional private S3-compatible bucket
 - Local env files and process environment
 - Optional Cloudflare Turnstile, only when keys are configured
 
@@ -49,9 +50,24 @@ Current assets include account credentials, session cookies, TOTP secrets, backu
 - Passwords stay on Better Auth `scrypt`. Workers Free allows 10 ms CPU per request. This module does not weaken hashing to fit that cap. Docker and local Node remain the dogfood runtime if a Worker cannot verify `scrypt` honestly.
 - PDF and XLSX reports are generated locally in memory and are not stored. Only enrolled members of the selected workspace, including viewers, can download them. Account, category, and tag names resolve only within that workspace. Responses use `Cache-Control: no-store`, and the browser releases temporary object URLs. Downloads add no audit record. Spreadsheet names are plain text cells. PDF and XLSX requests are limited to 3,660 inclusive days.
 
+## Production controls
+
+- Production requires a valid database URL, authentication secret, HTTPS public origin, and owner email. Remote PostgreSQL connections verify TLS. Trusted origins and passkeys use the configured public origin.
+- Production registration allows only the configured owner and one user. Household invitations and adding other members are refused until legal review.
+- A route-inventory test classifies every API route as public or protected. Financial routes enforce enrolled sessions, workspace membership, and write roles.
+- Production web and API responses include CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and Permissions-Policy. API responses containing account or financial data use `Cache-Control: no-store`.
+- Cookie-authenticated state changes from foreign origins are rejected. Bearer-authenticated `/api/v1` requests remain supported.
+- Request bodies are limited to 2 MiB, or 12 MiB for migrations. Imports, migrations, reports, and account exports share a database-backed limit of 30 requests per user per minute. The Reports screen loads its views through one `/api/reports/dashboard` request.
+- Webhooks have a five-second timeout and refuse private, loopback, link-local, and metadata destinations in production.
+- Production stores pending files in PostgreSQL. Files are removed on commit, discard, and account deletion; abandoned files expire after seven days.
+- Local transaction drafts are stored separately for each user and workspace. Older unassigned drafts are restored only after an explicit user action.
+- Full-database backups use AES-256-GCM with a separate backup key. Restore targets a separate empty database and removes sessions and pending authentication challenges.
+- Separate migration and application database roles are documented in [Docker deployment](../deployment/DOCKER-DEPLOYMENT.md#separate-database-roles).
+- Structured request logs record a generated request ID, route pattern, status, and duration.
+
 ## Deferred controls
 
-File-upload scanning, independent tested backups, automatic FX ingestion, PDF import, later-module public routes, OAuth apps, a paid API gateway, reliable Workers webhook delivery, and production deploy hardening belong to later modules. Hardening is the next and final product module. PDF statement import remains unavailable. Do not treat this build as a production launch.
+File-upload scanning, automatic FX ingestion, PDF import, later-module public routes, OAuth apps, a paid API gateway, and reliable Workers webhook delivery remain deferred. Hosted security checks require an authorised deployment. PDF statement import remains unavailable. Do not treat this build as a production launch. See [incident response](../deployment/INCIDENT-RESPONSE.md).
 
 Email verification, password-reset mail, and invite mail stay unavailable until a sending domain is authorised. The UI does not claim delivery.
 

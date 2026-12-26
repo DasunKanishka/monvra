@@ -4,6 +4,21 @@
 
 ### Added
 
+- Private production pilot: validated production configuration, HTTPS authentication origins and passkeys, owner-only registration, and blocked household invitations until legal review.
+- Production container serving the web app and API together, persistent Compose volumes, and Cloudflare Workers using PostgreSQL.
+- Transactional migrations, encrypted daily and pre-upgrade backups, retention, optional S3-compatible storage, restore into a separate database, and owner warnings for failed or overdue backups.
+- Persistent pending imports in PostgreSQL with seven-day expiration, complete account export and deletion, and separate database role instructions.
+- Security headers, origin checks, request-size and rate limits, secure webhooks, and structured request logs.
+- Deployment, recovery, pilot-readiness, and incident-response runbooks.
+
+### Changed
+
+- Local transaction drafts are scoped to the signed-in user and selected workspace.
+- The Reports screen loads all report views in one request.
+- Improved accessibility across authentication, financial, and collaboration screens; browser tests use an isolated database.
+
+### Earlier additions
+
 - Research baseline: capability map, feasibility, Sri Lanka ecosystem notes, free infrastructure, architecture, and data model.
 - Foundation workspace with pnpm, TypeScript, ESLint, Prettier, and Vitest.
 - Host-independent domain package with integer minor-unit money and a persistence port.

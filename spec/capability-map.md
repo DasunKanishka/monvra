@@ -35,3 +35,7 @@ Build order:
 `research` → `foundation` → `identity` → `fx` → `ledger` → `import-export`, `budgeting`, `planning`, `investments`, `business` → `intelligence`, `reporting`, `household`, `developer-platform` → `spreadsheet-import`, `third-party-migration`, `recurrence-detect`, `loan-payoff`, `long-term-planning`, `report-downloads` → `hardening`
 
 PWA and offline drafts live in `foundation` and `ledger`. Automated bank aggregation and general asset & liability tracking stay out of V1, with ledger and provider boundaries left open for later. PDF statement import, automatic FX feeds, live CSE prices, generative answers, outbound mail, translation files, and production Cloudflare deploy stay out of this remaining sequence unless a later approved change brings them in.
+
+## Deployment preparation
+
+Amended 2026-12-26 by the approved [hardening specification](SPEC-hardening.md): `hardening` prepares both the portable Docker container and Cloudflare Workers for cloud deployment. Both use PostgreSQL and store pending files in the database. The Docker container is recommended for the pilot; see [Cloudflare feasibility](../docs/research/CLOUDFLARE-FEASIBILITY.md) for Worker limitations. Actual deployment still requires explicit authorisation. Production is owner-only, and circle onboarding remains blocked until legal review.

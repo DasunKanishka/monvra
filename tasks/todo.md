@@ -702,17 +702,17 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Docker and cloud runbooks cover configuration, HTTPS, migrations, scheduling, upgrades, rollback, and current free-tier limits
-- [ ] Backup documentation covers separate key storage, restore, retention, and reapplying account deletions after restoring an older backup
-- [ ] A pilot-readiness checklist and incident-response procedure are added
-- [ ] Architecture decisions and the capability map record PostgreSQL for both runtimes and preparation for cloud deployment
-- [ ] README, CHANGELOG, security model, data model, and privacy draft match the implementation; circle onboarding remains blocked
+- [x] Docker and cloud runbooks cover configuration, HTTPS, migrations, scheduling, upgrades, rollback, and current free-tier limits
+- [x] Backup documentation covers separate key storage, restore, retention, and reapplying account deletions after restoring an older backup
+- [x] A pilot-readiness checklist and incident-response procedure are added
+- [x] Architecture decisions and the capability map record PostgreSQL for both runtimes and preparation for cloud deployment
+- [x] README, CHANGELOG, security model, data model, and privacy draft match the implementation; circle onboarding remains blocked
 
 **Verification:**
 
-- [ ] `pnpm format:check`
-- [ ] Follow the documented commands against an isolated local deployment
-- [ ] Check relative documentation links
+- [x] `pnpm format:check`
+- [x] Follow the documented commands against an isolated local deployment
+- [x] Check relative documentation links
 
 **Dependencies:** Task 23
 

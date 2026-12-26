@@ -5,6 +5,19 @@ Module: `research`
 Spec: `spec/SPEC-research.md`  
 Retrieved: 2026-12-22
 
+## Current deployment comparison — 2026-12-26
+
+The current deployment preparation uses PostgreSQL for both Docker and Cloudflare Workers. The Docker container is recommended for the pilot. The earlier research below is retained as the basis for the original architecture; its D1 and R2 recommendations are superseded by [ADR-009](../architecture/ARCHITECTURE-DECISIONS.md#adr-009-postgresql-for-portable-containers-and-cloudflare-workers).
+
+| Candidate | Current free allowance | Limitations | Source |
+| --- | --- | --- | --- |
+| Cloudflare Workers Free | 100,000 requests/day; 10 ms CPU/request; 128 MB memory; 50 subrequests/request | Actual Budget migration unsupported; local authentication and reporting measurements exceeded CPU allowance; hosted checks pending | [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/) |
+| Neon Free PostgreSQL | 100 projects; 100 CU-hours/project/month; 1 GB storage/project; 5 GB egress/project/month | Suspends after 5 minutes; up to 6 hours of restore history; independent encrypted backups required | [Neon plans](https://neon.com/docs/introduction/plans) |
+| Render Free web service | 750 instance hours/workspace/month; free hostname and HTTPS | Sleeps after 15 minutes; local files lost on restart; Render Free PostgreSQL expires after 30 days | [Render Free](https://render.com/docs/free) |
+| Oracle Cloud Always Free | Up to two AMD micro instances or Ampere A1 equivalent to 2 OCPUs and 12 GB; 200 GB block storage | Idle instances may be reclaimed; capacity depends on region | [Oracle Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) |
+
+These limits were retrieved from the linked official documentation on 2026-12-26 and can change. For a zero-cost container deployment, use persistent self-hosted PostgreSQL or Neon Free, and keep encrypted backups outside the application host. Copying encrypted backups to the owner's own computer avoids requiring a paid backup service.
+
 ## Research standard
 
 Sources are preferred in this order:
