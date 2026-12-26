@@ -15,7 +15,13 @@ import {
 } from '@monvra/domain';
 import type { Hono } from 'hono';
 import type { Pool } from 'pg';
+import { z } from 'zod';
 import { jsonError } from './errors.js';
+import { logInfo } from './log.js';
+import {
+  loadReportDownload,
+  validateReportDownloadRange,
+} from './report-downloads.js';
 import { asDateOnly } from './fx.js';
 import { loadOwnerBudgetPeriodReport } from './budgeting.js';
 import { loadOwnerCashFlow } from './planning.js';
@@ -469,6 +475,106 @@ export function registerReportingRoutes(
       'content-disposition': 'attachment; filename="monvra-report.csv"',
     });
   });
+
+  for (const format of ['pdf', 'xlsx'] as const) {
+    app.get(`/api/reports/download.${format}`, async (c) => {
+      const started = Date.now();
+      const finish = (response: Response, outcome: string): Response => {
+        const headers = new Headers(response.headers);
+        headers.set('cache-control', 'no-store');
+        logInfo('report download', {
+          format,
+          outcome,
+          durationMs: Date.now() - started,
+        });
+        return new Response(response.body, {
+          status: response.status,
+          headers,
+        });
+      };
+      const fail = (code: string, message: string, status: number) =>
+        finish(jsonError(code, message, status), 'error');
+
+      try {
+        const gated = await gate(c);
+        if ('error' in gated) return finish(gated.error, 'error');
+
+        const parsed = z
+          .object({
+            fromOn: z.string().optional(),
+            toOn: z.string().optional(),
+            accountId: z.string().optional(),
+            categoryId: z.string().optional(),
+            tagId: z.string().optional(),
+          })
+          .safeParse({
+            fromOn: c.req.query('fromOn'),
+            toOn: c.req.query('toOn'),
+            accountId: c.req.query('accountId'),
+            categoryId: c.req.query('categoryId'),
+            tagId: c.req.query('tagId'),
+          });
+        if (!parsed.success) {
+          return fail('invalid_request', 'Report filters are invalid', 400);
+        }
+        const prefs = await ownerPrefs(gated.database, gated.session.user.id);
+        const defaults = currentMonthRange(prefs.todayOn);
+        const fromOn = parsed.data.fromOn ?? defaults.fromOn;
+        const toOn = parsed.data.toOn ?? defaults.toOn;
+        const invalid = validateReportDownloadRange(fromOn, toOn);
+        if (invalid) return fail('invalid_request', invalid, 400);
+
+        const report = await buildOverviewReport(
+          gated.database,
+          gated.session.user.id,
+          { ...parsed.data, fromOn, toOn },
+          gated.access.workspaceId,
+        );
+        if ('error' in report) return finish(report.error, 'error');
+        const model = await loadReportDownload(
+          gated.database,
+          gated.session.user.id,
+          gated.access.workspaceId,
+          report,
+        );
+        let file: Buffer;
+        if (format === 'pdf') {
+          const pdf = await import('./report-pdf.js');
+          try {
+            file = await pdf.generateReportPdf(model);
+          } catch (error) {
+            if (error instanceof pdf.UnsupportedReportCharactersError) {
+              return fail('unsupported_characters', error.message, 422);
+            }
+            throw error;
+          }
+        } else {
+          const xlsx = await import('./report-xlsx.js');
+          file = await xlsx.generateReportXlsx(model);
+        }
+        return finish(
+          new Response(new Uint8Array(file), {
+            status: 200,
+            headers: {
+              'content-type':
+                format === 'pdf'
+                  ? 'application/pdf'
+                  : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              'content-disposition': `attachment; filename="monvra-report-${report.fromOn}-to-${report.toOn}.${format}"`,
+              'content-length': String(file.length),
+            },
+          }),
+          'success',
+        );
+      } catch {
+        return fail(
+          'download_failed',
+          'Could not generate the report. Try again.',
+          500,
+        );
+      }
+    });
+  }
 
   app.get('/api/reports/budget', async (c) => {
     const gated = await gate(c);

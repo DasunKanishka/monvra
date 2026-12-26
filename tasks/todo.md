@@ -127,17 +127,17 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] `GET /api/reports/download.pdf` and `GET /api/reports/download.xlsx` return attachments with the correct content types, date-based filenames, and `Cache-Control: no-store`
-- [ ] Each date, account, category, and tag filter affects both files, and figures match the existing overview
-- [ ] Unauthenticated requests return 401, including the fallback app; unverified sessions and non-members are refused; all four workspace roles can download; removed members are refused
-- [ ] Invalid requests and generation failures return errors without a partial file; logs contain only format, outcome, and duration
-- [ ] Downloads store no files, add no audit records, write no journal, and change no balance; existing CSV and JSON responses remain unchanged
-- [ ] Generators load only when requested, and the existing Worker entry still loads
+- [x] `GET /api/reports/download.pdf` and `GET /api/reports/download.xlsx` return attachments with the correct content types, date-based filenames, and `Cache-Control: no-store`
+- [x] Each date, account, category, and tag filter affects both files, and figures match the existing overview
+- [x] Unauthenticated requests return 401, including the fallback app; unverified sessions and non-members are refused; all four workspace roles can download; removed members are refused
+- [x] Invalid requests and generation failures return errors without a partial file; logs contain only format, outcome, and duration
+- [x] Downloads store no files, add no audit records, write no journal, and change no balance; existing CSV and JSON responses remain unchanged
+- [x] Generators load only when requested, and the existing Worker entry still loads
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/app.report-downloads.test.ts apps/api/src/app.reporting.test.ts apps/api/src/worker.test.ts`
-- [ ] `pnpm --filter @monvra/api build`
+- [x] `pnpm exec vitest run apps/api/src/app.report-downloads.test.ts apps/api/src/app.reporting.test.ts apps/api/src/worker.test.ts`
+- [x] `pnpm --filter @monvra/api build`
 
 **Dependencies:** Tasks 3 and 4
 
@@ -152,9 +152,9 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 ## Checkpoint: API
 
-- [ ] Both files match the existing overview report, including empty reports and unconverted amounts
-- [ ] Viewers can download; unauthenticated users, unverified sessions, and non-members cannot
-- [ ] Downloads write no journal and change no balance
+- [x] Both files match the existing overview report, including empty reports and unconverted amounts
+- [x] Viewers can download; unauthenticated users, unverified sessions, and non-members cannot
+- [x] Downloads write no journal and change no balance
 
 ## Task 6: Add workspace-aware downloads for all four formats on Reports
 

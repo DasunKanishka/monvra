@@ -1151,6 +1151,12 @@ export function createApp({
     app.get('/api/reports/download.csv', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
+    app.get('/api/reports/download.pdf', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/reports/download.xlsx', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
     app.get('/api/workspaces', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );

@@ -64,13 +64,13 @@ Detailed tasks are recorded in `tasks/todo.md`.
 
 ### Checkpoint: API
 
-- [ ] Both files match the existing overview report, including empty reports and unconverted amounts
-- [ ] Viewers can download; unauthenticated users, unverified sessions, and non-members cannot
-- [ ] Downloads write no journal and change no balance
+- [x] Both files match the existing overview report, including empty reports and unconverted amounts
+- [x] Viewers can download; unauthenticated users, unverified sessions, and non-members cannot
+- [x] Downloads write no journal and change no balance
 
 ### Phase 3: UI
 
-- [ ] Task 6: Add workspace-aware downloads for all four formats on Reports
+- [x] Task 6: Add workspace-aware downloads for all four formats on Reports
 
 ### Checkpoint: Surfaces
 
