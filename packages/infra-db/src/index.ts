@@ -11,4 +11,5 @@ export {
   createPostgresMigrationClient,
   createPostgresPersistence,
   migratePostgres,
+  pendingPostgresMigrations,
 } from './postgres.js';

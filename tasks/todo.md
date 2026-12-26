@@ -138,15 +138,15 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Migration locking, execution, and unlocking use one dedicated database connection
-- [ ] Each migration and its migration record commit or roll back together
-- [ ] Concurrent migration attempts do not apply the same migration twice
-- [ ] Development startup still migrates automatically; a separate check reports pending migrations for production
+- [x] Migration locking, execution, and unlocking use one dedicated database connection
+- [x] Each migration and its migration record commit or roll back together
+- [x] Concurrent migration attempts do not apply the same migration twice
+- [x] Development startup still migrates automatically; a separate check reports pending migrations for production
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run packages/infra-db/src/migrate.test.ts packages/infra-db/src/postgres.test.ts`
-- [ ] Upgrade an isolated database from the previous schema and compare existing synthetic data
+- [x] `pnpm exec vitest run packages/infra-db/src/migrate.test.ts packages/infra-db/src/postgres.test.ts`
+- [x] Upgrade an isolated database from the previous schema and compare existing synthetic data
 
 **Dependencies:** Task 3
 

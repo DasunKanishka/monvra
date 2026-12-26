@@ -78,7 +78,7 @@ Detailed tasks are recorded in `tasks/todo.md`.
 
 ### Phase 3: Backup and recovery
 
-- [ ] Task 5: Make PostgreSQL migrations transactional and hold migration locks on one connection
+- [x] Task 5: Make PostgreSQL migrations transactional and hold migration locks on one connection
 - [ ] Task 6: Create and verify encrypted database backups
 - [ ] Task 7: Restore encrypted backups into a separate empty database
 - [ ] Task 8: Add optional S3-compatible backup storage

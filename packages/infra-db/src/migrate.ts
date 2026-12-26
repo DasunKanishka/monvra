@@ -3098,6 +3098,7 @@ export type MigrationClient = {
   appliedIds(): Promise<string[]>;
   exec(sql: string): Promise<void>;
   record(id: string): Promise<void>;
+  transaction?(work: (client: MigrationClient) => Promise<void>): Promise<void>;
 };
 
 export async function applyMigrations(
@@ -3105,8 +3106,18 @@ export async function applyMigrations(
   migrations: Migration[] = POSTGRES_MIGRATIONS,
 ): Promise<void> {
   const bootstrap = migrations[0];
+  const run = async (work: (target: MigrationClient) => Promise<void>) => {
+    if (client.transaction) await client.transaction(work);
+    else await work(client);
+  };
   if (bootstrap) {
-    await client.exec(bootstrap.sql);
+    await run(async (target) => {
+      await target.exec(bootstrap.sql);
+      if (client.transaction) {
+        const applied = await target.appliedIds();
+        if (!applied.includes(bootstrap.id)) await target.record(bootstrap.id);
+      }
+    });
   }
 
   const applied = new Set(await client.appliedIds());
@@ -3115,9 +3126,11 @@ export async function applyMigrations(
     if (applied.has(migration.id)) {
       continue;
     }
-    if (migration.id !== bootstrap?.id) {
-      await client.exec(migration.sql);
-    }
-    await client.record(migration.id);
+    await run(async (target) => {
+      if (migration.id !== bootstrap?.id) {
+        await target.exec(migration.sql);
+      }
+      await target.record(migration.id);
+    });
   }
 }

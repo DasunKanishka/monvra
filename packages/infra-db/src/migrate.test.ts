@@ -1,3 +1,17 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { createRequire } from 'node:module';
+import type Pg from '../../../apps/api/node_modules/@types/pg/index.js';
+
+const pg = createRequire(
+  new URL('../../../apps/api/package.json', import.meta.url),
+)('pg') as typeof Pg;
+import {
+  createPostgresMigrationClient,
+  migratePostgres,
+  pendingPostgresMigrations,
+} from './postgres.js';
+
 import { expect, test } from 'vitest';
 import {
   applyMigrations,
@@ -538,4 +552,144 @@ test('applies pending migrations once', async () => {
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');
+});
+
+const adminUrl =
+  process.env.DATABASE_URL ?? 'postgres://monvra:monvra@127.0.0.1:5432/monvra';
+const admin = new pg.Client({ connectionString: adminUrl });
+const databaseName = `monvra_migrations_${randomUUID().replaceAll('-', '')}`;
+let pool: InstanceType<typeof pg.Pool>;
+
+beforeAll(async () => {
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${databaseName}`);
+  const url = new URL(adminUrl);
+  url.pathname = `/${databaseName}`;
+  pool = new pg.Pool({ connectionString: url.toString(), max: 4 });
+});
+
+beforeEach(async () => {
+  await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+});
+
+afterAll(async () => {
+  await pool?.end();
+  await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
+  await admin.end();
+});
+
+test('holds the migration lock on one connection and migrates concurrently once', async () => {
+  const connections = new Map<string, number[]>();
+  const tracking = {
+    totalCount: 0,
+    query: (sql: string, params?: unknown[]) => pool.query(sql, params),
+    connect: async () => {
+      const client = await pool.connect();
+      return {
+        query: async (sql: string, params?: unknown[]) => {
+          const result = await client.query(sql, params);
+          if (sql.includes('pg_advisory')) {
+            const pid = (
+              await client.query<{ pid: number }>(
+                'SELECT pg_backend_pid() AS pid',
+              )
+            ).rows[0]!.pid;
+            const key = sql.includes('unlock') ? 'unlock' : 'lock';
+            connections.set(key, [...(connections.get(key) ?? []), pid]);
+          }
+          return result;
+        },
+        release: (error?: Error | boolean) => client.release(error),
+      };
+    },
+  };
+  await Promise.all([
+    migratePostgres(tracking),
+    migratePostgres(pool),
+    migratePostgres(pool),
+  ]);
+  expect(connections.get('lock')).toHaveLength(1);
+  expect(connections.get('unlock')).toEqual(connections.get('lock'));
+  const applied = await pool.query<{ id: string }>(
+    'SELECT id FROM schema_migrations ORDER BY id',
+  );
+  expect(applied.rows.map((row) => row.id)).toEqual(
+    POSTGRES_MIGRATIONS.map((migration) => migration.id),
+  );
+  expect(await pendingPostgresMigrations(pool)).toEqual([]);
+});
+
+test('rolls back a migration when its SQL or migration record fails', async () => {
+  await migratePostgres(pool);
+  const client = createPostgresMigrationClient(pool);
+  await expect(
+    applyMigrations(client, [
+      ...POSTGRES_MIGRATIONS,
+      {
+        id: 'test_sql_failure',
+        sql: 'CREATE TABLE failed_sql (id int); SELECT * FROM missing_table;',
+      },
+    ]),
+  ).rejects.toThrow();
+
+  await pool.query(`
+    CREATE FUNCTION reject_migration_record() RETURNS trigger AS $$
+    BEGIN
+      IF NEW.id = 'test_record_failure' THEN
+        RAISE EXCEPTION 'record rejected';
+      END IF;
+      RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql;
+    CREATE TRIGGER reject_migration_record BEFORE INSERT ON schema_migrations
+    FOR EACH ROW EXECUTE FUNCTION reject_migration_record();
+  `);
+  await expect(
+    applyMigrations(client, [
+      ...POSTGRES_MIGRATIONS,
+      {
+        id: 'test_record_failure',
+        sql: 'CREATE TABLE failed_record (id int);',
+      },
+    ]),
+  ).rejects.toThrow('record rejected');
+
+  const tables = await pool.query(
+    "SELECT to_regclass('failed_sql') AS sql, to_regclass('failed_record') AS record",
+  );
+  expect(tables.rows[0]).toEqual({ sql: null, record: null });
+  expect(await pendingPostgresMigrations(pool)).toEqual([]);
+});
+
+test('reports pending migrations without changing the database and upgrades previous data', async () => {
+  expect(await pendingPostgresMigrations(pool)).toEqual(
+    POSTGRES_MIGRATIONS.map((migration) => migration.id),
+  );
+  expect(
+    (await pool.query("SELECT to_regclass('schema_migrations') AS name")).rows,
+  ).toEqual([{ name: null }]);
+
+  const previous = POSTGRES_MIGRATIONS.slice(0, -1);
+  const client = await pool.connect();
+  try {
+    for (const migration of previous) {
+      await client.query(migration.sql);
+      await client.query('INSERT INTO schema_migrations (id) VALUES ($1)', [
+        migration.id,
+      ]);
+    }
+  } finally {
+    client.release();
+  }
+  await pool.query(
+    `INSERT INTO "user" (id, name, email, "emailVerified")
+     VALUES ('synthetic', 'Synthetic', 'synthetic@example.com', false)`,
+  );
+  const before = (await pool.query('SELECT * FROM "user"')).rows;
+  expect(await pendingPostgresMigrations(pool)).toEqual([
+    POSTGRES_MIGRATIONS.at(-1)!.id,
+  ]);
+  await migratePostgres(pool);
+  expect((await pool.query('SELECT * FROM "user"')).rows).toEqual(before);
+  expect(await pendingPostgresMigrations(pool)).toEqual([]);
 });
