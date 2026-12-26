@@ -686,3 +686,58 @@ test('CSV and JSON downloads contain the filtered figures and leave balances unc
   const otherBody = (await other.json()) as { expenseMinor: number };
   expect(otherBody.expenseMinor).toBe(0);
 });
+
+test('combined report loads all views in one limited request', async () => {
+  const app = createTestApp();
+  const email = `combined-report-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  await openCashBook(app, cookies);
+
+  expect((await app.request('/api/reports/dashboard')).status).toBe(401);
+
+  const response = await app.request('/api/reports/dashboard', {
+    headers: { origin, cookie: cookies },
+  });
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as Record<
+    string,
+    { status: number; body: unknown }
+  >;
+  for (const name of [
+    'overview',
+    'budget',
+    'cash',
+    'investments',
+    'business',
+  ]) {
+    const individual = await app.request(`/api/reports/${name}`, {
+      headers: { origin, cookie: cookies },
+    });
+    expect(body[name]).toEqual({
+      status: individual.status,
+      body: await individual.json(),
+    });
+  }
+
+  const usage = await pool.query<{ count: number }>(
+    `SELECT limits.count FROM operation_rate_limit limits
+     JOIN "user" u ON u.id = limits."userId" WHERE u.email = $1`,
+    [email],
+  );
+  expect(usage.rows[0]?.count).toBe(6);
+
+  const forbidden = await app.request('/api/reports/dashboard', {
+    headers: {
+      origin,
+      cookie: cookies,
+      'x-monvra-workspace': 'unavailable-workspace',
+    },
+  });
+  expect(forbidden.status).toBe(403);
+
+  const invalid = await app.request(
+    '/api/reports/dashboard?fromOn=2026-12-31&toOn=2026-12-01',
+    { headers: { origin, cookie: cookies } },
+  );
+  expect(invalid.status).toBe(400);
+});

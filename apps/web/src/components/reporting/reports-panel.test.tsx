@@ -1,3 +1,4 @@
+import { mockReportDashboard } from '../../test/report-dashboard';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -47,6 +48,8 @@ function stubReports(overview: unknown) {
     'fetch',
     vi.fn(async (input: RequestInfo) => {
       const url = String(input);
+      if (url.startsWith('/api/reports/dashboard'))
+        return mockReportDashboard(url);
       if (url.startsWith('/api/reports/overview')) {
         return jsonResponse(overview);
       }
@@ -146,6 +149,8 @@ test('category names refresh after a later ledger change', async () => {
     'fetch',
     vi.fn(async (input: RequestInfo) => {
       const url = String(input);
+      if (url.startsWith('/api/reports/dashboard'))
+        return mockReportDashboard(url);
       if (url.startsWith('/api/reports/overview')) {
         return jsonResponse({
           ...emptyOverview,

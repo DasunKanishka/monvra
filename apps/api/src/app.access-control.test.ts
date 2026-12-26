@@ -155,6 +155,7 @@ POST /api/import/lines/:id/keep-suggestion
 GET /api/intelligence/health-score
 GET /api/intelligence/insights
 POST /api/intelligence/assistant
+GET /api/reports/dashboard
 GET /api/reports/overview
 GET /api/reports/download.json
 GET /api/reports/download.csv

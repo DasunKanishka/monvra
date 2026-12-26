@@ -1438,6 +1438,9 @@ export function createApp({
     app.post('/api/import/lines/:id/keep-suggestion', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
+    app.get('/api/reports/dashboard', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
     app.get('/api/reports/overview', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );

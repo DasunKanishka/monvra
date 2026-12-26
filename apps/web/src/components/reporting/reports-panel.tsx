@@ -185,31 +185,35 @@ export function ReportsPanel() {
     setLoading(true);
     const suffix = queryString(requested);
     try {
-      const [
-        overviewResponse,
-        budgetResponse,
-        cashResponse,
-        investmentResponse,
-        businessResponse,
-      ] = await Promise.all([
-        fetch(`/api/reports/overview${suffix}`, { credentials: 'include' }),
-        fetch(`/api/reports/budget${periodId ? `?periodId=${periodId}` : ''}`, {
-          credentials: 'include',
-        }),
-        fetch('/api/reports/cash', { credentials: 'include' }),
-        fetch(
-          `/api/reports/investments${portfolioId ? `?portfolioId=${portfolioId}` : ''}`,
-          { credentials: 'include' },
-        ),
-        fetch(
-          `/api/reports/business${
-            businessId
-              ? `?businessId=${businessId}${fromOn ? `&fromOn=${fromOn}` : ''}${toOn ? `&toOn=${toOn}` : ''}`
-              : ''
-          }`,
-          { credentials: 'include' },
-        ),
-      ]);
+      const params = new URLSearchParams(suffix.replace(/^\?/, ''));
+      if (periodId) params.set('periodId', periodId);
+      if (portfolioId) params.set('portfolioId', portfolioId);
+      if (businessId) params.set('businessId', businessId);
+      const encoded = params.toString();
+      const response = await fetch(
+        `/api/reports/dashboard${encoded ? `?${encoded}` : ''}`,
+        { credentials: 'include' },
+      );
+      if (sequence !== loadSequence.current) return;
+      if (!response.ok) {
+        setApplied(null);
+        setError('Could not load reports.');
+        return;
+      }
+      const dashboard = (await response.json()) as Record<
+        'overview' | 'budget' | 'cash' | 'investments' | 'business',
+        { status: number; body: unknown }
+      >;
+      const part = (name: keyof typeof dashboard) =>
+        new Response(JSON.stringify(dashboard[name].body), {
+          status: dashboard[name].status,
+          headers: { 'content-type': 'application/json' },
+        });
+      const overviewResponse = part('overview');
+      const budgetResponse = part('budget');
+      const cashResponse = part('cash');
+      const investmentResponse = part('investments');
+      const businessResponse = part('business');
       if (sequence !== loadSequence.current) return;
       if (!overviewResponse.ok) {
         setApplied(null);

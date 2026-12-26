@@ -13,7 +13,7 @@ import {
   type ReportKind,
   type ReportLine,
 } from '@monvra/domain';
-import type { Hono } from 'hono';
+import { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { jsonError } from './errors.js';
@@ -378,9 +378,49 @@ export function registerReportingRoutes(
   options: {
     database?: Pool | undefined;
     requireEnrolledSession: SessionGate;
+    individualOnly?: boolean;
   },
 ): void {
   const { database, requireEnrolledSession } = options;
+
+  if (!options.individualOnly) {
+    const individual = new Hono();
+    registerReportingRoutes(individual, { ...options, individualOnly: true });
+
+    app.get('/api/reports/dashboard', async (c) => {
+      const gated = await gate(c);
+      if ('error' in gated) return gated.error;
+
+      const incoming = new URL(c.req.url);
+      const names = [
+        'overview',
+        'budget',
+        'cash',
+        'investments',
+        'business',
+      ] as const;
+      const entries = await Promise.all(
+        names.map(async (name) => {
+          const url = new URL(`/api/reports/${name}`, incoming.origin);
+          url.search = incoming.search;
+          const response = await individual.request(url.toString(), {
+            headers: c.req.raw.headers,
+          });
+          const body = response.headers
+            .get('content-type')
+            ?.includes('application/json')
+            ? ((await response.json()) as unknown)
+            : { error: 'report_unavailable' };
+          return [name, { status: response.status, body }] as const;
+        }),
+      );
+      const reports = Object.fromEntries(entries);
+      if (reports.overview!.status !== 200) {
+        return c.json(reports.overview!.body, reports.overview!.status as 400);
+      }
+      return c.json(reports);
+    });
+  }
 
   async function gate(c: { req: { raw: { headers: Headers } } }) {
     const result = await requireEnrolledSession(c.req.raw.headers);

@@ -1,3 +1,4 @@
+import { mockReportDashboard } from '../../test/report-dashboard';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -83,6 +84,8 @@ beforeEach(() => {
         url,
         workspace: new Headers(init?.headers).get('x-monvra-workspace'),
       });
+      if (url.startsWith('/api/reports/dashboard'))
+        return mockReportDashboard(url);
       if (url.startsWith('/api/reports/overview')) return overviewHandler(url);
       if (url.startsWith('/api/reports/download.')) return downloadHandler(url);
       if (url === '/api/ledger/accounts') {

@@ -1,3 +1,4 @@
+import { mockReportDashboard } from '../test/report-dashboard';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -335,6 +336,8 @@ test('the signed-in shell shows no fake finance figures', async () => {
       if (url === '/api/intelligence/insights') {
         return jsonResponse({ insights: [] });
       }
+      if (url.startsWith('/api/reports/dashboard'))
+        return mockReportDashboard(url);
       if (url.startsWith('/api/reports/overview')) {
         return jsonResponse({
           currency: 'LKR',
