@@ -43,7 +43,7 @@ Success means an enrolled user can filter Reports, download both formats, and fi
 - Persistence: existing PostgreSQL tables for Docker/local. No new tables or migrations
 - XLSX: existing `exceljs` `4.4.0` (MIT), which documents `workbook.xlsx.writeBuffer()`. Its last tagged release is older, as recorded in `docs/research/SPREADSHEET-LIBRARY.md`; reuse avoids adding another spreadsheet library
 - PDF: proposed `pdfkit` `0.21.0` (MIT), which supports embedded fonts, vector graphics, and multi-page documents. Its direct dependencies `png-js`, `fontkit`, and `linebreak` are MIT
-- Fonts: Inter (OFL-1.1), already used by the web app, plus proposed `@fontsource/noto-sans-sinhala` `6.0.0` and `@fontsource/noto-sans-tamil` `6.0.0` (OFL-1.1)
+- Fonts: Inter (OFL-1.1), already used by the web app, plus bundled official TrueType files of Noto Sans Sinhala and Noto Sans Tamil (OFL-1.1). The originally proposed Fontsource packages provided only WOFF2, which PDFKit could not embed; see `docs/research/REPORT-DOWNLOAD-LIBRARIES.md`
 - UI: existing React Reports panel and workspace-aware `fetch`
 - Quality: existing ESLint, Prettier, Vitest, React Testing Library, Playwright
 

@@ -47,7 +47,7 @@ Detailed tasks are recorded in `tasks/todo.md`.
 
 ### Phase 1: Dependencies and shared data
 
-- [ ] Task 1: Verify and add the PDF library and fonts
+- [x] Task 1: Verify and add the PDF library and fonts
 - [ ] Task 2: Build the shared labelled report model
 
 ### Checkpoint: Foundation

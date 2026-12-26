@@ -13,17 +13,17 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] `docs/research/REPORT-DOWNLOAD-LIBRARIES.md` records licences for PDFKit, its transitive dependencies, the three font packages, and existing ExcelJS, together with security audit results
-- [ ] Approved packages are pinned in `@monvra/api`: `pdfkit` `0.21.0`, `@fontsource/inter` `5.3.2`, `@fontsource/noto-sans-sinhala` `6.0.0`, and `@fontsource/noto-sans-tamil` `6.0.0`, plus pinned PDFKit types if needed
-- [ ] A generated sample PDF renders mixed Latin, Sinhala, and Tamil names correctly on Node 22
-- [ ] A repeatable way to inspect PDF text and appearance is identified using existing tools
-- [ ] Work stops for a decision if a licence, audit, compatibility, or rendering check fails
+- [x] `docs/research/REPORT-DOWNLOAD-LIBRARIES.md` records licences for PDFKit, its transitive dependencies, the three font packages, and existing ExcelJS, together with security audit results
+- [x] Approved packages are pinned in `@monvra/api`: `pdfkit` `0.21.0`, `@fontsource/inter` `5.3.2`, `@fontsource/noto-sans-sinhala` `6.0.0`, and `@fontsource/noto-sans-tamil` `6.0.0`, plus pinned PDFKit types if needed
+- [x] A generated sample PDF renders mixed Latin, Sinhala, and Tamil names correctly on Node 22
+- [x] A repeatable way to inspect PDF text and appearance is identified using existing tools
+- [x] Work stops for a decision if a licence, audit, compatibility, or rendering check fails
 
 **Verification:**
 
-- [ ] Run `pnpm audit` and inspect the licences of the installed dependency trees
-- [ ] Generate a sample PDF and visually inspect it
-- [ ] `pnpm --filter @monvra/api typecheck`
+- [x] Run `pnpm audit` and inspect the licences of the installed dependency trees
+- [x] Generate a sample PDF and visually inspect it
+- [x] `pnpm --filter @monvra/api typecheck`
 
 **Dependencies:** None
 

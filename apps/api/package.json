@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.31",
+    "@fontsource/inter": "5.3.2",
     "@hono/node-server": "2.1.13",
     "@monvra/domain": "workspace:*",
     "@monvra/infra-db": "workspace:*",
@@ -21,10 +22,12 @@
     "exceljs": "4.4.0",
     "fflate": "0.8.4",
     "hono": "5.0.5",
+    "pdfkit": "0.21.0",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@types/pdfkit": "0.17.7",
     "@types/pg": "^8.23.1",
     "tsx": "4.23.16"
   }
