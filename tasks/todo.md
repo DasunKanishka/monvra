@@ -13,15 +13,15 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Wrangler is pinned as a development dependency only after licence, transitive dependency, install-script, and audit checks pass
-- [ ] A local Worker build and runtime check cover registration, password sign-in, TOTP, ledger posting, CSV and XLSX import, Actual Budget migration, PDF and XLSX reports, and account export
-- [ ] `docs/research/CLOUDFLARE-FEASIBILITY.md` records bundle size, compatibility, CPU time, memory, and database query counts, and marks each operation supported, unsupported, or awaiting hosted verification
-- [ ] Password hashing remains unchanged, and nothing is deployed
+- [x] Wrangler is pinned as a development dependency only after licence, transitive dependency, install-script, and audit checks pass
+- [x] A local Worker build and runtime check cover registration, password sign-in, TOTP, ledger posting, CSV and XLSX import, Actual Budget migration, PDF and XLSX reports, and account export
+- [x] `docs/research/CLOUDFLARE-FEASIBILITY.md` records bundle size, compatibility, CPU time, memory, and database query counts, and marks each operation supported, unsupported, or awaiting hosted verification
+- [x] Password hashing remains unchanged, and nothing is deployed
 
 **Verification:**
 
-- [ ] Run the local Worker build and feasibility checks against an isolated PostgreSQL database with synthetic data
-- [ ] `pnpm --filter @monvra/api typecheck`
+- [x] Run the local Worker build and feasibility checks against an isolated PostgreSQL database with synthetic data
+- [x] `pnpm --filter @monvra/api typecheck`
 
 **Dependencies:** None
 

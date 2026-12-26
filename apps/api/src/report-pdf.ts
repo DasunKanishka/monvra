@@ -22,11 +22,23 @@ export class UnsupportedReportCharactersError extends Error {
 const require = createRequire(import.meta.url);
 type FontData = { id: string; data: Buffer };
 let cachedFonts: FontData[] | undefined;
+let bundledFont: ((path: string) => Buffer | undefined) | undefined;
+
+export function setBundledReportFonts(
+  loader: (path: string) => Buffer | undefined,
+): void {
+  bundledFont = loader;
+  cachedFonts = undefined;
+}
+
+function readFont(path: string): Buffer {
+  return bundledFont?.(path) ?? readFileSync(path);
+}
 
 function loadFonts(): FontData[] {
   if (cachedFonts) return cachedFonts;
   const inter = (subset: string, weight = 400) =>
-    readFileSync(
+    readFont(
       require.resolve(
         `@fontsource/inter/files/inter-${subset}-${weight}-normal.woff`,
       ),
@@ -38,7 +50,7 @@ function loadFonts(): FontData[] {
     ),
     {
       id: 'sinhala',
-      data: readFileSync(
+      data: readFont(
         fileURLToPath(
           new URL(
             '../assets/fonts/NotoSansSinhala-Regular.ttf',
@@ -49,7 +61,7 @@ function loadFonts(): FontData[] {
     },
     {
       id: 'tamil',
-      data: readFileSync(
+      data: readFont(
         fileURLToPath(
           new URL('../assets/fonts/NotoSansTamil-Regular.ttf', import.meta.url),
         ),

@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "tsx watch src/node.ts",
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p worker-check/tsconfig.json --noEmit",
     "test": "vitest run --dir src",
     "start": "node dist/node.js",
-    "operator-recovery": "tsx src/operator-recovery.ts"
+    "operator-recovery": "tsx src/operator-recovery.ts",
+    "build:worker": "wrangler deploy --dry-run --config worker-check/wrangler.json --outdir dist/worker",
+    "test:worker": "tsx worker-check/run.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.31",
@@ -29,6 +31,7 @@
   "devDependencies": {
     "@types/pdfkit": "0.17.7",
     "@types/pg": "^8.23.1",
-    "tsx": "4.23.16"
+    "tsx": "4.23.16",
+    "wrangler": "4.177.0"
   }
 }
