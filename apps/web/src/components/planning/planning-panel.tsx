@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { formatMinor, parseMajorToMinor } from '../ledger/money';
+import { LongTermPanel } from './long-term-panel';
 import { PayoffPanel } from './payoff-panel';
 
 type BillOccurrence = {
@@ -634,6 +635,7 @@ export function PlanningPanel({ readOnly = false }: { readOnly?: boolean }) {
         </form>
       )}
       <PayoffPanel readOnly={readOnly} refreshKey={payoffRefreshKey} />
+      <LongTermPanel readOnly={readOnly} />
 
       {loans && loans.length > 0 ? (
         <ul className="mt-4 flex flex-col gap-3 text-sm">
