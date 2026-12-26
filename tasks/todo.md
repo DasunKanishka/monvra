@@ -1,19 +1,19 @@
-# Tasks: recurrence-detect — V1
+# Tasks: loan-payoff — V1
 
-Source spec: `spec/SPEC-recurrence-detect.md`  
+Source spec: `spec/SPEC-loan-payoff.md`  
 Plan: `tasks/plan.md`
 
-## Task 1: Group posted history and detect cadence candidates
+## Task 1: Simulate calendar payoff with integer interest and extra
 
-**Description:** Group eligible posted history and emit a candidate only when the most recent run has at least 3 exact-amount posts and exactly one weekly, monthly, or yearly cadence. Domain helpers write no journal and create no bill.
+**Description:** Simulate one strategy from already-loaded debts. Honour each debt's next due date, charge existing monthly integer interest, apply the scheduled or minimum payment, and add extra on the current target's due date. Domain helpers write no journal and change no remaining principal.
 
 **Acceptance criteria:**
 
-- [x] Expense posts group by linked merchant, otherwise by normalised payee
-- [x] An expense with no merchant and an empty payee is skipped
-- [x] Transfer and card-payment posts group by source account, destination account, currency, and exact amount
-- [x] Three exact monthly LKR posts become a candidate; two posts do not
-- [x] A varying amount, a missed period, income, a reversed row, or an ambiguous cadence does not become a candidate
+- [x] Interest matches existing loan-schedule rounding for the same remaining principal and rate
+- [x] Extra lands on the current target's due date
+- [x] Distinct calendar due dates stay distinct
+- [x] An overdue next due date is treated as today
+- [x] A leftover remainder lands on the last payment
 
 **Verification:**
 
@@ -24,23 +24,24 @@ Plan: `tasks/plan.md`
 
 **Files likely touched:**
 
-- `packages/domain/src/recurrence-detect.ts`
-- `packages/domain/src/recurrence-detect.test.ts`
+- `packages/domain/src/loan-payoff.ts`
+- `packages/domain/src/loan-payoff.test.ts`
 - `packages/domain/src/index.ts`
 - `packages/domain/src/boundary.test.ts` if a new forbidden import appears
 
 **Estimated scope:** Medium: 3-4 files
 
-## Task 2: Omit existing bills and match stored dismissals
+## Task 2: Order snowball and avalanche, roll payments, and fail closed
 
-**Description:** Drop a candidate that already matches a non-archived bill with the same cadence, expected amount, currency, and name. Hide a dismissed candidate while its stored evidence transaction-id set is unchanged. A later matching post can surface it again.
+**Description:** Snowball orders by remaining principal. Avalanche orders by interest rate. A finished debt rolls its payment into the extra pool. Mixed currencies, missing card terms, and a payment that does not cover interest fail closed.
 
 **Acceptance criteria:**
 
-- [x] A matching non-archived bill omits the candidate
-- [x] A dismissal with the same evidence ids hides the candidate
-- [x] A new matching transaction id makes the candidate eligible again
-- [x] Dismissal matching writes no journal
+- [x] Snowball pays the smaller remaining principal first
+- [x] Avalanche pays the higher interest rate first
+- [x] A finished debt rolls its payment to the next target
+- [x] Mixed currencies fail closed
+- [x] Missing card terms, or a payment that does not cover interest, fail closed
 
 **Verification:**
 
@@ -50,110 +51,108 @@ Plan: `tasks/plan.md`
 
 **Files likely touched:**
 
-- `packages/domain/src/recurrence-detect.ts`
-- `packages/domain/src/recurrence-detect.test.ts`
+- `packages/domain/src/loan-payoff.ts`
+- `packages/domain/src/loan-payoff.test.ts`
 - `packages/domain/src/index.ts`
 
 **Estimated scope:** Small: 2-3 files
 
 ## Checkpoint: Domain
 
-- [x] Three exact monthly LKR posts become a candidate
-- [x] Two posts, a varying amount, a missed period, or an ambiguous cadence do not
-- [x] A stored dismissal hides the same evidence set
-- [x] Domain detection helpers stay free of host imports
+- [x] Two LKR debts with an extra payment produce a payoff date and interest total
+- [x] Mixed currencies, missing card terms, or a payment that does not cover interest fail closed
+- [x] Domain payoff helpers stay free of host imports
 - [x] Review with human before HTTP and UI work
 
-## Task 3: Add dismissal tables if required
+## Task 3: Add card payoff term tables
 
-**Description:** Add PostgreSQL and D1 SQL for workspace-scoped recurrence dismissals. Insert no sample rows. Register the migration after `0016_third_party_migration`.
+**Description:** Add PostgreSQL and D1 SQL for workspace-scoped card payoff terms. Insert no sample rows. Register the migration after `0017_recurrence_detect`.
 
 **Acceptance criteria:**
 
-- [x] PostgreSQL migration creates the dismissal table with workspace, actor, group key, amount, currency, cadence, and evidence ids
-- [x] Matching D1 SQL exists
-- [x] Migration tests assert order and that no sample dismissal is inserted
+- [ ] PostgreSQL migration creates the card-term table with workspace, card account, rate, minimum payment, currency, and next due date
+- [ ] Matching D1 SQL exists
+- [ ] Migration tests assert order and that no sample term is inserted
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/infra-db test`
+- [ ] Tests pass: `pnpm --filter @monvra/infra-db test`
 
 **Dependencies:** Task 2
 
 **Files likely touched:**
 
-- `packages/infra-db/migrations/0017_recurrence_detect.postgres.sql`
-- `packages/infra-db/migrations/0017_recurrence_detect.d1.sql`
+- `packages/infra-db/migrations/0018_loan_payoff.postgres.sql`
+- `packages/infra-db/migrations/0018_loan_payoff.d1.sql`
 - `packages/infra-db/src/migrate.ts`
 - `packages/infra-db/src/migrate.test.ts`
 
 **Estimated scope:** Medium: 4 files
 
-## Task 4: Detect candidates without writing books
+## Task 4: Return both strategies without writing books
 
-**Description:** Add on-demand `GET /api/planning/recurrence` that loads posted history, merchant links, non-archived bills, and dismissals, then returns computed candidates. Collapse transfer and card-payment rows by `transferId`. Detection writes no journal and creates no bill.
+**Description:** Add on-demand `GET /api/planning/payoff` that loads outstanding loans, unpaid due dates, derived card liabilities, and stored card terms, then returns snowball and avalanche plans for the requested extra amount. A run writes no journal and changes no remaining principal.
 
 **Acceptance criteria:**
 
-- [x] GET returns a candidate after three matching posted LKR expenses
-- [x] GET does not change derived balances or bill count
-- [x] Empty books return an empty candidate list
-- [x] Existing `/api/planning/bills` request shapes stay unchanged
+- [ ] GET returns both strategies for two outstanding LKR loans and an extra amount
+- [ ] GET does not change remaining principal, unpaid schedule rows, derived balances, cash-flow, or safe-to-spend
+- [ ] Empty books return an honest empty payoff result
+- [ ] Existing `/api/planning/loans` request shapes stay unchanged
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/api test`
+- [ ] Tests pass: `pnpm --filter @monvra/api test`
 
 **Dependencies:** Task 3
 
 **Files likely touched:**
 
-- `apps/api/src/planning.ts` or `apps/api/src/recurrence-detect.ts`
+- `apps/api/src/loan-payoff.ts` or `apps/api/src/planning.ts`
 - `apps/api/src/app.ts`
 - `apps/api/src/planning.test.ts` or a new API test file
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 5: Accept a candidate through planning bill create and persist dismiss
+## Task 5: Persist card payoff terms
 
-**Description:** Accept recomputes candidates, creates a bill through the existing planning create path, and leaves past posts unlinked. Dismiss stores the candidate identity and evidence ids. A missing candidate fails closed.
+**Description:** Save APR, minimum payment, and next due date for a workspace credit card. Terms use the card's own currency. A missing card, a non-card account, or a minimum that does not cover interest fails closed.
 
 **Acceptance criteria:**
 
-- [x] Accept creates an ordinary bill with the detected name, amount, currency, cadence, and next due date
-- [x] Accept leaves matching past posts unlinked and writes no extra journal
-- [x] Dismiss persists and hides the same evidence set
-- [x] Accept or dismiss of a gone candidate fails closed
+- [ ] Saving terms for an outstanding LKR card persists and is returned on the next GET
+- [ ] An outstanding card with missing terms fails the planner run closed
+- [ ] Terms for a non-card account are rejected
+- [ ] Saving terms writes no journal
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/api test`
+- [ ] Tests pass: `pnpm --filter @monvra/api test`
 
 **Dependencies:** Task 4
 
 **Files likely touched:**
 
-- `apps/api/src/planning.ts` or `apps/api/src/recurrence-detect.ts`
+- `apps/api/src/loan-payoff.ts` or `apps/api/src/planning.ts`
 - API tests
-- Planning bill-create helper if accept reuses it
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 6: Keep detection behind session, workspace, and write-role gates
+## Task 6: Keep payoff behind session, workspace, and write-role gates
 
-**Description:** Require an enrolled TOTP session. Scope detection by workspace. Let a viewer GET candidates. Refuse viewer accept and dismiss. Include dismissals in account export and deletion. Add the dismissal table to household deletion. Add unauthenticated 401 stubs.
+**Description:** Require an enrolled TOTP session. Scope payoff by workspace. Let a viewer GET a plan and stored terms. Refuse viewer term saves. Include card terms in account export and deletion. Add the card-term table to household deletion. Add unauthenticated 401 stubs.
 
 **Acceptance criteria:**
 
-- [x] Unauthenticated detection returns 401
-- [x] A password-only session returns 403
-- [x] A viewer can GET candidates and cannot accept or dismiss
-- [x] One member cannot read another member's personal candidates
-- [x] Account export includes dismissals; deletion removes them
+- [ ] Unauthenticated payoff returns 401
+- [ ] A password-only session returns 403
+- [ ] A viewer can GET a plan and cannot save card terms
+- [ ] One member cannot read another member's personal card terms
+- [ ] Account export includes card terms; deletion removes them
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/api test`
+- [ ] Tests pass: `pnpm --filter @monvra/api test`
 
 **Dependencies:** Task 4, Task 5
 
@@ -161,34 +160,34 @@ Plan: `tasks/plan.md`
 
 - `apps/api/src/app.ts`
 - `apps/api/src/household.ts`
-- `apps/api/src/planning.ts` or `apps/api/src/recurrence-detect.ts`
+- `apps/api/src/planning.ts`
+- `apps/api/src/loan-payoff.ts`
 - API tests
 
 **Estimated scope:** Medium: 3-5 files
 
 ## Checkpoint: API
 
-- [x] Detection does not change a derived balance or bill count
-- [x] Accept creates a bill and leaves past posts unlinked
-- [x] Dismiss persists for the same evidence set
-- [x] Unauthenticated detection returns 401
+- [ ] A planner run does not change remaining principal or derived balances
+- [ ] Card terms persist
+- [ ] Mixed-currency debts fail closed
+- [ ] Unauthenticated payoff returns 401
 
-## Task 7: Offer on-demand detection, accept, and dismiss on Planning
+## Task 7: Offer card terms, extra amount, and both strategies on Planning
 
-**Description:** Add a Planning detection list with an on-demand run, accept, and dismiss. Keep manual bill create. A viewer can read candidates and cannot accept or dismiss. Empty books show an honest empty detection state.
+**Description:** Add a Planning payoff surface with card-term entry, extra-amount input, and both strategy results. Keep loan create and payment link. A viewer can read a plan and cannot save terms. Empty books show an honest empty payoff state.
 
 **Acceptance criteria:**
 
-- [x] Planning can run detection and show a candidate
-- [x] Accept creates a bill visible on the existing bill list
-- [x] Dismiss removes the candidate from the list
-- [x] Manual bill create still works
-- [x] Read-only Planning hides accept and dismiss
+- [ ] Planning can save card terms, enter an extra amount, and show both strategies
+- [ ] Existing loan create and payment link still work
+- [ ] Read-only Planning hides card-term saves
+- [ ] Empty books show an honest empty payoff state
 
 **Verification:**
 
-- [x] Tests pass: `pnpm --filter @monvra/web test`
-- [x] Manual check: keyboard can run detection and accept
+- [ ] Tests pass: `pnpm --filter @monvra/web test`
+- [ ] Manual check: keyboard can save card terms and run the planner
 
 **Dependencies:** Task 4, Task 5
 
@@ -196,30 +195,30 @@ Plan: `tasks/plan.md`
 
 - `apps/web/src/components/planning/planning-panel.tsx`
 - `apps/web/src/components/planning/planning-panel.test.tsx`
+- `apps/web/src/components/planning/payoff-panel.tsx` if the planning panel would otherwise grow too far
 
-**Estimated scope:** Small: 2 files
+**Estimated scope:** Medium: 2-3 files
 
 ## Checkpoint: Surfaces
 
-- [x] Manual bill create still works
-- [x] Keyboard can run detection and accept
-- [x] Empty books stay empty until the user posts, imports, migrates, or accepts a real suggestion
+- [ ] Existing loan create and payment link still work
+- [ ] Keyboard can save card terms and run the planner
+- [ ] Empty books stay empty until the user creates a real loan or posts a real card balance
 
-## Task 8: Add recurrence-detect e2e coverage
+## Task 8: Add loan-payoff e2e coverage
 
-**Description:** Cover enrolled detection of three matching LKR expenses, accept, unchanged cash balance beyond the original postings, and axe on Planning.
+**Description:** Cover enrolled payoff of two LKR loans and an outstanding LKR card, both strategies with an extra amount, unchanged cash and remaining principals, and axe on Planning.
 
 **Acceptance criteria:**
 
-- [x] Enrolled user posts three matching LKR expenses, runs detection, and accepts the candidate
-- [x] The new bill appears and past posts stay unlinked
-- [x] Cash balance changed only because of the original postings
-- [x] axe or equivalent runs on the Planning detection surface
+- [ ] Enrolled user creates two LKR loans, stores card terms, and runs both strategies with an extra amount
+- [ ] Cash and remaining principals stay unchanged after the planner run
+- [ ] axe or equivalent runs on the Planning payoff surface
 
 **Verification:**
 
-- [x] `pnpm test:e2e`
-- [x] Manual check: mobile viewport still reaches Planning
+- [ ] `pnpm test:e2e`
+- [ ] Manual check: mobile viewport still reaches Planning
 
 **Dependencies:** Task 6, Task 7
 
@@ -229,20 +228,20 @@ Plan: `tasks/plan.md`
 
 **Estimated scope:** Small: 1-2 files
 
-## Task 9: Update detection docs, security model, privacy draft, and checklist
+## Task 9: Update payoff docs, security model, privacy draft, and checklist
 
-**Description:** Document user-approved recurrence detection, persisted dismissals, and remaining later modules. Mark C1 history detection present only after the criteria pass.
+**Description:** Document snowball and avalanche planners, persisted card terms, and remaining later modules. Mark C4 snowball and avalanche present only after the criteria pass.
 
 **Acceptance criteria:**
 
-- [x] README, CHANGELOG, security model, and privacy draft describe recurrence detection and remaining later modules
-- [x] Feature checklist records C1 history detection as present only after the criteria pass
-- [x] Docs do not claim income detection, auto-link, unused-subscription claims, sample suggestions, or production deploy
+- [ ] README, CHANGELOG, security model, and privacy draft describe payoff planners and remaining later modules
+- [ ] Feature checklist records C4 snowball and avalanche as present only after the criteria pass
+- [ ] Docs do not claim rewritten schedules, extra posted payments, mixed-currency conversion, invented card terms, sample debts, or production deploy
 
 **Verification:**
 
-- [x] Manual check: docs do not claim auto-link or sample suggestions
-- [x] Manual check: checklist still excludes bank aggregation and asset tracking
+- [ ] Manual check: docs do not claim rewritten schedules or invented card terms
+- [ ] Manual check: checklist still excludes bank aggregation and asset tracking
 
 **Dependencies:** Task 6, Task 8
 
@@ -256,33 +255,33 @@ Plan: `tasks/plan.md`
 
 **Estimated scope:** Medium: 3-5 files
 
-## Task 10: Review recurrence-detect against the spec
+## Task 10: Review loan-payoff against the spec
 
-**Description:** Run the recurrence-detect success criteria and fix gaps without expanding into income detection, amount bands, auto-scan, auto-link, unused-subscription claims, sample suggestions, or production hardening.
+**Description:** Run the loan-payoff success criteria and fix gaps without expanding into rewritten schedules, extra posted payments, mixed-currency conversion, invented card terms, sample debts, or production hardening.
 
 **Acceptance criteria:**
 
-- [x] Spec success criteria 1–14 pass
-- [x] No income detection, amount bands, auto-scan, auto-link, unused-subscription claims, sample suggestions, floating-point money, or detection library was added
-- [x] No Cloudflare account, deploy, or paid service was created
+- [ ] Spec success criteria 1–14 pass
+- [ ] No rewritten schedules, extra posted-payment path, mixed-currency conversion, invented card terms, sample debts, floating-point money, or amortisation library was added
+- [ ] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
-- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [x] `pnpm test:e2e`
-- [x] Docker Compose detection path
-- [x] Manual check: `resources/` remains gitignored
+- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [ ] `pnpm test:e2e`
+- [ ] Docker Compose payoff path
+- [ ] Manual check: `resources/` remains gitignored
 
 **Dependencies:** Task 9
 
 **Files likely touched:**
 
-- Recurrence-detect files only if a success criterion fails
+- Loan-payoff files only if a success criterion fails
 
 **Estimated scope:** Medium: review plus small fixes
 
 ## Checkpoint: Complete
 
-- [x] All acceptance criteria met
-- [x] Spec success criteria met
-- [x] Ready for review
+- [ ] All acceptance criteria met
+- [ ] Spec success criteria met
+- [ ] Ready for review
