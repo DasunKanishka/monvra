@@ -99,7 +99,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | B6 | Rules engine and categorisation | FEASIBLE | intelligence |
 | C1 | Recurring bills and subscriptions | FEASIBLE | planning covers user-entered weekly, monthly, and yearly bills; recurrence-detect covers user-approved history detection of posted expenses, transfers, and card payments; unused-subscription claims remain deferred |
 | C2 | Short-term cash-flow projections | FEASIBLE | planning |
-| C3 | Long-term planning and simulations | FEASIBLE | not started |
+| C3 | Long-term planning and simulations | FEASIBLE | long-term-planning |
 | C4 | Savings goals and loan tracking | FEASIBLE | planning covers goals, contributions, and each loan's own schedule; loan-payoff covers snowball and avalanche planners |
 | D1 | General asset and liability tracking | FUTURE | excluded |
 | D2 | Portfolio and investment analytics | CONDITIONAL | investments covers manual portfolios, FIFO lots, dividends, fees, stored prices, realised and unrealised gains, allocation, and numeric TWR/MWR; live CSE prices and charts remain not started |
