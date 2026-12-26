@@ -158,6 +158,14 @@ export {
   type LoanScheduleRow,
 } from './loan-schedule.js';
 export {
+  monthlyPayoffInterestMinor,
+  planPayoff,
+  type PayoffDebt,
+  type PayoffPayment,
+  type PayoffPlan,
+  type PayoffStrategy,
+} from './loan-payoff.js';
+export {
   projectCashFlow,
   type CardLiability,
   type CashFlowAccountKind,
