@@ -289,6 +289,9 @@ export function createAuth({
       // Source: https://better-auth.com/docs/reference/options#advanced
       // Docker dogfood sets NODE_ENV=production while serving HTTP locally.
       useSecureCookies: Boolean(secureCookies),
+      ipAddress: {
+        ipAddressHeaders: ['x-monvra-client-ip'],
+      },
     },
     trustedOrigins: publicUrl ? [publicUrl.origin] : trustedOrigins,
     plugins: [

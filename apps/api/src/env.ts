@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { validTrustedProxies } from './request-limits.js';
 
 const envSchema = z.object({
   MONVRA_ENV: z.enum(['development', 'test', 'production']),
@@ -10,6 +11,10 @@ const envSchema = z.object({
   BETTER_AUTH_URL: z.string().url().optional(),
   MONVRA_OWNER_EMAIL: z.string().optional(),
   MONVRA_PRIVATE_DATABASE: z.enum(['true', 'false']).optional(),
+  MONVRA_TRUSTED_PROXIES: z
+    .string()
+    .refine(validTrustedProxies, 'Expected IP addresses or CIDR ranges')
+    .optional(),
   TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
   TURNSTILE_SITE_KEY: z.string().min(1).optional(),
 });

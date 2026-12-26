@@ -24,14 +24,14 @@ const types: Record<string, string> = {
   '.wasm': 'application/wasm',
 };
 
-export function withStaticWeb(
-  api: (request: Request) => Response | Promise<Response>,
+export function withStaticWeb<Bindings = undefined>(
+  api: (request: Request, bindings?: Bindings) => Response | Promise<Response>,
   root: string,
   options: { production?: boolean; turnstileEnabled?: boolean } = {},
-): (request: Request) => Promise<Response> {
+): (request: Request, bindings?: Bindings) => Promise<Response> {
   const serve = staticHandler(api, root);
-  return async (request) => {
-    const response = await serve(request);
+  return async (request, bindings) => {
+    const response = await serve(request, bindings);
     const pathname = new URL(request.url).pathname;
     if (
       pathname === '/api' ||
@@ -50,11 +50,11 @@ export function withStaticWeb(
   };
 }
 
-function staticHandler(
-  api: (request: Request) => Response | Promise<Response>,
+function staticHandler<Bindings>(
+  api: (request: Request, bindings?: Bindings) => Response | Promise<Response>,
   root: string,
-): (request: Request) => Promise<Response> {
-  return async (request) => {
+): (request: Request, bindings?: Bindings) => Promise<Response> {
+  return async (request, bindings) => {
     const pathname = new URL(request.url).pathname;
     if (
       pathname === '/api' ||
@@ -62,7 +62,7 @@ function staticHandler(
       pathname === '/health' ||
       pathname.startsWith('/health/')
     ) {
-      return api(request);
+      return api(request, bindings);
     }
     const missing = () => jsonError('not_found', 'Route not found', 404);
     if (request.method !== 'GET' && request.method !== 'HEAD') return missing();

@@ -1,6 +1,7 @@
 import type { PersistencePort } from '@monvra/domain';
 import { Hono } from 'hono';
 import { secureResponse } from './security-headers.js';
+import { requestLimits } from './request-limits.js';
 import type { Pool } from 'pg';
 import type { MonvraAuth } from './auth.js';
 import type { AppEnv } from './env.js';
@@ -84,7 +85,12 @@ type AuthInstance = MonvraAuth;
 
 type CreateAppOptions = {
   env: Pick<AppEnv, 'MONVRA_ENV'> &
-    Partial<Pick<AppEnv, 'MONVRA_OWNER_EMAIL' | 'BETTER_AUTH_URL'>>;
+    Partial<
+      Pick<
+        AppEnv,
+        'MONVRA_OWNER_EMAIL' | 'BETTER_AUTH_URL' | 'MONVRA_TRUSTED_PROXIES'
+      >
+    >;
   persistence: PersistencePort;
   auth?: AuthInstance | undefined;
   database?: Pool | undefined;
@@ -226,6 +232,16 @@ export function createApp({
       await next();
     });
   }
+
+  app.use(
+    '*',
+    requestLimits({
+      auth,
+      database,
+      trustedProxies: env.MONVRA_TRUSTED_PROXIES,
+      cloudflareWorker,
+    }),
+  );
 
   app.get('/api/bot-protection', (c) =>
     c.json({ turnstileSiteKey: turnstileSiteKey ?? null }),

@@ -500,16 +500,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Ordinary API requests are limited to 2 MiB and migration requests to 12 MiB, including requests without `Content-Length`
-- [ ] Existing maximum supported imports still fit within these limits
-- [ ] Imports, migrations, report generation, and account export share a database-backed limit of 30 requests per user per minute
-- [ ] Exceeded limits return 429 with `Retry-After`
-- [ ] Client IP comes only from a configured trusted proxy or Cloudflare; spoofed forwarding headers are ignored
+- [x] Ordinary API requests are limited to 2 MiB and migration requests to 12 MiB, including requests without `Content-Length`
+- [x] Existing maximum supported imports still fit within these limits
+- [x] Imports, migrations, report generation, and account export share a database-backed limit of 30 requests per user per minute
+- [x] Exceeded limits return 429 with `Retry-After`
+- [x] Client IP comes only from a configured trusted proxy or Cloudflare; spoofed forwarding headers are ignored
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/app.request-limits.test.ts apps/api/src/app.auth.test.ts`
-- [ ] Test boundary-sized requests against the local API
+- [x] `pnpm exec vitest run apps/api/src/app.request-limits.test.ts apps/api/src/app.auth.test.ts`
+- [x] Test boundary-sized requests against the local API
 
 **Dependencies:** Tasks 5 and 13
 

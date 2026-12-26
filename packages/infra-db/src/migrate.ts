@@ -3008,6 +3008,14 @@ BEFORE DELETE ON "user"
 FOR EACH ROW EXECUTE FUNCTION "expire_deleted_user_temporary_files"();
 `;
 
+const POSTGRES_RATE_LIMITS_SQL = `CREATE TABLE "operation_rate_limit" (
+  "userId" TEXT PRIMARY KEY REFERENCES "user" ("id") ON DELETE CASCADE,
+  "windowStart" TIMESTAMPTZ NOT NULL,
+  "count" INTEGER NOT NULL CHECK ("count" > 0)
+);
+REVOKE ALL ON TABLE "operation_rate_limit" FROM PUBLIC;
+`;
+
 export const POSTGRES_MIGRATIONS: Migration[] = [
   ...FOUNDATION_MIGRATIONS,
   {
@@ -3089,6 +3097,10 @@ export const POSTGRES_MIGRATIONS: Migration[] = [
   {
     id: '0021_temporary_files',
     sql: POSTGRES_TEMPORARY_FILES_SQL,
+  },
+  {
+    id: '0022_rate_limits',
+    sql: POSTGRES_RATE_LIMITS_SQL,
   },
 ];
 
