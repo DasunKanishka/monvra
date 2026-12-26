@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { formatMinor, parseMajorToMinor } from '../ledger/money';
+import { PayoffPanel } from './payoff-panel';
 
 type BillOccurrence = {
   id: string;
@@ -107,6 +108,7 @@ export function PlanningPanel({ readOnly = false }: { readOnly?: boolean }) {
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [payoffRefreshKey, setPayoffRefreshKey] = useState(0);
 
   async function load() {
     const [
@@ -167,6 +169,7 @@ export function PlanningPanel({ readOnly = false }: { readOnly?: boolean }) {
         setCurrency(preferences.primaryCurrency);
       }
     }
+    setPayoffRefreshKey((value) => value + 1);
   }
 
   useEffect(() => {
@@ -630,6 +633,8 @@ export function PlanningPanel({ readOnly = false }: { readOnly?: boolean }) {
           </Button>
         </form>
       )}
+      <PayoffPanel readOnly={readOnly} refreshKey={payoffRefreshKey} />
+
       {loans && loans.length > 0 ? (
         <ul className="mt-4 flex flex-col gap-3 text-sm">
           {loans.map((loan) => (
