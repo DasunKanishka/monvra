@@ -39,6 +39,7 @@ import {
 import { loadOwnerBudgetExport, registerBudgetRoutes } from './budgeting.js';
 import { loadOwnerPlanningExport, registerPlanningRoutes } from './planning.js';
 import { registerRecurrenceRoutes } from './recurrence-detect.js';
+import { registerLoanPayoffRoutes } from './loan-payoff.js';
 import {
   loadOwnerInvestmentsExport,
   registerInvestmentsRoutes,
@@ -753,6 +754,10 @@ export function createApp({
       database,
       requireEnrolledSession,
     });
+    registerLoanPayoffRoutes(app, {
+      database,
+      requireEnrolledSession,
+    });
     registerInvestmentsRoutes(app, {
       database,
       requireEnrolledSession,
@@ -967,6 +972,9 @@ export function createApp({
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.post('/api/planning/recurrence/dismiss', () =>
+      jsonError('unauthenticated', 'Authentication required', 401),
+    );
+    app.get('/api/planning/payoff', () =>
       jsonError('unauthenticated', 'Authentication required', 401),
     );
     app.get('/api/investments/portfolios', () =>
