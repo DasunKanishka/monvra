@@ -48,19 +48,19 @@ Detailed tasks are recorded in `tasks/todo.md`.
 ### Phase 1: Dependencies and shared data
 
 - [x] Task 1: Verify and add the PDF library and fonts
-- [ ] Task 2: Build the shared labelled report model
+- [x] Task 2: Build the shared labelled report model
 
 ### Checkpoint: Foundation
 
-- [ ] Dependency licences and audit results are recorded
-- [ ] A sample PDF renders Latin, Sinhala, and Tamil names correctly
-- [ ] Resolved labels stay within the authorised workspace
+- [x] Dependency licences and audit results are recorded
+- [x] A sample PDF renders Latin, Sinhala, and Tamil names correctly
+- [x] Resolved labels stay within the authorised workspace
 
 ### Phase 2: Files and API
 
-- [ ] Task 3: Generate the five-sheet XLSX workbook
-- [ ] Task 4: Generate the multi-page PDF with a category chart
-- [ ] Task 5: Expose authorised PDF and XLSX download endpoints
+- [x] Task 3: Generate the five-sheet XLSX workbook
+- [x] Task 4: Generate the multi-page PDF with a category chart
+- [x] Task 5: Expose authorised PDF and XLSX download endpoints
 
 ### Checkpoint: API
 

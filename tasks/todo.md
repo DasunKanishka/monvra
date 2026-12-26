@@ -41,16 +41,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] The model includes workspace, currency, timezone, generation time, applied filters, and all existing overview figures
-- [ ] Names, including archived records, resolve only within the authorised workspace; unselected filters show `All …`, and unresolved identifiers show a generic unavailable label
-- [ ] Duplicate category names remain separate rows
-- [ ] Exact decimal formatting supports negative amounts and zero-, two-, and three-decimal currencies
-- [ ] Validation rejects invalid calendar dates, inverted ranges, and ranges over 3,660 days, and accepts a range of exactly 3,660 days
+- [x] The model includes workspace, currency, timezone, generation time, applied filters, and all existing overview figures
+- [x] Names, including archived records, resolve only within the authorised workspace; unselected filters show `All …`, and unresolved identifiers show a generic unavailable label
+- [x] Duplicate category names remain separate rows
+- [x] Exact decimal formatting supports negative amounts and zero-, two-, and three-decimal currencies
+- [x] Validation rejects invalid calendar dates, inverted ranges, and ranges over 3,660 days, and accepts a range of exactly 3,660 days
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/report-downloads.test.ts`
-- [ ] `pnpm --filter @monvra/api typecheck`
+- [x] `pnpm exec vitest run apps/api/src/report-downloads.test.ts`
+- [x] `pnpm --filter @monvra/api typecheck`
 
 **Dependencies:** Task 1
 
@@ -64,9 +64,9 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 ## Checkpoint: Foundation
 
-- [ ] Dependency licences and audit results are recorded
-- [ ] A sample PDF renders Latin, Sinhala, and Tamil names correctly
-- [ ] Resolved labels stay within the authorised workspace
+- [x] Dependency licences and audit results are recorded
+- [x] A sample PDF renders Latin, Sinhala, and Tamil names correctly
+- [x] Resolved labels stay within the authorised workspace
 
 ## Task 3: Generate the five-sheet XLSX workbook
 
