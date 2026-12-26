@@ -790,6 +790,50 @@ export function createApp({
         'SELECT id, "originalAmountMinor", "originalCurrency", "convertedAmountMinor", "convertedCurrency", "baseCurrency", "quoteCurrency", numerator, denominator, source, "effectiveOn", "rateId" FROM "fx_conversion_snapshot" WHERE "userId" = $1 ORDER BY "createdAt" DESC',
         [userId],
       );
+      const importMappings = await database.query(
+        `SELECT i.id, i."workspaceId", i.name, i."dateColumn", i."amountColumn",
+                i."descriptionColumn", i."createdAt"
+         FROM import_mapping i
+         WHERE i."workspaceId" IN (
+           SELECT "workspaceId" FROM workspace_membership WHERE "userId" = $1
+         ) OR (i."workspaceId" IS NULL AND i."userId" = $1)
+         ORDER BY i."createdAt", i.id`,
+        [userId],
+      );
+      const webhookEvents = await database.query(
+        `SELECT e.id, e."endpointId", e."eventType", e.payload, e."attemptCount",
+                e."lastStatus", e."nextRetryAt", e."createdAt"
+         FROM webhook_event e
+         JOIN webhook_endpoint w ON w.id = e."endpointId"
+         WHERE w."ownerUserId" = $1
+         ORDER BY e."createdAt", e.id`,
+        [userId],
+      );
+      const workspaceInvitations = await database.query(
+        `SELECT i.id, i."workspaceId", i."inviteeEmail", i.role, i."expiresAt",
+                i."acceptedAt", i."revokedAt", i."invitedByUserId", i."createdAt"
+         FROM workspace_invitation i
+         JOIN "user" u ON u.id = $1
+         WHERE lower(i."inviteeEmail") = lower(u.email)
+            OR (i."invitedByUserId" = $1 AND EXISTS (
+              SELECT 1 FROM workspace_membership m
+              WHERE m."workspaceId" = i."workspaceId" AND m."userId" = $1
+            ))
+         ORDER BY i."createdAt", i.id`,
+        [userId],
+      );
+      const pendingFiles = await database.query(
+        `SELECT "workspaceId", "importBatchId", "migrationBatchId", "createdAt",
+                octet_length(contents) AS "sizeBytes"
+         FROM temporary_files
+         WHERE "userId" = $1
+         ORDER BY "createdAt", key`,
+        [userId],
+      );
+      const operationRateLimit = await database.query(
+        `SELECT "windowStart", count FROM operation_rate_limit WHERE "userId" = $1`,
+        [userId],
+      );
       const row = user.rows[0];
       if (!row) {
         return jsonError('not_found', 'Account not found', 404);
@@ -840,6 +884,11 @@ export function createApp({
         ...intelligence,
         ...household,
         householdRecords,
+        importMappings: importMappings.rows,
+        webhookEvents: webhookEvents.rows,
+        workspaceInvitations: workspaceInvitations.rows,
+        pendingFiles: pendingFiles.rows,
+        operationRateLimit: operationRateLimit.rows,
         ...(database
           ? await loadDeveloperPlatformExport(database, userId)
           : { apiKeys: [], webhooks: [] }),

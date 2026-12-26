@@ -45,6 +45,115 @@ docker compose --env-file .env.production -f docker-compose.production.yml up -d
 
 The application and backup services use the same image. PostgreSQL and encrypted backups persist in named volumes. Only the application port is published, on loopback.
 
+## Separate database roles
+
+The default production Compose file uses the PostgreSQL administrator for both upgrades and application requests. To separate these permissions, use a database administrator to create two login roles before the first upgrade. Connect to the `monvra` database:
+
+```sql
+CREATE ROLE monvra_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+CREATE ROLE monvra_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+\password monvra_migrator
+\password monvra_app
+
+REVOKE ALL ON DATABASE monvra FROM PUBLIC;
+GRANT CONNECT ON DATABASE monvra TO monvra_migrator, monvra_app;
+
+ALTER SCHEMA public OWNER TO monvra_migrator;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO monvra_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE monvra_migrator IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO monvra_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE monvra_migrator IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO monvra_app;
+```
+
+Use long, random hexadecimal passwords. The migration role owns the schema and runs upgrades. The application role can read and write application data but cannot create schemas or roles.
+
+Create a private `.env.migration` file with mode `600` containing `DATABASE_URL=postgres://monvra_migrator:<migration-password>@db:5432/monvra`. Run each upgrade with the migration role:
+
+```bash
+(
+  set -a
+  . ./.env.migration
+  set +a
+  docker compose --env-file .env.production -f docker-compose.production.yml \
+    run --rm -e DATABASE_URL \
+    app node apps/api/dist/operations.js upgrade
+)
+```
+
+After the first upgrade, connect as the migration role and restrict the reference tables:
+
+```sql
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.schema_migrations, public.currency FROM monvra_app;
+```
+
+Add `MONVRA_APP_DB_PASSWORD` to `.env.production` and create `docker-compose.roles.yml`:
+
+```yaml
+services:
+  app:
+    environment:
+      DATABASE_URL: postgres://monvra_app:${MONVRA_APP_DB_PASSWORD:?Set MONVRA_APP_DB_PASSWORD}@db:5432/monvra
+  backup:
+    environment:
+      DATABASE_URL: postgres://monvra_app:${MONVRA_APP_DB_PASSWORD:?Set MONVRA_APP_DB_PASSWORD}@db:5432/monvra
+```
+
+Start the services with both Compose files:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml \
+  -f docker-compose.roles.yml up -d
+```
+
+The backup service can use the same application role because it reads all tables, expires temporary files, and records backup status. Keep the migration credentials out of the running application and backup services.
+
+For an existing database, create the roles and grants above, then transfer the existing objects before switching services. Stop the application and backup services and take a backup first. Run this as the database administrator:
+
+```sql
+DO $$
+DECLARE object record;
+BEGIN
+  FOR object IN
+    SELECT c.relname, c.relkind
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'S', 'v', 'm')
+  LOOP
+    IF object.relkind = 'S' THEN
+      EXECUTE format('ALTER SEQUENCE public.%I OWNER TO monvra_migrator', object.relname);
+    ELSIF object.relkind = 'v' THEN
+      EXECUTE format('ALTER VIEW public.%I OWNER TO monvra_migrator', object.relname);
+    ELSIF object.relkind = 'm' THEN
+      EXECUTE format('ALTER MATERIALIZED VIEW public.%I OWNER TO monvra_migrator', object.relname);
+    ELSE
+      EXECUTE format('ALTER TABLE public.%I OWNER TO monvra_migrator', object.relname);
+    END IF;
+  END LOOP;
+  FOR object IN
+    SELECT p.oid::regprocedure AS signature
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.prokind = 'f'
+  LOOP
+    EXECUTE format('ALTER FUNCTION %s OWNER TO monvra_migrator', object.signature);
+  END LOOP;
+END;
+$$;
+```
+
+Then grant access to existing objects as the migration role. Run these grants again after restoring a backup, because restoration does not preserve owners or grants:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO monvra_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO monvra_app;
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.schema_migrations, public.currency FROM monvra_app;
+```
+
+Restore into a separate empty database using the migration role, after giving that role ownership of the target database's `public` schema. Configure the same default privileges in the target database.
+
 ## Local operator recovery
 
 Email reset is unavailable. There is no public HTTP operator-reset endpoint.

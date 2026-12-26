@@ -587,15 +587,15 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Account export and deletion are checked against every current table, including temporary files, backup status, and rate limits
-- [ ] Missing export or deletion behaviour is fixed with regression tests
-- [ ] The deployment documentation defines separate migration and application database roles and their grants
-- [ ] The application works with the restricted role, which cannot create schemas or roles
+- [x] Account export and deletion are checked against every current table, including temporary files, backup status, and rate limits
+- [x] Missing export or deletion behaviour is fixed with regression tests
+- [x] The deployment documentation defines separate migration and application database roles and their grants
+- [x] The application works with the restricted role, which cannot create schemas or roles
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/app.auth.test.ts apps/api/src/app.account-data.test.ts`
-- [ ] Run the application against an isolated database using the restricted role
+- [x] `pnpm exec vitest run apps/api/src/app.auth.test.ts apps/api/src/app.account-data.test.ts`
+- [x] Run the application against an isolated database using the restricted role
 
 **Dependencies:** Tasks 11, 12, and 17
 
@@ -610,9 +610,9 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 ## Checkpoint: Security
 
-- [ ] Every API route is classified and tested for access control
-- [ ] Both runtimes send the required security headers
-- [ ] Drafts do not appear for another user or workspace
+- [x] Every API route is classified and tested for access control
+- [x] Both runtimes send the required security headers
+- [x] Drafts do not appear for another user or workspace
 
 ## Task 21: Audit and fix accessibility on sign-in, account, ledger, and import screens
 
