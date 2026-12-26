@@ -82,7 +82,7 @@ Detailed tasks are recorded in `tasks/todo.md`.
 
 - [x] Task 7: Add desktop and mobile e2e coverage and verify Docker downloads
 - [x] Task 8: Update documentation and security and privacy records
-- [x] Task 9: Review report downloads against the spec
+- [ ] Task 9: Review report downloads against the spec
 
 ### Checkpoint: Complete
 

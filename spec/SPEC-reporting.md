@@ -1,5 +1,7 @@
 # Spec: reporting — V1
 
+Extended on 2026-12-26 by [report downloads](SPEC-report-downloads.md), which adds PDF and XLSX downloads. All four Reports download controls now use the selected workspace and the last successfully applied filters. The original CSV and JSON file contents remain unchanged.
+
 Status: approved  
 Approved: 2026-12-25  
 Module: `reporting`  
@@ -20,7 +22,7 @@ Data model: `docs/architecture/DATA-MODEL.md`
 6. V1 filters are an inclusive date range in the user's timezone, optional financial account, optional posting category, and optional tag. The default range is the current calendar month in that timezone, default `Asia/Colombo`. Merchant filters wait because this module does not depend on `intelligence`.
 7. V1 report kinds are: income, expense, and net for the selected range; spend by category; a daily expense heatmap for the selected range; a comparison of the selected range with the immediately preceding range of equal length; budget allocated, spent, and remaining for a selected budget period; posted cash and bank balances beside the existing planning projection; investment allocation and numeric TWR or MWR from stored prices; and business P&L for a selected business and range. Each chart has a numeric table of the same figures. A missing input leaves that report unavailable rather than invented.
 8. Charts and the heatmap are drawn from the integer series already returned by the report. Colour is not the only encoding. V1 does not add a charting library unless a later approved change verifies an AGPL-compatible package. Large calculations stay on the server or in indexed queries. The browser does not load a user's full history to draw a chart.
-9. Downloadable V1 reports are CSV and JSON of the current filtered report. PDF and XLSX stay out until a maintained, licence-compatible library is verified. Report downloads do not replace the existing posted-transaction CSV and JSON downloads from `import-export`. Generated report files are not kept after the download completes.
+9. Downloadable V1 reports are CSV and JSON of the current filtered report. The later `report-downloads` module adds PDF and XLSX as described in `spec/SPEC-report-downloads.md`. Report downloads do not replace the existing posted-transaction CSV and JSON downloads from `import-export`. Generated report files are not kept after the download completes.
 10. The signed-in shell can open Reports. Household and later modules stay unopened. Intelligence remains available. Generative answers stay unavailable.
 11. The product owner dogfoods on local Docker/PostgreSQL. Tests use synthetic books only. This module does not deploy Cloudflare, buy a domain, create a paid chart service, or fetch live market data. Work stays on `develop`. `master` stays protected.
 12. Pilot recurring cost stays USD 0 / LKR 0. Reporting endpoints require an enrolled TOTP session. Account export does not need a new reporting table in V1 because reports are derived. Password-confirmed deletion still removes the source records those reports read. Routine logs do not contain payees, raw descriptions, notes, balances, category names, or report totals.
@@ -31,7 +33,7 @@ Correct these now if any are wrong. Approval of this spec accepts them.
 
 Give the product owner a trustworthy way to filter posted books and read the same figures as tables, charts, a daily-spend heatmap, and CSV or JSON downloads, without inventing balances or mixing projections into posted cash.
 
-The user of this module is the product owner, running Monvra locally first. Success means they can open Reports, filter a posted LKR expense by the current month, see income, expense, net, category spend, the heatmap, and the prior-range comparison as labelled integer figures, download that filtered report as CSV and JSON, read budget, planning, investment, and business report kinds from the figures those modules already compute, and see an honest empty or unavailable state when the source data is missing. No sample charts appear. E4 can be marked present only after these criteria pass. PDF and XLSX stay unclaimed.
+The user of this module is the product owner, running Monvra locally first. Success means they can open Reports, filter a posted LKR expense by the current month, see income, expense, net, category spend, the heatmap, and the prior-range comparison as labelled integer figures, download that filtered report as CSV and JSON, read budget, planning, investment, and business report kinds from the figures those modules already compute, and see an honest empty or unavailable state when the source data is missing. No sample charts appear. E4 can be marked present only after these criteria pass. PDF and XLSX are verified under `spec/SPEC-report-downloads.md`.
 
 ## Tech Stack
 
@@ -43,7 +45,7 @@ Accepted from research, ledger, ADR-003, and ADR-004. No new hosted analytics se
 - UI: existing React, Vite, Tailwind, and design-system primitives, with accessible tables beside every chart
 - Quality: existing ESLint, Prettier, Vitest, React Testing Library, Playwright
 
-No floating-point money library, no paid chart SaaS, no PDF or spreadsheet generator in V1. Application dependencies must remain compatible with `AGPL-3.0-or-later`. Report totals stay deterministic in-process or SQL aggregations.
+No floating-point money library and no paid chart SaaS. The later `report-downloads` module adds the PDF and spreadsheet generators. Application dependencies must remain compatible with `AGPL-3.0-or-later`. Report totals stay deterministic in-process or SQL aggregations.
 
 ## Commands
 
@@ -151,16 +153,16 @@ Do not claim a check passed unless it was run.
 4. Spend by category, the daily expense heatmap, and the prior-range comparison use the same filtered integer figures as the tables. Each chart has a numeric table. Colour is not the only encoding.
 5. A converted total uses the journal FX snapshot. A missing snapshot lists that amount as unconverted. Historical reports do not revalue with today's rate.
 6. Budget, planning, investment, and business report kinds read the figures those modules already compute. A missing source figure leaves that report unavailable. Posted cash stays distinct from projected cash. Investment market value stays distinct from posted cash. Business P&L stays distinct from posted cash.
-7. The signed-in user can download the current filtered report as CSV and JSON. PDF and XLSX are not claimed. A report read or download writes no journal and changes no derived balance.
+7. The signed-in user can download the current filtered report as CSV and JSON. The later `report-downloads` module adds PDF and XLSX. A report read or download writes no journal and changes no derived balance.
 8. Unauthenticated reporting requests fail closed. A password-only or otherwise unverified session cannot read reports. One user cannot read another user's report figures.
 9. The signed-in shell can open the reports surface. Household remains unavailable. Empty books show an honest empty reports state. No fake balances or sample charts appear.
 10. Reporting queries run on PostgreSQL. If a later approved change stores report definitions, D1 migration SQL exists even though cloud deploy stays unrun.
-11. Security model, privacy draft, feature checklist, README, and CHANGELOG describe filters, charts, the heatmap, downloadable CSV and JSON reports, and remaining unavailable household. E4 can be marked present only after these criteria pass. PDF and XLSX stay unclaimed.
+11. Security model, privacy draft, feature checklist, README, and CHANGELOG describe filters, charts, the heatmap, downloadable CSV and JSON reports, and remaining unavailable household. E4 can be marked present only after these criteria pass. PDF and XLSX are verified under `spec/SPEC-report-downloads.md`.
 12. No mandatory paid service is added. New packages are AGPL-compatible. Routine logs do not contain payees, raw descriptions, notes, balances, category names, or report totals.
 
 ## Out of Scope (Deferred)
 
-- PDF and XLSX report downloads until a maintained, licence-compatible library is verified
+- PDF and XLSX report downloads — implemented by the later `report-downloads` module; see `spec/SPEC-report-downloads.md`
 - Saved report definitions and scheduled report emails
 - Merchant filters — `intelligence` is not a reporting dependency
 - Live CSE prices, index series, and market charts
@@ -172,4 +174,4 @@ Do not claim a check passed unless it was run.
 
 ## Open Questions
 
-None blocking if the bounded V1 assumptions above are accepted: reports are derived and write no journal, filters stay date, account, category, and tag, charts have numeric tables, downloads stay CSV and JSON, PDF and XLSX stay deferred, missing FX snapshots fail closed, and household stays unavailable.
+None blocking if the bounded V1 assumptions above are accepted: reports are derived and write no journal, filters stay date, account, category, and tag, charts have numeric tables, this module provides CSV and JSON downloads, PDF and XLSX are provided by `report-downloads`, missing FX snapshots fail closed, and household stays unavailable.

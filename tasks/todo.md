@@ -223,15 +223,15 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] README and CHANGELOG describe PDF and XLSX downloads and the corrected workspace and filter behaviour of all four controls
-- [ ] Security model and privacy draft state that files are generated locally, not stored, restricted to workspace members, and excluded from routine logs
-- [ ] Documentation states that hardening remains next and PDF statement import remains unavailable
-- [ ] The reporting spec references the new module
+- [x] README and CHANGELOG describe PDF and XLSX downloads and the corrected workspace and filter behaviour of all four controls
+- [x] Security model and privacy draft state that files are generated locally, not stored, restricted to workspace members, and excluded from routine logs
+- [x] Documentation states that hardening remains next and PDF statement import remains unavailable
+- [x] The reporting spec references the new module
 
 **Verification:**
 
-- [ ] `pnpm format:check`
-- [ ] Search current documentation for outdated statements that PDF and XLSX report downloads are unavailable
+- [x] `pnpm format:check`
+- [x] Search current documentation for outdated statements that PDF and XLSX report downloads are unavailable
 
 **Dependencies:** Task 7
 
