@@ -121,7 +121,7 @@ export function createApp({
 
   if (env.MONVRA_ENV === 'production' && requireCurrentMigrations) {
     app.use('*', async (c, next) => {
-      if (c.req.path === '/health') {
+      if (c.req.path === '/health' || c.req.path === '/health/ready') {
         await next();
         return;
       }
@@ -200,6 +200,25 @@ export function createApp({
       service: 'monvra-api' as const,
       persistence: persistenceHealth,
     });
+  });
+
+  app.get('/health/ready', async () => {
+    let ready = false;
+    try {
+      if (database) {
+        await database.query('SELECT 1');
+        ready = (await pendingPostgresMigrations(database)).length === 0;
+      }
+    } catch {
+      ready = false;
+    }
+    return Response.json(
+      { ok: ready },
+      {
+        status: ready ? 200 : 503,
+        headers: { 'Cache-Control': 'no-store' },
+      },
+    );
   });
 
   if (auth) {

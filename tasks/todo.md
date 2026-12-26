@@ -348,17 +348,17 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] One image serves the web app, PWA assets, API, and health endpoints from the same origin
-- [ ] Unknown API routes return JSON 404, client-side navigation returns the web app, and missing static files return 404
-- [ ] The container listens on `0.0.0.0`, honours `PORT`, runs as non-root, and shuts down gracefully
-- [ ] `/health/ready` returns 503 when the database is unavailable or migrations are pending
-- [ ] Production Compose uses named volumes, publishes only the application on loopback, and runs scheduled backups
-- [ ] The image excludes local secrets and user data and retains licence notices
+- [x] One image serves the web app, PWA assets, API, and health endpoints from the same origin
+- [x] Unknown API routes return JSON 404, client-side navigation returns the web app, and missing static files return 404
+- [x] The container listens on `0.0.0.0`, honours `PORT`, runs as non-root, and shuts down gracefully
+- [x] `/health/ready` returns 503 when the database is unavailable or migrations are pending
+- [x] Production Compose uses named volumes, publishes only the application on loopback, and runs scheduled backups
+- [x] The image excludes local secrets and user data and retains licence notices
 
 **Verification:**
 
-- [ ] `pnpm build`
-- [ ] Build and run an isolated production Compose stack; register, enroll TOTP, post a transaction, download reports, and restart to confirm persistence
+- [x] `pnpm build`
+- [x] Build and run an isolated production Compose stack; register, enroll TOTP, post a transaction, download reports, and restart to confirm persistence
 
 **Dependencies:** Tasks 4, 10, and 11
 

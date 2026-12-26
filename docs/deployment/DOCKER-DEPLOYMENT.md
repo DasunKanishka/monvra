@@ -33,6 +33,18 @@ Foundation migrations create `schema_migrations`. Identity migrations add Better
 
 This is not a production hardening guide. Backup and restore notes are in `docs/deployment/BACKUP-AND-RECOVERY.md`. Tested recovery belongs to `hardening`.
 
+## Production container
+
+Create a private `.env.production` file with `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `MONVRA_BACKUP_KEY`, `BETTER_AUTH_URL`, and `MONVRA_OWNER_EMAIL`. Generate each secret separately with `openssl rand -hex 32`. Set `BETTER_AUTH_URL` to the public HTTPS origin served by a TLS reverse proxy forwarding to `127.0.0.1:8787`.
+
+```bash
+docker compose --env-file .env.production -f docker-compose.production.yml build
+docker compose --env-file .env.production -f docker-compose.production.yml run --rm app node apps/api/dist/operations.js upgrade
+docker compose --env-file .env.production -f docker-compose.production.yml up -d
+```
+
+The application and backup services use the same image. PostgreSQL and encrypted backups persist in named volumes. Only the application port is published, on loopback.
+
 ## Local operator recovery
 
 Email reset is unavailable. There is no public HTTP operator-reset endpoint.

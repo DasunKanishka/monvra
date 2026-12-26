@@ -18,6 +18,7 @@ import {
   removeExpiredLocalFiles,
 } from './legacy-files.js';
 import { logInfo } from './log.js';
+import { withStaticWeb } from './static-web.js';
 
 loadLocalEnvFiles(
   fileURLToPath(new URL('../../..', import.meta.url)),
@@ -34,6 +35,9 @@ try {
 const pool = env.DATABASE_URL
   ? new Pool({ connectionString: env.DATABASE_URL })
   : null;
+pool?.on('error', () => {
+  console.error('Database connection was lost.');
+});
 
 if (pool) {
   if (env.MONVRA_ENV === 'production') {
@@ -88,6 +92,8 @@ const app = pool
       persistence,
     });
 
+let cleanupTimer: ReturnType<typeof setInterval> | undefined;
+let cleanupInProgress: Promise<void> | undefined;
 if (pool) {
   const database = pool;
   const cleanup = async () => {
@@ -109,10 +115,55 @@ if (pool) {
       console.error('Could not remove expired temporary files.');
     }
   };
-  void cleanup();
-  setInterval(() => void cleanup(), 60 * 60 * 1000).unref();
+  const runCleanup = () => {
+    if (!cleanupInProgress) {
+      cleanupInProgress = cleanup().finally(() => {
+        cleanupInProgress = undefined;
+      });
+    }
+  };
+  runCleanup();
+  cleanupTimer = setInterval(runCleanup, 60 * 60 * 1000);
+  cleanupTimer.unref();
 }
 
-serve({ fetch: app.fetch, port: env.PORT }, () => {
-  logInfo('api listening', { port: env.PORT, env: env.MONVRA_ENV });
-});
+const webRoot =
+  process.env.MONVRA_WEB_DIR ??
+  (env.MONVRA_ENV === 'production'
+    ? fileURLToPath(new URL('../../web/dist', import.meta.url))
+    : undefined);
+const server = serve(
+  {
+    fetch: webRoot
+      ? withStaticWeb((request) => app.fetch(request), webRoot)
+      : app.fetch,
+    port: env.PORT,
+    hostname: '0.0.0.0',
+  },
+  () => {
+    logInfo('api listening', { port: env.PORT, env: env.MONVRA_ENV });
+  },
+);
+
+let shuttingDown = false;
+function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  if (cleanupTimer) clearInterval(cleanupTimer);
+  const timeout = setTimeout(() => process.exit(1), 10_000);
+  timeout.unref();
+  server.close(() => {
+    void (async () => {
+      try {
+        await cleanupInProgress;
+        await pool?.end();
+        process.exit(0);
+      } catch {
+        process.exit(1);
+      }
+    })();
+  });
+  if ('closeIdleConnections' in server) server.closeIdleConnections();
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
