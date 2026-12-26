@@ -227,7 +227,6 @@ export function planPayoff(input: {
     while (true) {
       const target = chooseTarget(debts, input.strategy);
       if (!target) {
-        extraAvailableMinor = 0;
         break;
       }
       if (!dueIds.has(target.id)) {
