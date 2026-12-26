@@ -109,7 +109,7 @@ Detailed tasks are recorded in `tasks/todo.md`.
 - [x] Task 15: Add access-control coverage across all API routes
 - [x] Task 16: Apply security headers, cache rules, and cross-origin protections on both runtimes
 - [x] Task 17: Add request-size limits and shared rate limits
-- [ ] Task 18: Harden webhook delivery and add private structured request logs and generic errors
+- [x] Task 18: Harden webhook delivery and add private structured request logs and generic errors
 - [ ] Task 19: Scope local transaction drafts to the user and workspace
 - [ ] Task 20: Review account export and deletion and document least-privilege database roles
 

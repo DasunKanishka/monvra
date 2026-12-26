@@ -1,6 +1,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, sep } from 'node:path';
 import { jsonError } from './errors.js';
+import { withRequestLogging } from './log.js';
 import { secureResponse } from './security-headers.js';
 
 const types: Record<string, string> = {
@@ -31,23 +32,32 @@ export function withStaticWeb<Bindings = undefined>(
 ): (request: Request, bindings?: Bindings) => Promise<Response> {
   const serve = staticHandler(api, root);
   return async (request, bindings) => {
-    const response = await serve(request, bindings);
     const pathname = new URL(request.url).pathname;
-    if (
+    const apiPath =
       pathname === '/api' ||
       pathname.startsWith('/api/') ||
       pathname === '/health' ||
-      pathname.startsWith('/health/')
-    ) {
-      return response;
-    }
+      pathname.startsWith('/health/');
+    if (apiPath) return serve(request, bindings);
+    return withRequestLogging(
+      () => render(request, bindings, pathname),
+      'static',
+    );
+  };
+
+  async function render(
+    request: Request,
+    bindings: Bindings | undefined,
+    pathname: string,
+  ): Promise<Response> {
+    const response = await serve(request, bindings);
     return secureResponse(response, {
       production: Boolean(options.production),
       kind: 'web',
       pathname,
       turnstileEnabled: Boolean(options.turnstileEnabled),
     });
-  };
+  }
 }
 
 function staticHandler<Bindings>(

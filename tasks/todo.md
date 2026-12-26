@@ -530,16 +530,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Webhook requests time out after 5 seconds
-- [ ] Production webhooks refuse private, loopback, link-local, and metadata destinations, with connection pinning where supported to prevent DNS rebinding
-- [ ] Request logs contain a generated request ID, route pattern, status, and duration, excluding query strings, bodies, cookies, and financial contents
-- [ ] Unexpected errors return a generic response without stack traces
-- [ ] Webhook failure does not undo a committed ledger transaction
+- [x] Webhook requests time out after 5 seconds
+- [x] Production webhooks refuse private, loopback, link-local, and metadata destinations, with connection pinning where supported to prevent DNS rebinding
+- [x] Request logs contain a generated request ID, route pattern, status, and duration, excluding query strings, bodies, cookies, and financial contents
+- [x] Unexpected errors return a generic response without stack traces
+- [x] Webhook failure does not undo a committed ledger transaction
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/app.developer-platform.test.ts apps/api/src/log.test.ts apps/api/src/app.security.test.ts`
-- [ ] `pnpm --filter @monvra/api test:worker`
+- [x] `pnpm exec vitest run apps/api/src/app.developer-platform.test.ts apps/api/src/log.test.ts apps/api/src/app.security.test.ts`
+- [x] `pnpm --filter @monvra/api test:worker`
 
 **Dependencies:** Tasks 14 and 16
 

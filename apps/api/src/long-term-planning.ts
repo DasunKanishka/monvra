@@ -17,7 +17,7 @@ import {
 import type { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { jsonError } from './errors.js';
+import { jsonError, rethrowDatabaseError } from './errors.js';
 import { asDateOnly, toDatedRate, type RateRow } from './fx.js';
 import {
   requireWorkspaceAccess,
@@ -1015,6 +1015,7 @@ export function registerLongTermPlanningRoutes(
         ),
       );
     } catch (error) {
+      rethrowDatabaseError(error);
       const message =
         error instanceof Error ? error.message : 'Scenario snapshot is invalid';
       return jsonError('invalid_request', message, 400);

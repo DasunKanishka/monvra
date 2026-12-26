@@ -9,6 +9,7 @@ import { createApp } from './app.js';
 import { createAuth } from './auth.js';
 import { parseEnv, type AppEnv } from './env.js';
 import { jsonError } from './errors.js';
+import { withRequestLogging } from './log.js';
 import { secureResponse } from './security-headers.js';
 
 type WorkerEnv = {
@@ -88,7 +89,7 @@ async function withPool<T>(
   }
 }
 
-export default {
+const worker = {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
     if (!isApiPath(url.pathname) && env.ASSETS) {
@@ -170,5 +171,29 @@ export default {
         await expirePendingFiles(pool);
       }
     });
+  },
+};
+
+export default {
+  ...worker,
+  fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    const pathname = new URL(request.url).pathname;
+    return withRequestLogging(
+      async () => {
+        try {
+          return await worker.fetch(request, env);
+        } catch {
+          return secureResponse(
+            jsonError('internal_error', 'An unexpected error occurred', 500),
+            {
+              production: (env.MONVRA_ENV ?? 'production') === 'production',
+              kind: isApiPath(pathname) ? 'api' : 'web',
+              pathname,
+            },
+          );
+        }
+      },
+      isApiPath(pathname) ? 'unmatched' : 'static',
+    );
   },
 };

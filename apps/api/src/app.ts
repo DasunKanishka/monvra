@@ -1,5 +1,8 @@
 import type { PersistencePort } from '@monvra/domain';
 import { Hono } from 'hono';
+import { matchedRoutes } from 'hono/route';
+import { HTTPException } from 'hono/http-exception';
+import { logInfo, logRequest } from './log.js';
 import { secureResponse } from './security-headers.js';
 import { requestLimits } from './request-limits.js';
 import type { Pool } from 'pg';
@@ -116,6 +119,29 @@ export function createApp({
     env.MONVRA_ENV === 'production' && database
       ? createPostgresFileStore(database)
       : (files ?? createMemoryFileStore());
+
+  app.onError((error) => {
+    if (error instanceof HTTPException && error.status < 500) {
+      return error.getResponse();
+    }
+    return jsonError('internal_error', 'An unexpected error occurred', 500);
+  });
+
+  app.use('*', async (c, next) => {
+    const requestId = crypto.randomUUID();
+    const started = performance.now();
+    await next();
+    c.header('x-request-id', requestId);
+    const matched = matchedRoutes(c)
+      .filter((route) => route.method !== 'ALL' || route.path === '/api/auth/*')
+      .at(-1);
+    logRequest({
+      requestId,
+      route: matched?.path ?? 'unmatched',
+      status: c.res.status,
+      durationMs: Math.round((performance.now() - started) * 100) / 100,
+    });
+  });
 
   app.use('*', async (c, next) => {
     const request = c.req.raw;
@@ -910,16 +936,21 @@ export function createApp({
         if (!database) {
           return;
         }
-        await dispatchLedgerWebhooks(
-          database,
-          event.userId,
-          {
-            eventType: event.eventType,
-            transactionId: event.transactionId,
-            workspaceId: event.workspaceId,
-          },
-          allowLoopbackHttp,
-        );
+        try {
+          await dispatchLedgerWebhooks(
+            database,
+            event.userId,
+            {
+              eventType: event.eventType,
+              transactionId: event.transactionId,
+              workspaceId: event.workspaceId,
+            },
+            allowLoopbackHttp,
+            { cloudflareWorker },
+          );
+        } catch {
+          logInfo('webhook.failed', { level: 'error' });
+        }
       },
     });
     registerLedgerRoutes(app, {
@@ -937,16 +968,21 @@ export function createApp({
         if (!database) {
           return;
         }
-        await dispatchLedgerWebhooks(
-          database,
-          event.userId,
-          {
-            eventType: event.eventType,
-            transactionId: event.transactionId,
-            workspaceId: event.workspaceId,
-          },
-          allowLoopbackHttp,
-        );
+        try {
+          await dispatchLedgerWebhooks(
+            database,
+            event.userId,
+            {
+              eventType: event.eventType,
+              transactionId: event.transactionId,
+              workspaceId: event.workspaceId,
+            },
+            allowLoopbackHttp,
+            { cloudflareWorker },
+          );
+        } catch {
+          logInfo('webhook.failed', { level: 'error' });
+        }
       },
     });
     registerDeveloperPlatformRoutes(app, {

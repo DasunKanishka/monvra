@@ -1,4 +1,5 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { createApp } from './app.js';
 import { redactLogFields, redactLogText } from './log.js';
 
 test('redacts tokens and credentials from log fields', () => {
@@ -240,4 +241,93 @@ test('redacts statement bodies from log fields', () => {
     rawDescription: '[redacted]',
     batchId: 'batch-1',
   });
+});
+
+test('request logs use generated IDs and route patterns without private data', async () => {
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    const app = createApp({
+      env: { MONVRA_ENV: 'test' },
+      persistence: { health: async () => 'up' },
+    });
+    app.get('/api/test/:id', (c) => c.json({ ok: true }));
+    const first = await app.request(
+      '/api/sessions/private-session-id/revoke?amount=98765',
+      {
+        method: 'POST',
+        headers: {
+          cookie: 'session=private-cookie',
+          'x-request-id': 'client-supplied-id',
+        },
+        body: 'private financial body',
+      },
+    );
+    const second = await app.request('/api/test/private-id?secret=hidden');
+    const unknown = await app.request('/api/private-unknown');
+
+    const entries = info.mock.calls
+      .map(([value]) => JSON.parse(String(value)) as Record<string, unknown>)
+      .filter((entry) => entry.message === 'request');
+    expect(entries).toHaveLength(3);
+    const id = first.headers.get('x-request-id');
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(id).not.toBe(second.headers.get('x-request-id'));
+    expect(entries[1]).toMatchObject({
+      requestId: second.headers.get('x-request-id'),
+      route: '/api/test/:id',
+      status: 200,
+      durationMs: expect.any(Number),
+    });
+    expect(entries[2]).toMatchObject({
+      requestId: unknown.headers.get('x-request-id'),
+      route: 'unmatched',
+      status: 404,
+    });
+    const logged = JSON.stringify(entries);
+    for (const value of [
+      'private-session-id',
+      '98765',
+      'private-cookie',
+      'private financial body',
+      'private-id',
+      'hidden',
+      'private-unknown',
+      'client-supplied-id',
+    ]) {
+      expect(logged).not.toContain(value);
+    }
+  } finally {
+    info.mockRestore();
+  }
+});
+
+test('unexpected errors return and log only generic details', async () => {
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const app = createApp({
+      env: { MONVRA_ENV: 'test' },
+      persistence: {
+        health: async () => {
+          throw new Error('private database details');
+        },
+      },
+    });
+    const response = await app.request('/health');
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: {
+        code: 'internal_error',
+        message: 'An unexpected error occurred',
+      },
+    });
+    expect(response.headers.get('x-request-id')).toBeTruthy();
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(
+      JSON.stringify([...info.mock.calls, ...error.mock.calls]),
+    ).not.toContain('private database details');
+  } finally {
+    info.mockRestore();
+    error.mockRestore();
+  }
 });

@@ -15,7 +15,7 @@ export function webhookUrlIsAllowed(input: WebhookUrlInput): boolean {
     return false;
   }
 
-  const host = stripBrackets(parsed.hostname).toLowerCase();
+  const host = stripBrackets(parsed.hostname).toLowerCase().replace(/\.+$/, '');
   if (host === '') {
     return false;
   }
@@ -50,7 +50,12 @@ function isLoopbackHost(host: string): boolean {
 }
 
 function isRefusedHost(host: string): boolean {
-  if (host === 'metadata.google.internal') {
+  if (
+    host === 'metadata.google.internal' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
     return true;
   }
   const ipv4 = parseIpv4(host);
@@ -61,8 +66,15 @@ function isRefusedHost(host: string): boolean {
 }
 
 function isRefusedIpv4(octets: readonly number[]): boolean {
-  const [a, b] = octets;
-  if (a === 0 || a === 10 || a === 127) {
+  const [a, b, c] = octets;
+  if (a === 0 || a === 10 || a === 127 || (a !== undefined && a >= 224)) {
+    return true;
+  }
+  if (
+    (a === 100 && b !== undefined && b >= 64 && b <= 127) ||
+    (a === 192 && b === 0 && c === 0) ||
+    (a === 198 && (b === 18 || b === 19))
+  ) {
     return true;
   }
   if (a === 169 && b === 254) {
@@ -81,25 +93,17 @@ function isRefusedIpv6(host: string): boolean {
   if (!host.includes(':')) {
     return false;
   }
-  if (host === '::1' || host === '::') {
+  // Only global unicast addresses are public webhook destinations.
+  // Transition mechanisms can embed private IPv4 addresses.
+  const [first = '', second = ''] = host.split(':');
+  const prefix = Number.parseInt(first, 16);
+  if (!Number.isFinite(prefix) || prefix < 0x2000 || prefix > 0x3fff) {
     return true;
   }
-  const first = host.split(':')[0] ?? '';
-  if (
-    first.startsWith('fc') ||
-    first.startsWith('fd') ||
-    first.startsWith('fe8')
-  ) {
-    return true;
-  }
-  if (
-    host.startsWith('fe9') ||
-    host.startsWith('fea') ||
-    host.startsWith('feb')
-  ) {
-    return true;
-  }
-  return false;
+  return (
+    prefix === 0x2002 ||
+    (prefix === 0x2001 && (second === '' || Number.parseInt(second, 16) === 0))
+  );
 }
 
 function parseIpv4(host: string): number[] | null {

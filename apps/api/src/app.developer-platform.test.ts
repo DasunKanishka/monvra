@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { migratePostgres } from '@monvra/infra-db';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { createApp } from './app.js';
 import { createAuth } from './auth.js';
 
@@ -737,4 +737,57 @@ test('a private webhook URL is refused', async () => {
     }),
   });
   expect(created.status).toBe(400);
+});
+
+test('a webhook dispatch error preserves the committed ledger transaction', async () => {
+  const app = createTestApp();
+  const email = `devplat-dispatch-${Date.now()}@example.com`;
+  const cookies = await enrolledCookies(app, email);
+  const book = await openCashBook(app, cookies);
+  const original = pool.query.bind(pool);
+  const query = vi.spyOn(pool, 'query').mockImplementation(((
+    ...args: unknown[]
+  ) => {
+    if (
+      typeof args[0] === 'string' &&
+      args[0].includes('FROM "webhook_endpoint"')
+    ) {
+      return Promise.reject(new Error('synthetic webhook database failure'));
+    }
+    return (original as (...values: unknown[]) => unknown)(...args);
+  }) as typeof pool.query);
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    const posted = await app.request('/api/ledger/transactions', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin,
+        cookie: cookies,
+      },
+      body: JSON.stringify({
+        date: todayOn(),
+        kind: 'expense',
+        accountId: book.accountId,
+        amountMinor: 1500,
+        currency: 'LKR',
+        payee: 'Market',
+      }),
+    });
+    expect(posted.status).toBe(200);
+    expect(JSON.stringify(info.mock.calls)).toContain('webhook.failed');
+    expect(JSON.stringify(info.mock.calls)).not.toContain(
+      'synthetic webhook database failure',
+    );
+  } finally {
+    query.mockRestore();
+    info.mockRestore();
+  }
+  const accounts = await app.request('/api/ledger/accounts', {
+    headers: { origin, cookie: cookies },
+  });
+  const body = (await accounts.json()) as {
+    accounts: Array<{ balanceMinor: number }>;
+  };
+  expect(body.accounts[0]?.balanceMinor).toBe(-1500);
 });

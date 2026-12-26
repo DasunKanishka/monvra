@@ -26,7 +26,7 @@ import {
 import type { Hono } from 'hono';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { jsonError } from './errors.js';
+import { jsonError, rethrowDatabaseError } from './errors.js';
 import { asDateOnly, toDatedRate, type RateRow } from './fx.js';
 import {
   ensureSystemAccounts,
@@ -1500,6 +1500,7 @@ export function registerInvestmentsRoutes(
       return c.json({ id: tradeId, journalId, kind: parsed.data.kind });
     } catch (error) {
       await client.query('ROLLBACK');
+      rethrowDatabaseError(error);
       const message =
         error instanceof Error ? error.message : 'Trade could not be posted';
       const status = message.includes('not found') ? 404 : 400;
