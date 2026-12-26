@@ -100,17 +100,17 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] The PDF contains selectable text for all five sections, with formatted currencies and signed negative amounts
-- [ ] The category chart includes labelled amounts and is omitted when there is no category spending
-- [ ] Long names wrap, pages are numbered, and table headers repeat across pages
-- [ ] Latin, Sinhala, and Tamil names render correctly; unsupported characters return an error directing the user to XLSX
-- [ ] Empty reports and unconverted amounts are clearly labelled
+- [x] The PDF contains selectable text for all five sections, with formatted currencies and signed negative amounts
+- [x] The category chart includes labelled amounts and is omitted when there is no category spending
+- [x] Long names wrap, pages are numbered, and table headers repeat across pages
+- [x] Latin, Sinhala, and Tamil names render correctly; unsupported characters return an error directing the user to XLSX
+- [x] Empty reports and unconverted amounts are clearly labelled
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/report-pdf.test.ts`
-- [ ] Visually inspect rendered single-page and multi-page PDFs for clipping, overlap, and missing glyphs
-- [ ] `pnpm --filter @monvra/api typecheck`
+- [x] `pnpm exec vitest run apps/api/src/report-pdf.test.ts`
+- [x] Visually inspect rendered single-page and multi-page PDFs for clipping, overlap, and missing glyphs
+- [x] `pnpm --filter @monvra/api typecheck`
 
 **Dependencies:** Task 2
 
