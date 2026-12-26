@@ -1,0 +1,21 @@
+{
+  "name": "monvra-local-feasibility",
+  "main": "./feasibility-worker.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "alias": {
+    "node:module": "../worker-runtime/module.ts",
+    "exceljs": "../node_modules/exceljs/excel.js",
+    "pdfkit": "../node_modules/pdfkit/js/pdfkit.browser.mjs",
+    "@aws-sdk/client-s3": "../src/worker-unsupported-s3.ts",
+    "util": "../worker-runtime/util.ts"
+  },
+  "rules": [
+    {
+      "type": "Data",
+      "globs": ["**/*.woff", "**/*.ttf"],
+      "fallthrough": true
+    }
+  ]
+}

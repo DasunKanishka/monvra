@@ -14,4 +14,7 @@ test('writes and reads a local file', async () => {
   expect(await readFile(join(root, 'imports/statement.csv'), 'utf8')).toBe(
     'date,amount\n',
   );
+
+  await store.delete('imports/statement.csv');
+  await expect(store.get('imports/statement.csv')).rejects.toThrow();
 });

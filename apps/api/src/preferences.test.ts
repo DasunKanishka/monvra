@@ -42,4 +42,12 @@ test('rejects unsupported locale, timezone, and currency values', () => {
       primaryCurrency: 'US',
     }),
   ).toBeNull();
+  expect(
+    parsePreferencesUpdate({
+      name: 'Owner',
+      locale: 'en',
+      timeZone: 'Asia/Colombo',
+      primaryCurrency: 'ZZZ',
+    }),
+  ).toBeNull();
 });
