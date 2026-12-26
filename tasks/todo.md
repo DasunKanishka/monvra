@@ -9,16 +9,16 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] The pot adds cash, bank, and valued holdings and does not double-count settlement cash
-- [ ] Unvalued holdings are listed and omitted
-- [ ] A missing FX rate fails closed
-- [ ] Twelve-month averages ignore the current month, transfers, card payments, and reversed rows
-- [ ] Fewer than 3 complete months fails closed without overrides
+- [x] The pot adds cash, bank, and valued holdings and does not double-count settlement cash
+- [x] Unvalued holdings are listed and omitted
+- [x] A missing FX rate fails closed
+- [x] Twelve-month averages ignore the current month, transfers, card payments, and reversed rows
+- [x] Fewer than 3 complete months fails closed without overrides
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/domain test`
-- [ ] Manual check: domain sources still import no host modules
+- [x] Tests pass: `pnpm --filter @monvra/domain test`
+- [x] Manual check: domain sources still import no host modules
 
 **Dependencies:** None
 
@@ -37,15 +37,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] The same seed and inputs reproduce the same percentiles
-- [ ] Income and spending inflate yearly; debt payments do not
-- [ ] Scheduled loan and card payments reduce the path without subtracting remaining principal from the starting pot
-- [ ] Missing card terms fail closed
-- [ ] An end date more than 50 years from today fails closed
+- [x] The same seed and inputs reproduce the same percentiles
+- [x] Income and spending inflate yearly; debt payments do not
+- [x] Scheduled loan and card payments reduce the path without subtracting remaining principal from the starting pot
+- [x] Missing card terms fail closed
+- [x] An end date more than 50 years from today fails closed
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/domain test`
+- [x] Tests pass: `pnpm --filter @monvra/domain test`
 
 **Dependencies:** Task 1
 
@@ -63,15 +63,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Historical fill stays unavailable without enough stored history
-- [ ] Filled figures can be overwritten
-- [ ] A goal succeeds when the target-date pot meets the inflated target
-- [ ] A retirement path succeeds only when the pot stays at or above zero through plan-until; omitted retirement income is zero
-- [ ] Suggestions target the 10th percentile and write no journal
+- [x] Historical fill stays unavailable without enough stored history
+- [x] Filled figures can be overwritten
+- [x] A goal succeeds when the target-date pot meets the inflated target
+- [x] A retirement path succeeds only when the pot stays at or above zero through plan-until; omitted retirement income is zero
+- [x] Suggestions target the 10th percentile and write no journal
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/domain test`
+- [x] Tests pass: `pnpm --filter @monvra/domain test`
 
 **Dependencies:** Task 2
 
@@ -85,10 +85,10 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Domain
 
-- [ ] A synthetic LKR pot with a stored seed produces reproducible 10th/50th/90th paths
-- [ ] Missing FX, missing assumptions, missing card terms, thin history without overrides, or an end date beyond 50 years fail closed
-- [ ] Domain long-term helpers stay free of host imports
-- [ ] Review with human before HTTP and UI work
+- [x] A synthetic LKR pot with a stored seed produces reproducible 10th/50th/90th paths
+- [x] Missing FX, missing assumptions, missing card terms, thin history without overrides, or an end date beyond 50 years fail closed
+- [x] Domain long-term helpers stay free of host imports
+- [x] Review with human before HTTP and UI work
 
 ## Task 4: Add long-term scenario tables
 
@@ -96,13 +96,13 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] PostgreSQL migration creates the scenario table with workspace, kind, outcome fields, assumptions, and seed
-- [ ] Matching D1 SQL exists
-- [ ] Migration tests assert order and that no sample scenario is inserted
+- [x] PostgreSQL migration creates the scenario table with workspace, kind, outcome fields, assumptions, and seed
+- [x] Matching D1 SQL exists
+- [x] Migration tests assert order and that no sample scenario is inserted
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/infra-db test`
+- [x] Tests pass: `pnpm --filter @monvra/infra-db test`
 
 **Dependencies:** Task 3
 
@@ -121,13 +121,13 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] An enrolled writer can save a goal scenario and a retirement scenario
-- [ ] A later list returns the saved inputs and seed
-- [ ] Saving writes no journal
+- [x] An enrolled writer can save a goal scenario and a retirement scenario
+- [x] A later list returns the saved inputs and seed
+- [x] Saving writes no journal
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/api test`
+- [x] Tests pass: `pnpm --filter @monvra/api test`
 
 **Dependencies:** Task 4
 
@@ -145,13 +145,13 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Snapshot includes pot, averages or overrides, debts, assumptions, seed, and unvalued holdings
-- [ ] Missing FX or missing card terms fail closed
-- [ ] Cash-flow, safe-to-spend, remaining principal, and derived balances stay unchanged
+- [x] Snapshot includes pot, averages or overrides, debts, assumptions, seed, and unvalued holdings
+- [x] Missing FX or missing card terms fail closed
+- [x] Cash-flow, safe-to-spend, remaining principal, and derived balances stay unchanged
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/api test`
+- [x] Tests pass: `pnpm --filter @monvra/api test`
 
 **Dependencies:** Task 5
 
@@ -170,15 +170,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Unauthenticated scenario routes return 401
-- [ ] A password-only session cannot read or write scenarios
-- [ ] A viewer can read and cannot save
-- [ ] Another member cannot read personal scenarios
-- [ ] Export includes scenarios and deletion removes them
+- [x] Unauthenticated scenario routes return 401
+- [x] A password-only session cannot read or write scenarios
+- [x] A viewer can read and cannot save
+- [x] Another member cannot read personal scenarios
+- [x] Export includes scenarios and deletion removes them
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/api test`
+- [x] Tests pass: `pnpm --filter @monvra/api test`
 
 **Dependencies:** Task 6
 
@@ -193,10 +193,10 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: API
 
-- [ ] A snapshot does not change balances, remaining principal, cash-flow, or safe-to-spend
-- [ ] Scenario inputs and seed persist
-- [ ] Missing FX fails closed
-- [ ] Unauthenticated scenario routes return 401
+- [x] A snapshot does not change balances, remaining principal, cash-flow, or safe-to-spend
+- [x] Scenario inputs and seed persist
+- [x] Missing FX fails closed
+- [x] Unauthenticated scenario routes return 401
 
 ## Task 8: Offer scenarios, browser Monte Carlo, percentiles, and suggestions on Planning
 
@@ -204,15 +204,15 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Empty books show an honest empty long-term state
-- [ ] The browser runs the simulation from the snapshot
-- [ ] Results show 10th/50th/90th figures and a simulation disclaimer
-- [ ] Existing cash-flow, goals, loans, and payoff still work
+- [x] Empty books show an honest empty long-term state
+- [x] The browser runs the simulation from the snapshot
+- [x] Results show 10th/50th/90th figures and a simulation disclaimer
+- [x] Existing cash-flow, goals, loans, and payoff still work
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm --filter @monvra/web test`
-- [ ] Manual check: keyboard can save and run a scenario
+- [x] Tests pass: `pnpm --filter @monvra/web test`
+- [x] Manual check: keyboard can save and run a scenario
 
 **Dependencies:** Task 6
 
@@ -227,9 +227,9 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Surfaces
 
-- [ ] Existing cash-flow, goals, loans, and payoff still work
-- [ ] Keyboard can save and run a scenario
-- [ ] Empty books stay empty until the user saves a real scenario
+- [x] Existing cash-flow, goals, loans, and payoff still work
+- [x] Keyboard can save and run a scenario
+- [x] Empty books stay empty until the user saves a real scenario
 
 ## Task 9: Add long-term-planning e2e coverage
 
@@ -237,14 +237,14 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Enrolled user saves and runs a goal scenario from synthetic LKR books
-- [ ] The same seed reproduces the same percentiles
-- [ ] Cash, holdings, remaining principal, cash-flow, and safe-to-spend stay unchanged
-- [ ] Report PDF and XLSX stay later
+- [x] Enrolled user saves and runs a goal scenario from synthetic LKR books
+- [x] The same seed reproduces the same percentiles
+- [x] Cash, holdings, remaining principal, cash-flow, and safe-to-spend stay unchanged
+- [x] Report PDF and XLSX stay later
 
 **Verification:**
 
-- [ ] Tests pass: `pnpm test:e2e`
+- [x] Tests pass: `pnpm test:e2e`
 
 **Dependencies:** Task 8
 
@@ -261,13 +261,13 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] README and CHANGELOG describe long-term scenarios
-- [ ] Security model and privacy draft mention scenario persistence, export, and redacted logs
-- [ ] Feature checklist still leaves C3 unclaimed until review passes
+- [x] README and CHANGELOG describe long-term scenarios
+- [x] Security model and privacy draft mention scenario persistence, export, and redacted logs
+- [x] Feature checklist still leaves C3 unclaimed until review passes
 
 **Verification:**
 
-- [ ] Manual check: docs match the approved spec and do not claim generative answers or report downloads
+- [x] Manual check: docs match the approved spec and do not claim generative answers or report downloads
 
 **Dependencies:** Task 9
 
@@ -287,16 +287,16 @@ Plan: `tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Spec success criteria 1–17 pass
-- [ ] No Worker Monte Carlo, invented FX or returns, market scrape, generative answers, sample scenarios, floating-point money, or report downloads were added
-- [ ] No Cloudflare account, deploy, or paid service was created
+- [x] Spec success criteria 1–17 pass
+- [x] No Worker Monte Carlo, invented FX or returns, market scrape, generative answers, sample scenarios, floating-point money, or report downloads were added
+- [x] No Cloudflare account, deploy, or paid service was created
 
 **Verification:**
 
-- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
-- [ ] `pnpm test:e2e`
-- [ ] Docker Compose long-term path
-- [ ] Manual check: `resources/` remains gitignored
+- [x] `pnpm lint && pnpm typecheck && pnpm test && pnpm build`
+- [x] `pnpm test:e2e`
+- [x] Docker Compose long-term path
+- [x] Manual check: `resources/` remains gitignored
 
 **Dependencies:** Task 10
 
@@ -308,6 +308,6 @@ Plan: `tasks/plan.md`
 
 ## Checkpoint: Complete
 
-- [ ] All acceptance criteria met
-- [ ] Spec success criteria met
-- [ ] Ready for review
+- [x] All acceptance criteria met
+- [x] Spec success criteria met
+- [x] Ready for review

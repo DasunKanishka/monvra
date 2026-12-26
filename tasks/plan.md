@@ -52,52 +52,52 @@ See `tasks/todo.md`.
 
 ### Phase 1: Domain
 
-- [ ] Task 1: Validate scenarios, assemble the pot, and average posted cash-flow
-- [ ] Task 2: Run seeded monthly paths and report percentiles
-- [ ] Task 3: Fill historical assumptions, score success, and suggest 10th-percentile gaps
+- [x] Task 1: Validate scenarios, assemble the pot, and average posted cash-flow
+- [x] Task 2: Run seeded monthly paths and report percentiles
+- [x] Task 3: Fill historical assumptions, score success, and suggest 10th-percentile gaps
 
 ### Checkpoint: Domain
 
-- [ ] A synthetic LKR pot with a stored seed produces reproducible 10th/50th/90th paths
-- [ ] Missing FX, missing assumptions, missing card terms, thin history without overrides, or an end date beyond 50 years fail closed
-- [ ] Domain long-term helpers stay free of host imports
-- [ ] Review with human before HTTP and UI work
+- [x] A synthetic LKR pot with a stored seed produces reproducible 10th/50th/90th paths
+- [x] Missing FX, missing assumptions, missing card terms, thin history without overrides, or an end date beyond 50 years fail closed
+- [x] Domain long-term helpers stay free of host imports
+- [x] Review with human before HTTP and UI work
 
 ### Phase 2: Schema and API
 
-- [ ] Task 4: Add long-term scenario tables
-- [ ] Task 5: Persist named scenarios
-- [ ] Task 6: Return a run snapshot without writing books
-- [ ] Task 7: Keep scenarios behind session, workspace, export, and write-role gates
+- [x] Task 4: Add long-term scenario tables
+- [x] Task 5: Persist named scenarios
+- [x] Task 6: Return a run snapshot without writing books
+- [x] Task 7: Keep scenarios behind session, workspace, export, and write-role gates
 
 ### Checkpoint: API
 
-- [ ] A snapshot does not change balances, remaining principal, cash-flow, or safe-to-spend
-- [ ] Scenario inputs and seed persist
-- [ ] Missing FX fails closed
-- [ ] Unauthenticated scenario routes return 401
+- [x] A snapshot does not change balances, remaining principal, cash-flow, or safe-to-spend
+- [x] Scenario inputs and seed persist
+- [x] Missing FX fails closed
+- [x] Unauthenticated scenario routes return 401
 
 ### Phase 3: UI
 
-- [ ] Task 8: Offer scenarios, browser Monte Carlo, percentiles, and suggestions on Planning
+- [x] Task 8: Offer scenarios, browser Monte Carlo, percentiles, and suggestions on Planning
 
 ### Checkpoint: Surfaces
 
-- [ ] Existing cash-flow, goals, loans, and payoff still work
-- [ ] Keyboard can save and run a scenario
-- [ ] Empty books stay empty until the user saves a real scenario
+- [x] Existing cash-flow, goals, loans, and payoff still work
+- [x] Keyboard can save and run a scenario
+- [x] Empty books stay empty until the user saves a real scenario
 
 ### Phase 4: Verification and docs
 
-- [ ] Task 9: Add long-term-planning e2e coverage
-- [ ] Task 10: Update long-term docs, security model, privacy draft, and checklist
-- [ ] Task 11: Review long-term-planning against the spec
+- [x] Task 9: Add long-term-planning e2e coverage
+- [x] Task 10: Update long-term docs, security model, privacy draft, and checklist
+- [x] Task 11: Review long-term-planning against the spec
 
 ### Checkpoint: Complete
 
-- [ ] Spec success criteria 1–17 are met
-- [ ] No Worker Monte Carlo, invented FX or returns, market scrape, generative answers, sample scenarios, floating-point money, or report downloads were added
-- [ ] Ready for review
+- [x] Spec success criteria 1–17 are met
+- [x] No Worker Monte Carlo, invented FX or returns, market scrape, generative answers, sample scenarios, floating-point money, or report downloads were added
+- [x] Ready for review
 
 ## Parallelization Opportunities
 
