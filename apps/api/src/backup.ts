@@ -10,15 +10,18 @@ import {
   link,
   lstat,
   mkdir,
+  mkdtemp,
   open,
   readdir,
   rm,
   type FileHandle,
 } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import * as z from 'zod';
+import { createBackupStorage } from './backup-storage.js';
 import { productionDatabaseUrl } from './env.js';
 
 const MAGIC = Buffer.from('MONVRABK');
@@ -249,12 +252,14 @@ export type BackupResult = { name: string; size: number };
 
 export const BACKUP_LOCK = 8605006;
 
-export async function createBackup(
+type BackupOptions = {
+  kind?: 'daily' | 'pre-upgrade';
+  now?: Date;
+};
+
+async function createLocalBackup(
   env: NodeJS.ProcessEnv,
-  options: {
-    kind?: 'daily' | 'pre-upgrade';
-    now?: Date;
-  } = {},
+  options: BackupOptions & { locked?: boolean },
 ): Promise<BackupResult> {
   const key = parseBackupKey(env.MONVRA_BACKUP_KEY, env.BETTER_AUTH_SECRET);
   const databaseUrl = operatorDatabaseUrl(env);
@@ -273,7 +278,9 @@ export async function createBackup(
   const destination = join(directory, name);
   let published = false;
   try {
-    await client.query('SELECT pg_advisory_lock($1)', [BACKUP_LOCK]);
+    if (!options.locked) {
+      await client.query('SELECT pg_advisory_lock($1)', [BACKUP_LOCK]);
+    }
     let used = 0;
     for (const entry of await readdir(directory)) {
       const info = await lstat(join(directory, entry));
@@ -374,5 +381,64 @@ export async function createBackup(
   } finally {
     await rm(partial, { force: true });
     await client.end();
+  }
+}
+
+export async function createBackup(
+  env: NodeJS.ProcessEnv,
+  options: BackupOptions = {},
+): Promise<BackupResult> {
+  const storage = createBackupStorage(env);
+  if (storage.kind === 'local') return createLocalBackup(env, options);
+
+  parseBackupKey(env.MONVRA_BACKUP_KEY, env.BETTER_AUTH_SECRET);
+  const databaseUrl = operatorDatabaseUrl(env);
+  const cap = backupStorageCap(env);
+  const client = new pg.Client({ connectionString: databaseUrl });
+  let directory: string | undefined;
+  try {
+    try {
+      await client.connect();
+    } catch {
+      throw new BackupError('Could not connect to the database for backup');
+    }
+    await client.query('SELECT pg_advisory_lock($1)', [BACKUP_LOCK]);
+    const used = (await storage.list()).reduce(
+      (total, item) => total + item.size,
+      0,
+    );
+    if (used >= cap) throw new BackupError('Backup storage cap exceeded');
+
+    directory = await mkdtemp(join(tmpdir(), 'monvra-backup-'));
+    const result = await createLocalBackup(
+      {
+        ...env,
+        MONVRA_BACKUP_DIR: directory,
+        MONVRA_BACKUP_MAX_BYTES: String(cap - used),
+      },
+      { ...options, locked: true },
+    );
+    try {
+      await storage.write(result.name, join(directory, result.name));
+      const downloaded = join(directory, 'verification.mvbackup');
+      await storage.read(result.name, downloaded);
+      await verifyBackupFile(downloaded, env.MONVRA_BACKUP_KEY!);
+    } catch (error) {
+      try {
+        await storage.delete(result.name);
+      } catch {
+        throw new BackupError(
+          'Backup storage failed and the incomplete remote backup could not be removed',
+        );
+      }
+      throw error;
+    }
+    return result;
+  } finally {
+    try {
+      if (directory) await rm(directory, { recursive: true, force: true });
+    } finally {
+      await client.end().catch(() => undefined);
+    }
   }
 }

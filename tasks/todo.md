@@ -222,15 +222,15 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] The same encrypted backup format can be written to, listed from, read from, and deleted from a private S3-compatible bucket
-- [ ] Requests use AWS Signature Version 4 over HTTPS and credentials come only from environment variables
-- [ ] Local filesystem storage remains the default; incomplete remote-storage configuration fails closed
-- [ ] Storage and upload failures preserve existing backups and do not expose credentials
+- [x] The same encrypted backup format can be written to, listed from, read from, and deleted from a private S3-compatible bucket
+- [x] Requests use AWS Signature Version 4 over HTTPS and credentials come only from environment variables
+- [x] Local filesystem storage remains the default; incomplete remote-storage configuration fails closed
+- [x] Storage and upload failures preserve existing backups and do not expose credentials
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/backup-storage.test.ts`
-- [ ] Run backup and restore against a local S3-compatible test server
+- [x] `pnpm exec vitest run apps/api/src/backup-storage.test.ts`
+- [x] Run backup and restore against a local S3-compatible test server
 
 **Dependencies:** Task 7
 

@@ -36,6 +36,16 @@ node apps/api/dist/operations.js restore --file /path/to/backup.mvbackup
 
 The command verifies the encrypted backup before writing and refuses the live database or a non-empty target. Restoration, removal of sessions and pending authentication challenges, and verification of restored records occur in one transaction. After success, switch the application to the restored database using the original `BETTER_AUTH_SECRET`.
 
+## Optional S3-compatible backup storage
+
+Local filesystem storage is the default. To store encrypted backups remotely, create a private bucket and set `MONVRA_BACKUP_STORAGE=s3`, `MONVRA_S3_ENDPOINT` (HTTPS), `MONVRA_S3_REGION`, `MONVRA_S3_BUCKET`, `MONVRA_S3_ACCESS_KEY_ID`, and `MONVRA_S3_SECRET_ACCESS_KEY`. `MONVRA_S3_SESSION_TOKEN` is optional. Use credentials limited to this bucket. Requests use path-style URLs and store objects under `monvra/`.
+
+Restore a remote backup with:
+
+```bash
+node apps/api/dist/operations.js restore --backup <stored-name>
+```
+
 ## PostgreSQL restore
 
 Create an empty database, then restore with `psql`. Stop the API first if you are replacing the live Compose database.
