@@ -33,7 +33,8 @@ function sqlBeforeLedger(
         migration.id !== '0014_developer_platform' &&
         migration.id !== '0015_spreadsheet_import' &&
         migration.id !== '0016_third_party_migration' &&
-        migration.id !== '0017_recurrence_detect',
+        migration.id !== '0017_recurrence_detect' &&
+        migration.id !== '0018_loan_payoff',
     )
     .map((migration) => migration.sql)
     .join('\n');
@@ -401,6 +402,27 @@ test('recurrence-detect migrations store dismissals with no sample rows', () => 
   }
 });
 
+test('loan-payoff migrations store card terms with no sample rows', () => {
+  const postgres = POSTGRES_MIGRATIONS.find(
+    (migration) => migration.id === '0018_loan_payoff',
+  );
+  const d1 = D1_MIGRATIONS.find(
+    (migration) => migration.id === '0018_loan_payoff',
+  );
+
+  expect(postgres).toBeDefined();
+  expect(d1).toBeDefined();
+
+  for (const sql of [postgres!.sql, d1!.sql]) {
+    expect(sql).toMatch(/create table if not exists "card_payoff_term"/i);
+    expect(sql).toMatch(/"financialAccountId"/i);
+    expect(sql).toMatch(/"rateNumerator"/i);
+    expect(sql).toMatch(/"minimumPaymentMinor"/i);
+    expect(sql).toMatch(/"nextDueOn"/i);
+    expect(sql).not.toMatch(/insert into "card_payoff_term"/i);
+  }
+});
+
 test('applies pending migrations once', async () => {
   const applied: string[] = [];
   const statements: string[] = [];
@@ -436,6 +458,7 @@ test('applies pending migrations once', async () => {
     '0015_spreadsheet_import',
     '0016_third_party_migration',
     '0017_recurrence_detect',
+    '0018_loan_payoff',
   ]);
   expect(statements[0]).toContain('schema_migrations');
   expect(statements[1]).toContain('primaryCurrency');
@@ -454,6 +477,7 @@ test('applies pending migrations once', async () => {
   expect(statements[14]).toContain("'xlsx'");
   expect(statements[15]).toContain('migration_batch');
   expect(statements[16]).toContain('recurrence_dismissal');
+  expect(statements[17]).toContain('card_payoff_term');
 
   statements.length = 0;
   await applyMigrations(
@@ -487,6 +511,7 @@ test('applies pending migrations once', async () => {
     '0015_spreadsheet_import',
     '0016_third_party_migration',
     '0017_recurrence_detect',
+    '0018_loan_payoff',
   ]);
   expect(statements).toHaveLength(1);
   expect(statements[0]).toContain('schema_migrations');
