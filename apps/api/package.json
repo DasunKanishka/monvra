@@ -10,7 +10,7 @@
     "test": "vitest run --dir src",
     "start": "node dist/node.js",
     "operator-recovery": "tsx src/operator-recovery.ts",
-    "build:worker": "wrangler deploy --dry-run --config worker-check/wrangler.json --outdir dist/worker",
+    "build:worker": "wrangler deploy --dry-run --config ../../wrangler.jsonc --outdir dist/worker",
     "test:worker": "tsx worker-check/run.ts"
   },
   "dependencies": {

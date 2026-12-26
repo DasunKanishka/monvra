@@ -1,4 +1,4 @@
-// Bundled fonts for the local feasibility harness.
+// Fonts bundled into the Cloudflare Worker.
 import font0 from '../node_modules/@fontsource/inter/files/inter-latin-400-normal.woff';
 import font1 from '../node_modules/@fontsource/inter/files/inter-latin-ext-400-normal.woff';
 import font2 from '../node_modules/@fontsource/inter/files/inter-cyrillic-400-normal.woff';

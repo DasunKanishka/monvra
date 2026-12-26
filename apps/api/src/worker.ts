@@ -1,6 +1,14 @@
-import { createD1Persistence } from '@monvra/infra-db';
+import {
+  createPostgresFileStore,
+  createPostgresPersistence,
+  expirePendingFiles,
+  pendingPostgresMigrations,
+} from '@monvra/infra-db';
+import { Pool } from 'pg';
 import { createApp } from './app.js';
-import { parseEnv } from './env.js';
+import { createAuth } from './auth.js';
+import { parseEnv, type AppEnv } from './env.js';
+import { jsonError } from './errors.js';
 
 type WorkerEnv = {
   MONVRA_ENV?: string;
@@ -8,39 +16,125 @@ type WorkerEnv = {
   BETTER_AUTH_URL?: string;
   DATABASE_URL?: string;
   MONVRA_OWNER_EMAIL?: string;
-  DB?: {
-    prepare(sql: string): {
-      first(): Promise<unknown>;
-    };
-  };
+  MONVRA_PRIVATE_DATABASE?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  TURNSTILE_SITE_KEY?: string;
+  MONVRA_HYPERDRIVE_CACHING_DISABLED?: string;
+  HYPERDRIVE?: { connectionString: string };
   ASSETS?: {
     fetch(request: Request): Promise<Response>;
   };
 };
 
 function isApiPath(pathname: string): boolean {
-  return pathname === '/health' || pathname.startsWith('/api/');
+  return (
+    pathname === '/health' ||
+    pathname.startsWith('/health/') ||
+    pathname === '/api' ||
+    pathname.startsWith('/api/')
+  );
+}
+
+function configuration(env: WorkerEnv): AppEnv & { DATABASE_URL: string } {
+  let databaseUrl = env.DATABASE_URL;
+  if (env.HYPERDRIVE) {
+    if (env.MONVRA_HYPERDRIVE_CACHING_DISABLED !== 'true') {
+      throw new Error('Hyperdrive query caching must be disabled');
+    }
+    databaseUrl = env.HYPERDRIVE.connectionString;
+  }
+  if (!databaseUrl) throw new Error('Invalid environment: DATABASE_URL');
+  const parsed = parseEnv(
+    {
+      MONVRA_ENV: env.MONVRA_ENV ?? 'production',
+      BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
+      BETTER_AUTH_URL: env.BETTER_AUTH_URL,
+      DATABASE_URL: databaseUrl,
+      MONVRA_OWNER_EMAIL: env.MONVRA_OWNER_EMAIL,
+      MONVRA_PRIVATE_DATABASE: env.MONVRA_PRIVATE_DATABASE,
+      ...(env.TURNSTILE_SECRET_KEY
+        ? { TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY }
+        : {}),
+      ...(env.TURNSTILE_SITE_KEY
+        ? { TURNSTILE_SITE_KEY: env.TURNSTILE_SITE_KEY }
+        : {}),
+    },
+    { hyperdrive: Boolean(env.HYPERDRIVE) },
+  );
+  return { ...parsed, DATABASE_URL: parsed.DATABASE_URL ?? databaseUrl };
+}
+
+async function withPool<T>(
+  env: AppEnv & { DATABASE_URL: string },
+  work: (pool: Pool) => Promise<T>,
+): Promise<T> {
+  const pool = new Pool({
+    connectionString: env.DATABASE_URL,
+    max: 5,
+    connectionTimeoutMillis: 10_000,
+  });
+  pool.on('error', () => {
+    console.error('Database connection was lost.');
+  });
+  try {
+    return await work(pool);
+  } finally {
+    await pool.end();
+  }
 }
 
 export default {
-  fetch(request: Request, env: WorkerEnv) {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
-
     if (!isApiPath(url.pathname) && env.ASSETS) {
       return env.ASSETS.fetch(request);
     }
 
-    const parsed = parseEnv({
-      MONVRA_ENV: env.MONVRA_ENV ?? 'production',
-      BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
-      BETTER_AUTH_URL: env.BETTER_AUTH_URL,
-      DATABASE_URL: env.DATABASE_URL,
-      MONVRA_OWNER_EMAIL: env.MONVRA_OWNER_EMAIL,
-    });
-    const persistence = env.DB
-      ? createD1Persistence(env.DB)
-      : { health: async () => 'down' as const };
+    let config: AppEnv & { DATABASE_URL: string };
+    try {
+      config = configuration(env);
+    } catch {
+      return jsonError('unavailable', 'The service is not configured', 503);
+    }
 
-    return createApp({ env: parsed, persistence }).fetch(request);
+    try {
+      return await withPool(config, async (pool) => {
+        const production = config.MONVRA_ENV === 'production';
+        const app = createApp({
+          env: config,
+          persistence: createPostgresPersistence(pool),
+          database: pool,
+          files: createPostgresFileStore(pool),
+          requireCurrentMigrations: production,
+          auth: createAuth({
+            database: pool,
+            secret: config.BETTER_AUTH_SECRET,
+            baseURL: config.BETTER_AUTH_URL ?? url.origin,
+            secureCookies: production,
+            production,
+            ownerEmail: config.MONVRA_OWNER_EMAIL,
+            turnstileSecret: config.TURNSTILE_SECRET_KEY,
+          }),
+          turnstileSiteKey: config.TURNSTILE_SITE_KEY,
+        });
+        const response = await app.fetch(request);
+        // Finish consuming the response before closing request-bound connections.
+        const body =
+          response.body === null ? null : await response.arrayBuffer();
+        return new Response(body, response);
+      });
+    } catch {
+      console.error('Worker request failed');
+      return jsonError('unavailable', 'The service is unavailable', 503);
+    }
+  },
+
+  async scheduled(_controller: unknown, env: WorkerEnv): Promise<void> {
+    const config = configuration(env);
+    await withPool(config, async (pool) => {
+      if ((await pendingPostgresMigrations(pool)).length === 0) {
+        await expirePendingFiles(pool);
+      }
+    });
   },
 };

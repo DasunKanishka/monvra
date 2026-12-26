@@ -292,6 +292,7 @@ async function main() {
         compatibilityDate: '2026-12-17',
         compatibilityFlags: ['nodejs_compat'],
         bindings: {
+          MONVRA_ENV: 'test',
           DATABASE_URL: url.toString(),
           BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
         },
@@ -484,6 +485,73 @@ async function main() {
         `/api/import/migration/${migration.id}/commit`,
         {},
       );
+    }
+
+    const checkPool = new pg.Pool({ connectionString: url.toString() });
+    try {
+      const readiness = await client.send('/health/ready');
+      assert(readiness.response.status === 200, 'Worker is not ready');
+      const pending = await client.send('/api/import/preview', {
+        accountId: account.id,
+        parser: 'csv',
+        contents: 'Date,Amount,Description\n2026-12-23,-12.00,Worker pending\n',
+        mapping,
+      });
+      assert(pending.response.status === 200, 'Pending import failed');
+      assert(
+        (
+          await checkPool.query(
+            'SELECT count(*)::int AS count FROM temporary_files',
+          )
+        ).rows[0].count === 1,
+        'Pending import was not stored in PostgreSQL',
+      );
+
+      const before = await checkPool.query(
+        `SELECT (SELECT count(*) FROM ledger_transaction)::int AS transactions,
+                (SELECT count(*) FROM journal_entry)::int AS journals,
+                (SELECT count(*) FROM posting)::int AS postings`,
+      );
+      await checkPool.query(`
+        CREATE FUNCTION fail_worker_posting() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'Synthetic posting failure'; END;
+        $$;
+        CREATE TRIGGER fail_worker_posting BEFORE INSERT ON posting
+        FOR EACH ROW EXECUTE FUNCTION fail_worker_posting();
+      `);
+      try {
+        const failed = await client.send('/api/ledger/transactions', {
+          date: '2026-12-23',
+          kind: 'expense',
+          accountId: account.id,
+          amountMinor: 100,
+          currency: 'LKR',
+        });
+        assert(!failed.response.ok, 'Failed posting unexpectedly succeeded');
+        const after = await checkPool.query(
+          `SELECT (SELECT count(*) FROM ledger_transaction)::int AS transactions,
+                  (SELECT count(*) FROM journal_entry)::int AS journals,
+                  (SELECT count(*) FROM posting)::int AS postings`,
+        );
+        assert(
+          JSON.stringify(after.rows) === JSON.stringify(before.rows),
+          'Failed posting did not roll back',
+        );
+      } finally {
+        await checkPool.query(`
+          DROP TRIGGER fail_worker_posting ON posting;
+          DROP FUNCTION fail_worker_posting();
+        `);
+      }
+      for (const result of results) {
+        if (result.operation.startsWith('Actual Budget')) continue;
+        assert(
+          result.ok,
+          `${result.operation}: ${result.error ?? result.status}`,
+        );
+      }
+    } finally {
+      await checkPool.end();
     }
 
     const diagnosticResponse = await client.send('/__check/diagnostics', {

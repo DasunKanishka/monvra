@@ -1,4 +1,4 @@
-// Build-time adapter for the local feasibility harness.
+// Build-time adapter for Cloudflare Worker dependencies.
 import * as excel from 'exceljs';
 import * as pdf from 'pdfkit';
 import { createRequire as nodeCreateRequire } from 'node:module';

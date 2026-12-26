@@ -103,7 +103,10 @@ export function productionDatabaseUrl(
   return url.toString();
 }
 
-export function parseEnv(input: Record<string, string | undefined>): AppEnv {
+export function parseEnv(
+  input: Record<string, string | undefined>,
+  options: { hyperdrive?: boolean } = {},
+): AppEnv {
   const parsed = envSchema.safeParse(input);
   const production = input.MONVRA_ENV === 'production';
   if (!parsed.success) {
@@ -136,10 +139,12 @@ export function parseEnv(input: Record<string, string | undefined>): AppEnv {
   if (!production) return env;
 
   const invalid: string[] = [];
-  const database = productionDatabaseUrl(
-    env.DATABASE_URL,
-    env.MONVRA_PRIVATE_DATABASE === 'true',
-  );
+  const database = options.hyperdrive
+    ? (env.DATABASE_URL ?? null)
+    : productionDatabaseUrl(
+        env.DATABASE_URL,
+        env.MONVRA_PRIVATE_DATABASE === 'true',
+      );
   if (!database) invalid.push('DATABASE_URL');
 
   const secret = env.BETTER_AUTH_SECRET;

@@ -379,17 +379,17 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] The Worker connects authentication, financial routes, and database-backed temporary files
-- [ ] Database connections are created per invocation and closed afterwards
-- [ ] Worker configuration requires no D1 database; optional Hyperdrive use disables query caching
-- [ ] Missing configuration fails closed, and production migration and readiness checks apply
-- [ ] Failed ledger postings roll back completely
+- [x] The Worker connects authentication, financial routes, and database-backed temporary files
+- [x] Database connections are created per invocation and closed afterwards
+- [x] Worker configuration requires no D1 database; optional Hyperdrive use disables query caching
+- [x] Missing configuration fails closed, and production migration and readiness checks apply
+- [x] Failed ledger postings roll back completely
 
 **Verification:**
 
-- [ ] `pnpm --filter @monvra/api build:worker`
-- [ ] `pnpm --filter @monvra/api test:worker`
-- [ ] `pnpm exec vitest run apps/api/src/worker.test.ts`
+- [x] `pnpm --filter @monvra/api build:worker`
+- [x] `pnpm --filter @monvra/api test:worker`
+- [x] `pnpm exec vitest run apps/api/src/worker.test.ts`
 
 **Dependencies:** Tasks 1, 4, and 11
 
