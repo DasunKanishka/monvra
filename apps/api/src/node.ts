@@ -1,6 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
-import { createPostgresPersistence, migratePostgres } from '@monvra/infra-db';
+import {
+  createPostgresPersistence,
+  migratePostgres,
+  pendingPostgresMigrations,
+} from '@monvra/infra-db';
 import { createFilesystemStore } from '@monvra/infra-files';
 import { Pool } from 'pg';
 import { createApp } from './app.js';
@@ -26,7 +30,20 @@ const pool = env.DATABASE_URL
   : null;
 
 if (pool) {
-  await migratePostgres(pool);
+  if (env.MONVRA_ENV === 'production') {
+    try {
+      const pending = await pendingPostgresMigrations(pool);
+      if (pending.length) {
+        console.error(
+          'Database migrations are pending. Run the upgrade command before using Monvra.',
+        );
+      }
+    } catch {
+      console.error('Could not check database migrations.');
+    }
+  } else {
+    await migratePostgres(pool);
+  }
 }
 
 const persistence = pool
@@ -49,6 +66,7 @@ const app = pool
         turnstileSecret: env.TURNSTILE_SECRET_KEY,
       }),
       database: pool,
+      requireCurrentMigrations: env.MONVRA_ENV === 'production',
       files: createFilesystemStore(
         process.env.MONVRA_FILES_DIR ??
           fileURLToPath(new URL('../../../data', import.meta.url)),

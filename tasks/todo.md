@@ -250,17 +250,17 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Daily scheduling creates a backup when one is due, including after a restart
-- [ ] Retention keeps 7 daily, 4 weekly, and 3 pre-upgrade backups, deletes only recognised Monvra backups, and runs only after a new backup is verified
-- [ ] Backups and upgrades share a dedicated advisory lock to prevent overlap
-- [ ] Upgrade backs up an existing database before pending migrations and stops if the backup fails; an empty database initialises without a backup
-- [ ] Production startup refuses application traffic when migrations are pending
-- [ ] A GitHub Actions backup workflow is disabled by default, and cron and macOS scheduling are documented
+- [x] Daily scheduling creates a backup when one is due, including after a restart
+- [x] Retention keeps 7 daily, 4 weekly, and 3 pre-upgrade backups, deletes only recognised Monvra backups, and runs only after a new backup is verified
+- [x] Backups and upgrades share a dedicated advisory lock to prevent overlap
+- [x] Upgrade backs up an existing database before pending migrations and stops if the backup fails; an empty database initialises without a backup
+- [x] Production startup refuses application traffic when migrations are pending
+- [x] A GitHub Actions backup workflow is disabled by default, and cron and macOS scheduling are documented
 
 **Verification:**
 
-- [ ] `pnpm exec vitest run apps/api/src/backup.test.ts apps/api/src/operations.test.ts`
-- [ ] Run upgrade against isolated empty and existing databases, including a simulated backup failure
+- [x] `pnpm exec vitest run apps/api/src/backup.test.ts apps/api/src/operations.test.ts`
+- [x] Run upgrade against isolated empty and existing databases, including a simulated backup failure
 
 **Dependencies:** Tasks 5, 7, and 8
 

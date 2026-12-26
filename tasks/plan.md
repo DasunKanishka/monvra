@@ -82,7 +82,7 @@ Detailed tasks are recorded in `tasks/todo.md`.
 - [x] Task 6: Create and verify encrypted database backups
 - [x] Task 7: Restore encrypted backups into a separate empty database
 - [x] Task 8: Add optional S3-compatible backup storage
-- [ ] Task 9: Add daily scheduling, retention, and backup-before-upgrade
+- [x] Task 9: Add daily scheduling, retention, and backup-before-upgrade
 - [ ] Task 10: Show the owner a warning when backups fail or are overdue
 
 ### Checkpoint: Recovery

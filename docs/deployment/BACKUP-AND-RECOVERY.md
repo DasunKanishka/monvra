@@ -46,6 +46,46 @@ Restore a remote backup with:
 node apps/api/dist/operations.js restore --backup <stored-name>
 ```
 
+## Scheduling, retention, and upgrades
+
+Run `node apps/api/dist/operations.js schedule` in an always-running process. It checks at startup and every hour, creating one daily backup per UTC day. Failed attempts are retried after five minutes. Existing stored backups determine whether a backup is due after a restart.
+
+For cron, store the operator settings in a file readable only by the operator, such as `/etc/monvra/backup.env`, with `chmod 600`. The following example assumes the file uses shell-compatible assignments:
+
+```cron
+17 * * * * cd /srv/monvra && set -a && . /etc/monvra/backup.env && set +a && /usr/bin/node apps/api/dist/operations.js backup --if-due
+```
+
+On macOS, create `~/Library/LaunchAgents/app.monvra.backup.plist` with the following content, replacing the paths. Create the referenced script with `chmod 700`; it should change to the Monvra directory, load the protected settings file, and execute `node apps/api/dist/operations.js backup --if-due`.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>app.monvra.backup</string>
+  <key>ProgramArguments</key>
+  <array><string>/Users/you/bin/monvra-backup</string></array>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><true/>
+</dict>
+</plist>
+```
+
+Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/app.monvra.backup.plist`.
+
+The GitHub Actions workflow `.github/workflows/backup.yml` is disabled unless the repository variable `MONVRA_BACKUP_ENABLED` is `true`. Configure the secrets named in that workflow and use a private S3-compatible bucket. GitHub runs scheduled workflows only from the default branch. Enabling this workflow is a separate operator action.
+
+After each new backup is verified, retention keeps the latest backup from each of the seven most recent days with backups, the latest from each of the four most recent ISO weeks, and the three most recent pre-upgrade backups. Manual backups count as daily backups. Unrecognised files are preserved.
+
+Before changing the application version, run:
+
+```bash
+node apps/api/dist/operations.js upgrade
+```
+
+An empty database is initialised directly. An existing database with pending migrations is backed up first, and the upgrade stops if that backup fails. Production startup does not apply migrations and refuses application traffic while migrations are pending.
+
 ## PostgreSQL restore
 
 Create an empty database, then restore with `psql`. Stop the API first if you are replacing the live Compose database.

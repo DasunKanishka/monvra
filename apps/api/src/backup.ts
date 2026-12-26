@@ -384,9 +384,29 @@ async function createLocalBackup(
   }
 }
 
+export async function withBackupLock<T>(
+  env: NodeJS.ProcessEnv,
+  work: (client: pg.Client) => Promise<T>,
+): Promise<T> {
+  const client = new pg.Client({
+    connectionString: operatorDatabaseUrl(env),
+  });
+  try {
+    try {
+      await client.connect();
+    } catch {
+      throw new BackupError('Could not connect to the database for backup');
+    }
+    await client.query('SELECT pg_advisory_lock($1)', [BACKUP_LOCK]);
+    return await work(client);
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+}
+
 export async function createBackup(
   env: NodeJS.ProcessEnv,
-  options: BackupOptions = {},
+  options: BackupOptions & { locked?: boolean } = {},
 ): Promise<BackupResult> {
   const storage = createBackupStorage(env);
   if (storage.kind === 'local') return createLocalBackup(env, options);
@@ -402,7 +422,9 @@ export async function createBackup(
     } catch {
       throw new BackupError('Could not connect to the database for backup');
     }
-    await client.query('SELECT pg_advisory_lock($1)', [BACKUP_LOCK]);
+    if (!options.locked) {
+      await client.query('SELECT pg_advisory_lock($1)', [BACKUP_LOCK]);
+    }
     const used = (await storage.list()).reduce(
       (total, item) => total + item.size,
       0,

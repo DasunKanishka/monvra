@@ -4,6 +4,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import type { Pool } from 'pg';
 import type { MonvraAuth } from './auth.js';
 import type { AppEnv } from './env.js';
+import { pendingPostgresMigrations } from '@monvra/infra-db';
 import { jsonError } from './errors.js';
 import {
   createConversionSnapshot,
@@ -83,6 +84,7 @@ type CreateAppOptions = {
   database?: Pool | undefined;
   files?: FileStore | undefined;
   turnstileSiteKey?: string | undefined;
+  requireCurrentMigrations?: boolean | undefined;
 };
 
 export function createApp({
@@ -92,6 +94,7 @@ export function createApp({
   database,
   files,
   turnstileSiteKey,
+  requireCurrentMigrations = false,
 }: CreateAppOptions) {
   const allowLoopbackHttp = env.MONVRA_ENV !== 'production';
   const app = new Hono();
@@ -107,6 +110,32 @@ export function createApp({
       },
     }),
   );
+
+  if (env.MONVRA_ENV === 'production' && requireCurrentMigrations) {
+    app.use('*', async (c, next) => {
+      if (c.req.path === '/health') {
+        await next();
+        return;
+      }
+      let ready: boolean;
+      try {
+        ready =
+          Boolean(database) &&
+          (await pendingPostgresMigrations(database!)).length === 0;
+      } catch {
+        ready = false;
+      }
+      if (!ready) {
+        c.header('Cache-Control', 'no-store');
+        return jsonError(
+          'unavailable',
+          'The service is unavailable until the database is ready',
+          503,
+        );
+      }
+      await next();
+    });
+  }
 
   if (env.MONVRA_ENV === 'production') {
     app.use('/api/v1/*', async (c, next) => {
