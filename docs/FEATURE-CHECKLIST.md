@@ -111,7 +111,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | E2 | Conversational assistant | CONDITIONAL | intelligence covers the rule-based assistant; generative answers remain unavailable |
 | E3 | Financial health score | FEASIBLE | intelligence |
 | E4 | Reporting and visual analytics | FEASIBLE | reporting covers date, account, category, and tag filters, numeric tables, category chart, daily expense heatmap, prior-range comparison, reused budget, planning, investment, and business figures, and CSV or JSON downloads; report-downloads adds PDF and XLSX of the filtered overview, and all four download controls use the selected workspace and applied filters |
-| E5 | Self-hosting, security, and APIs | FEASIBLE | foundation covers self-host plumbing; identity covers accounts, sessions, and auth rate limits; developer-platform covers hashed API keys, the versioned ledger API, HMAC webhooks, and OpenAPI docs; independent backups and production deploy remain later |
+| E5 | Self-hosting, security, and APIs | FEASIBLE | foundation covers self-host plumbing; identity covers accounts, sessions, and auth rate limits; developer-platform covers hashed API keys, the versioned ledger API, HMAC webhooks, and OpenAPI docs; hardening adds encrypted backups and verified local restoration, a production container, and Cloudflare Workers using PostgreSQL; hosted deployment remains pending authorisation, Actual Budget migration is unsupported on Workers, and circle onboarding remains blocked until legal review |
 
 ## Platform
 

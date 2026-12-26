@@ -111,28 +111,28 @@ Detailed tasks are recorded in `tasks/todo.md`.
 - [x] Task 17: Add request-size limits and shared rate limits
 - [x] Task 18: Harden webhook delivery and add private structured request logs and generic errors
 - [x] Task 19: Scope local transaction drafts to the user and workspace
-- [ ] Task 20: Review account export and deletion and document least-privilege database roles
+- [x] Task 20: Review account export and deletion and document least-privilege database roles
 
 ### Checkpoint: Security
 
-- [ ] Every API route is classified and tested for access control
-- [ ] Both runtimes send the required security headers
-- [ ] Drafts do not appear for another user or workspace
+- [x] Every API route is classified and tested for access control
+- [x] Both runtimes send the required security headers
+- [x] Drafts do not appear for another user or workspace
 
 ### Phase 6: Accessibility and completion
 
-- [ ] Task 21: Audit and fix accessibility on sign-in, account, ledger, and import screens
-- [ ] Task 22: Audit and fix accessibility on the remaining financial and collaboration screens
-- [ ] Task 23: Run container, Worker, browser, and restore-drill verification
-- [ ] Task 24: Update deployment, recovery, security, privacy, and architecture documentation
-- [ ] Task 25: Review hardening against the spec and run all verification gates
+- [x] Task 21: Audit and fix accessibility on sign-in, account, ledger, and import screens
+- [x] Task 22: Audit and fix accessibility on the remaining financial and collaboration screens
+- [x] Task 23: Run container, Worker, browser, and restore-drill verification
+- [x] Task 24: Update deployment, recovery, security, privacy, and architecture documentation
+- [x] Task 25: Review hardening against the spec and run all verification gates
 
 ### Checkpoint: Complete
 
-- [ ] Spec success criteria 1–15 are met, with any Cloudflare limitations recorded
-- [ ] Lint, typecheck, unit tests, build, format check, and e2e tests pass
-- [ ] E5 is updated only after verification
-- [ ] Ready for review
+- [x] Spec success criteria 1–15 are met, with any Cloudflare limitations recorded
+- [x] Lint, typecheck, unit tests, build, format check, and e2e tests pass
+- [x] E5 is updated only after verification
+- [x] Ready for review
 
 ## Parallelization Opportunities
 

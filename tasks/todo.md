@@ -734,20 +734,20 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] Each of the 15 success criteria has recorded verification evidence
-- [ ] Review findings are fixed and reverified
-- [ ] All required verification gates pass
-- [ ] E5 in `docs/FEATURE-CHECKLIST.md` reflects only verified capabilities
-- [ ] Work remains on local `develop`, unpushed and undeployed
+- [x] Each of the 15 success criteria has recorded verification evidence
+- [x] Review findings are fixed and reverified
+- [x] All required verification gates pass
+- [x] E5 in `docs/FEATURE-CHECKLIST.md` reflects only verified capabilities
+- [x] Work remains on local `develop`, unpushed and undeployed
 
 **Verification:**
 
-- [ ] `pnpm lint`
-- [ ] `pnpm typecheck`
-- [ ] `pnpm test`
-- [ ] `pnpm build`
-- [ ] `pnpm format:check`
-- [ ] `pnpm test:e2e`
+- [x] `pnpm lint`
+- [x] `pnpm typecheck`
+- [x] `pnpm test`
+- [x] `pnpm build`
+- [x] `pnpm format:check`
+- [x] `pnpm test:e2e`
 
 **Dependencies:** Task 24
 
@@ -761,7 +761,7 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 ## Checkpoint: Complete
 
-- [ ] Spec success criteria 1–15 are met, with any Cloudflare limitations recorded
-- [ ] Lint, typecheck, unit tests, build, format check, and e2e tests pass
-- [ ] E5 is updated only after verification
-- [ ] Ready for review
+- [x] Spec success criteria 1–15 are met, with any Cloudflare limitations recorded
+- [x] Lint, typecheck, unit tests, build, format check, and e2e tests pass
+- [x] E5 is updated only after verification
+- [x] Ready for review
