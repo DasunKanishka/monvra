@@ -196,16 +196,16 @@ Write a failing test before each behaviour change. Use synthetic books only. Wor
 
 **Acceptance criteria:**
 
-- [ ] An enrolled user posts synthetic LKR income and expenses, applies filters, and downloads PDF and XLSX with verified contents
-- [ ] A household viewer downloads the household report
-- [ ] Existing CSV and JSON downloads still work; keyboard download and accessibility checks pass on desktop and mobile
-- [ ] The rebuilt Compose API generates both files against PostgreSQL using packaged fonts, without external network requests
+- [x] An enrolled user posts synthetic LKR income and expenses, applies filters, and downloads PDF and XLSX with verified contents
+- [x] A household viewer downloads the household report
+- [x] Existing CSV and JSON downloads still work; keyboard download and accessibility checks pass on desktop and mobile
+- [x] The rebuilt Compose API generates both files against PostgreSQL using packaged fonts, without external network requests
 
 **Verification:**
 
-- [ ] `docker compose up --build -d`
-- [ ] `pnpm --filter @monvra/web exec playwright test e2e/reporting.spec.ts e2e/report-downloads.spec.ts`
-- [ ] `curl -sS http://127.0.0.1:8787/health`
+- [x] `docker compose up --build -d`
+- [x] `pnpm --filter @monvra/web exec playwright test e2e/reporting.spec.ts e2e/report-downloads.spec.ts`
+- [x] `curl -sS http://127.0.0.1:8787/health`
 
 **Dependencies:** Task 6
 
