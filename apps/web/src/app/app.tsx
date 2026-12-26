@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ConvertForm } from '../components/fx/convert-form';
 import { RateBook } from '../components/fx/rate-book';
 import { BudgetPanel } from '../components/budget/budget-panel';
@@ -30,6 +36,7 @@ import { HealthStatus } from '../components/shell/health-status';
 import { SourceOffer } from '../components/shell/source-offer';
 import { Button } from '../components/ui/button';
 import { LoadingState } from '../components/ui/loading-state';
+import { FormErrorDescriptions } from '../components/ui/form-error-descriptions';
 import { getSession, signOut, type AuthSession } from '../lib/auth';
 import {
   installWorkspaceFetch,
@@ -92,6 +99,28 @@ export function App() {
     );
   }, [selectedWorkspace]);
 
+  const authenticationView = loading
+    ? 'loading'
+    : workspaceOpen
+      ? 'workspace'
+      : pendingChallenge || awaitingSecondFactor
+        ? 'challenge'
+        : session
+          ? 'enrollment'
+          : 'signed-out';
+  const previousView = useRef(authenticationView);
+  useEffect(() => {
+    const previous = previousView.current;
+    previousView.current = authenticationView;
+    if (
+      previous !== 'loading' &&
+      previous !== authenticationView &&
+      authenticationView !== 'loading'
+    ) {
+      document.getElementById('content')?.focus();
+    }
+  }, [authenticationView]);
+
   function handleSelectWorkspace(workspace: WorkspaceSummary) {
     setSelectedWorkspaceId(
       workspace.kind === 'household' ? workspace.id : null,
@@ -101,6 +130,7 @@ export function App() {
 
   return (
     <ThemeProvider>
+      <FormErrorDescriptions />
       <a
         href="#content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-10 focus:bg-surface focus:px-3 focus:py-2"
@@ -109,9 +139,9 @@ export function App() {
       </a>
       <div className="min-h-svh bg-canvas text-ink">
         <header className="border-b border-line bg-canvas">
-          <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-[var(--spacing-page)] py-4">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-[var(--spacing-page)] py-4">
             <BrandLogo />
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               {session ? (
                 <Button variant="outline" onClick={() => void handleSignOut()}>
                   Sign out
@@ -121,8 +151,11 @@ export function App() {
             </div>
           </div>
         </header>
-        <div className="mx-auto grid max-w-5xl gap-8 px-[var(--spacing-page)] py-8 md:grid-cols-[14rem_1fr]">
-          <nav aria-label="Primary" className="flex flex-col gap-2">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-8 px-[var(--spacing-page)] py-8 md:grid-cols-[14rem_minmax(0,1fr)]">
+          <nav
+            aria-label="Primary"
+            className="grid min-w-0 grid-cols-2 gap-2 md:flex md:flex-col"
+          >
             <a
               href="#content"
               className="border-l-2 border-brass-muted pl-3 font-medium text-ink-strong"
@@ -180,8 +213,17 @@ export function App() {
               </>
             ) : null}
           </nav>
-          <main id="content" className="flex flex-col gap-6">
-            {loading ? <LoadingState label="Checking session" /> : null}
+          <main
+            id="content"
+            tabIndex={-1}
+            className="flex min-w-0 flex-col gap-6"
+          >
+            {loading ? (
+              <>
+                <h1 className="sr-only">Monvra</h1>
+                <LoadingState label="Checking session" />
+              </>
+            ) : null}
             {!loading && !session && !pendingChallenge ? (
               <>
                 <div>

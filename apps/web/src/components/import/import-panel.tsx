@@ -733,97 +733,111 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
               ))}
             </ul>
           ) : null}
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-line">
-                <th className="py-2 font-medium">Skip</th>
-                <th className="py-2 font-medium">Date</th>
-                <th className="py-2 font-medium">Description</th>
-                <th className="py-2 font-medium">Amount</th>
-                <th className="py-2 font-medium">Suggestion</th>
-                <th className="py-2 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {batch.lines.map((line) => {
-                const skipped =
-                  skippedIds.includes(line.id) ||
-                  line.skipped ||
-                  line.duplicate;
-                return (
-                  <tr key={line.id} className="border-b border-line">
-                    <td className="py-2">
-                      <input
-                        type="checkbox"
-                        aria-label={`Skip ${line.description}`}
-                        checked={skipped}
-                        disabled={line.duplicate || batch.status !== 'preview'}
-                        onChange={(event) => {
-                          setSkippedIds((current) =>
-                            event.target.checked
-                              ? [...current, line.id]
-                              : current.filter((id) => id !== line.id),
-                          );
-                        }}
-                      />
-                    </td>
-                    <td className="py-2">{line.postedOn}</td>
-                    <td className="py-2">{line.description}</td>
-                    <td className="py-2">
-                      {formatMinor(line.amountMinor, 2)} {line.currency}
-                    </td>
-                    <td className="py-2">
-                      {batch.status === 'preview' &&
-                      !skipped &&
-                      (line.suggestedCategoryId || line.suggestedMerchantId) ? (
-                        <div className="flex flex-col gap-2">
-                          {line.suggestedCategoryId && !line.categoryId ? (
-                            <Button
-                              variant="outline"
-                              disabled={pending}
-                              onClick={() =>
-                                void keepSuggestion(line.id, {
-                                  categoryId: line.suggestedCategoryId!,
-                                })
-                              }
-                            >
-                              Keep suggested category
-                            </Button>
-                          ) : null}
-                          {line.suggestedMerchantId && !line.merchantId ? (
-                            <Button
-                              variant="outline"
-                              disabled={pending}
-                              onClick={() =>
-                                void keepSuggestion(line.id, {
-                                  merchantId: line.suggestedMerchantId!,
-                                })
-                              }
-                            >
-                              Keep suggested merchant
-                            </Button>
-                          ) : null}
-                          {line.categoryId ? <span>Category kept</span> : null}
-                          {line.merchantId ? <span>Merchant kept</span> : null}
-                        </div>
-                      ) : line.categoryId || line.merchantId ? (
-                        'Kept'
-                      ) : (
-                        'None'
-                      )}
-                    </td>
-                    <td className="py-2">
-                      {line.duplicate
-                        ? 'Duplicate'
-                        : skipped
-                          ? 'Skipped'
-                          : batch.status}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div
+            role="region"
+            aria-label="Statement import preview"
+            tabIndex={0}
+            className="max-w-full overflow-x-auto"
+          >
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className="py-2 font-medium">Skip</th>
+                  <th className="py-2 font-medium">Date</th>
+                  <th className="py-2 font-medium">Description</th>
+                  <th className="py-2 font-medium">Amount</th>
+                  <th className="py-2 font-medium">Suggestion</th>
+                  <th className="py-2 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {batch.lines.map((line) => {
+                  const skipped =
+                    skippedIds.includes(line.id) ||
+                    line.skipped ||
+                    line.duplicate;
+                  return (
+                    <tr key={line.id} className="border-b border-line">
+                      <td className="py-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`Skip ${line.description}`}
+                          checked={skipped}
+                          disabled={
+                            line.duplicate || batch.status !== 'preview'
+                          }
+                          onChange={(event) => {
+                            setSkippedIds((current) =>
+                              event.target.checked
+                                ? [...current, line.id]
+                                : current.filter((id) => id !== line.id),
+                            );
+                          }}
+                        />
+                      </td>
+                      <td className="py-2">{line.postedOn}</td>
+                      <td className="py-2">{line.description}</td>
+                      <td className="py-2">
+                        {formatMinor(line.amountMinor, 2)} {line.currency}
+                      </td>
+                      <td className="py-2">
+                        {batch.status === 'preview' &&
+                        !skipped &&
+                        (line.suggestedCategoryId ||
+                          line.suggestedMerchantId) ? (
+                          <div className="flex flex-col gap-2">
+                            {line.suggestedCategoryId && !line.categoryId ? (
+                              <Button
+                                variant="outline"
+                                disabled={pending}
+                                onClick={() =>
+                                  void keepSuggestion(line.id, {
+                                    categoryId: line.suggestedCategoryId!,
+                                  })
+                                }
+                              >
+                                Keep suggested category
+                              </Button>
+                            ) : null}
+                            {line.suggestedMerchantId && !line.merchantId ? (
+                              <Button
+                                variant="outline"
+                                disabled={pending}
+                                onClick={() =>
+                                  void keepSuggestion(line.id, {
+                                    merchantId: line.suggestedMerchantId!,
+                                  })
+                                }
+                              >
+                                Keep suggested merchant
+                              </Button>
+                            ) : null}
+                            {line.categoryId ? (
+                              <span>Category kept</span>
+                            ) : null}
+                            {line.merchantId ? (
+                              <span>Merchant kept</span>
+                            ) : null}
+                          </div>
+                        ) : line.categoryId || line.merchantId ? (
+                          'Kept'
+                        ) : (
+                          'None'
+                        )}
+                      </td>
+                      <td className="py-2">
+                        {line.duplicate
+                          ? 'Duplicate'
+                          : skipped
+                            ? 'Skipped'
+                            : batch.status}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
           {selectedAccount ? (
             <p className="mt-4 text-sm text-ink">
               {selectedAccount.name} · {selectedAccount.currency} ·{' '}
@@ -1003,30 +1017,41 @@ export function ImportPanel({ readOnly = false }: { readOnly?: boolean }) {
             {migration.transactions.length} transactions. Preview does not
             change balances.
           </p>
-          <table className="mt-4 w-full text-left text-sm text-ink">
-            <caption className="sr-only">Mapped migration transactions</caption>
-            <thead>
-              <tr>
-                <th className="py-2">Date</th>
-                <th className="py-2">Description</th>
-                <th className="py-2">Kind</th>
-                <th className="py-2">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {migration.transactions.map((transaction) => (
-                <tr key={`${transaction.postedOn}-${transaction.description}`}>
-                  <td className="py-2">{transaction.postedOn}</td>
-                  <td className="py-2">{transaction.description}</td>
-                  <td className="py-2">{transaction.kind}</td>
-                  <td className="py-2">
-                    {formatMinor(transaction.amountMinor, 2)}{' '}
-                    {transaction.currency}
-                  </td>
+          <div
+            role="region"
+            aria-label="Migration preview transactions"
+            tabIndex={0}
+            className="max-w-full overflow-x-auto"
+          >
+            <table className="mt-4 w-full text-left text-sm text-ink">
+              <caption className="sr-only">
+                Mapped migration transactions
+              </caption>
+              <thead>
+                <tr>
+                  <th className="py-2">Date</th>
+                  <th className="py-2">Description</th>
+                  <th className="py-2">Kind</th>
+                  <th className="py-2">Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {migration.transactions.map((transaction) => (
+                  <tr
+                    key={`${transaction.postedOn}-${transaction.description}`}
+                  >
+                    <td className="py-2">{transaction.postedOn}</td>
+                    <td className="py-2">{transaction.description}</td>
+                    <td className="py-2">{transaction.kind}</td>
+                    <td className="py-2">
+                      {formatMinor(transaction.amountMinor, 2)}{' '}
+                      {transaction.currency}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <h4 className="mt-4 text-sm font-medium text-ink">
             Unsupported-field report
           </h4>

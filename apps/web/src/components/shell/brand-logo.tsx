@@ -13,7 +13,7 @@ export function BrandLogo() {
       alt="Monvra"
       width={160}
       height={42}
-      className="h-10 w-auto min-w-[140px]"
+      className="h-10 w-auto max-w-full"
     />
   );
 }
