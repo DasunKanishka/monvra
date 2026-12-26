@@ -166,6 +166,28 @@ export {
   type PayoffStrategy,
 } from './loan-payoff.js';
 export {
+  applyAssumptionOverrides,
+  assembleStartingPot,
+  averagePostedCashFlow,
+  fillHistoricalAssumptions,
+  elapsedSimulationYears,
+  percentilePaths,
+  scoreGoalSuccess,
+  scoreRetirementSuccess,
+  suggestTenthPercentileGap,
+  type HistoricalFill,
+  type HistoricalPoint,
+  type LongTermCashKind,
+  type LongTermDebt,
+  type PercentilePathInput,
+  type PercentilePaths,
+  type PostedCashFlowAverage,
+  type PostedCashFlowRow,
+  type StartingCashBalance,
+  type StartingHolding,
+  type StartingPot,
+} from './long-term-planning.js';
+export {
   projectCashFlow,
   type CardLiability,
   type CashFlowAccountKind,
