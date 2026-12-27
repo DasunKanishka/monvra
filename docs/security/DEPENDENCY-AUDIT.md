@@ -36,6 +36,12 @@ These packages process patterns from the project's own build configuration. Appl
 
 ## Secret scan
 
-A local scan checked 573 tracked files and 1,239 file versions reachable from all Git refs across 195 commits. It looked for private keys, GitHub, AWS, Slack, Google, Stripe, and model-provider tokens, secret assignments, committed environment files, and exact values from the local environment file. No secret values were printed.
+Date: 2026-12-27
 
-No private keys or provider tokens were found. The only tracked or historical environment file is `.env.example`, which contains keys only. The local authentication secret was not found in tracked files or Git history. Matches for the local database URL and authentication URL are the public local development defaults. Other secret assignments found were synthetic test values or examples. This pattern-based scan cannot guarantee detection of every possible secret.
+gitleaks 8.30.1 scanned every commit reachable from all Git refs (220 commits). It reported 8 findings, all under the `generic-api-key` rule and all the same value: a made-up 32-character authentication secret that seven API test files hard-coded so that production-mode tests would pass configuration validation. GitGuardian reported the same occurrences on the pull request from `develop` to `master`.
+
+That value was never a credential. It does not match the local authentication secret, which was not found in tracked files or Git history. The only tracked or historical environment file is `.env.example`, which contains keys only. GitGuardian also reported the `${POSTGRES_PASSWORD:?...}` references in `docker-compose.production.yml`. Those are variable substitutions and hold no value.
+
+The tests now generate that secret and their database password when they run. The eight occurrences remain in Git history, so `.gitleaksignore` lists each one by fingerprint. With that file, the scan reports no findings.
+
+The scan recorded here on 2026-12-26 used hand-written patterns and ran before those test values were added, so it did not report them. gitleaks now scans staged changes in a pre-commit hook and every commit in CI (`.github/workflows/secret-scan.yml`).

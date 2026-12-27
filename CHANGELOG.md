@@ -17,6 +17,11 @@
 - The Reports screen loads all report views in one request.
 - Improved accessibility across authentication, financial, and collaboration screens; browser tests use an isolated database.
 
+### Security
+
+- Statement import and the assistant no longer stall on crafted input. A CAMT.053 file at the 512,000-character limit, or an assistant question padded with spaces, could keep the server busy for minutes.
+- gitleaks scans staged changes before each commit and every commit in CI. API tests generate their secrets when they run instead of committing realistic-looking values.
+
 ### Earlier additions
 
 - Research baseline: capability map, feasibility, Sri Lanka ecosystem notes, free infrastructure, architecture, and data model.
