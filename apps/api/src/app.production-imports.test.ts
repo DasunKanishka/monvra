@@ -16,7 +16,7 @@ const admin = new pg.Client({ connectionString: adminUrl });
 const databaseName = `monvra_production_imports_${randomUUID().replaceAll('-', '')}`;
 const url = new URL(adminUrl);
 url.pathname = `/${databaseName}`;
-const secret = 'q7Vb2nR9xL4mK8sD3fH6jP1zC5wY0tUa';
+const secret = randomBytes(32).toString('hex');
 const password = 'correct-horse-battery';
 let pool: pg.Pool;
 let directory: string;

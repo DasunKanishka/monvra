@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { parseEnv } from './env.js';
 
@@ -63,11 +64,16 @@ test('accepts optional Turnstile keys and rejects a partial pair', () => {
   ).toThrow('Invalid environment');
 });
 
+// Production validation rejects placeholder values, so these tests need a
+// secret and a database password that look real. They are generated here
+// because a committed look-alike is indistinguishable from a leaked one.
+const productionSecret = randomBytes(32).toString('hex');
+const databasePassword = randomBytes(12).toString('hex');
+
 const production = {
   MONVRA_ENV: 'production',
-  DATABASE_URL:
-    'postgres://owner:Xk29vQ8mP4rT7wL2@db.example.com:5432/monvra?sslmode=require',
-  BETTER_AUTH_SECRET: 'q7Vb2nR9xL4mK8sD3fH6jP1zC5wY0tUa',
+  DATABASE_URL: `postgres://owner:${databasePassword}@db.example.com:5432/monvra?sslmode=require`,
+  BETTER_AUTH_SECRET: productionSecret,
   BETTER_AUTH_URL: 'https://money.example.com',
   MONVRA_OWNER_EMAIL: 'Owner@Example.com',
 };
@@ -91,7 +97,7 @@ test('production accepts verified remote PostgreSQL and normalises the owner ema
   );
   const privateEnv = parseEnv({
     ...production,
-    DATABASE_URL: 'postgres://owner:Xk29vQ8mP4rT7wL2@db:5432/monvra',
+    DATABASE_URL: `postgres://owner:${databasePassword}@db:5432/monvra`,
     MONVRA_PRIVATE_DATABASE: 'true',
   });
   expect(new URL(privateEnv.DATABASE_URL!).searchParams.get('sslmode')).toBe(
@@ -108,22 +114,22 @@ test.each([
   ['BETTER_AUTH_SECRET', 'test-only-better-auth-secret-value'],
   ['DATABASE_URL', 'postgres://monvra:monvra@db.example.com/monvra'],
   ['DATABASE_URL', 'postgres://owner:password@db.example.com/monvra'],
-  ['DATABASE_URL', 'mysql://owner:Xk29vQ8mP4rT7wL2@db.example.com/monvra'],
+  ['DATABASE_URL', `mysql://owner:${databasePassword}@db.example.com/monvra`],
   [
     'DATABASE_URL',
-    'postgres://owner:Xk29vQ8mP4rT7wL2@db.example.com/monvra?sslmode=disable',
+    `postgres://owner:${databasePassword}@db.example.com/monvra?sslmode=disable`,
   ],
   [
     'DATABASE_URL',
-    'postgres://owner:Xk29vQ8mP4rT7wL2@db.example.com/monvra?sslmode=no-verify',
+    `postgres://owner:${databasePassword}@db.example.com/monvra?sslmode=no-verify`,
   ],
   [
     'DATABASE_URL',
-    'postgres://owner:Xk29vQ8mP4rT7wL2@db.example.com/monvra?host=db',
+    `postgres://owner:${databasePassword}@db.example.com/monvra?host=db`,
   ],
   [
     'DATABASE_URL',
-    'postgres://owner:Xk29vQ8mP4rT7wL2@db:5432/monvra?sslmode=disable',
+    `postgres://owner:${databasePassword}@db:5432/monvra?sslmode=disable`,
   ],
 ])('production rejects unsafe %s without revealing its value', (key, value) => {
   let message = '';
@@ -141,8 +147,7 @@ test('private database setting does not disable TLS for a remote host', () => {
     parseEnv({
       ...production,
       MONVRA_PRIVATE_DATABASE: 'true',
-      DATABASE_URL:
-        'postgres://owner:Xk29vQ8mP4rT7wL2@db.example.com/monvra?sslmode=disable',
+      DATABASE_URL: `postgres://owner:${databasePassword}@db.example.com/monvra?sslmode=disable`,
     }),
   ).toThrow('DATABASE_URL');
 });

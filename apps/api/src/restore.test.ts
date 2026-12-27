@@ -23,7 +23,7 @@ const urlFor = (name: string) => {
 };
 const sourceUrl = urlFor(sourceName);
 const targetUrl = urlFor(targetName);
-const secret = 'q7Vb2nR9xL4mK8sD3fH6jP1zC5wY0tUa';
+const secret = randomBytes(32).toString('hex');
 const password = 'correct-horse-battery';
 const key = randomBytes(32).toString('hex');
 let source: pg.Pool;

@@ -227,7 +227,7 @@ test('production startup does not migrate a pending database', async () => {
         MONVRA_ENV: 'production',
         DATABASE_URL: productionUrl.toString(),
         MONVRA_PRIVATE_DATABASE: 'true',
-        BETTER_AUTH_SECRET: 'q7Vb2nR9xL4mK8sD3fH6jP1zC5wY0tUa',
+        BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
         BETTER_AUTH_URL: 'https://money.example.com',
         MONVRA_OWNER_EMAIL: 'owner@example.com',
         PORT: String(port),

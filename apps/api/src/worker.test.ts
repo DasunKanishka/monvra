@@ -47,10 +47,14 @@ test('non-API routes are served from the static asset binding', async () => {
   expect(await response.text()).toContain('Monvra');
 });
 
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { migratePostgres } from '@monvra/infra-db';
 import pg from 'pg';
 import { afterAll, beforeAll } from 'vitest';
+
+// One value for the whole file: sessions signed in one request must verify
+// in the next.
+const secret = randomBytes(32).toString('hex');
 
 const adminUrl =
   process.env.DATABASE_URL ?? 'postgres://monvra:monvra@127.0.0.1:5432/monvra';
@@ -74,7 +78,7 @@ afterAll(async () => {
 
 const workerEnv = () => ({
   MONVRA_ENV: 'test',
-  BETTER_AUTH_SECRET: 'q7Vb2nR9xL4mK8sD3fH6jP1zC5wY0tUa',
+  BETTER_AUTH_SECRET: secret,
   BETTER_AUTH_URL: 'http://127.0.0.1:8787',
   DATABASE_URL: databaseUrl.toString(),
 });
@@ -84,7 +88,7 @@ test('Worker fails closed without database or authentication configuration', asy
     { MONVRA_ENV: 'production' },
     {
       MONVRA_ENV: 'production',
-      BETTER_AUTH_SECRET: 'q7Vb2nR9xL4mK8sD3fH6jP1zC5wY0tUa',
+      BETTER_AUTH_SECRET: secret,
       BETTER_AUTH_URL: 'https://money.example.com',
       MONVRA_OWNER_EMAIL: 'owner@example.com',
     },

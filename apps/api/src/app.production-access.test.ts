@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { migratePostgres } from '@monvra/infra-db';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
@@ -13,7 +13,7 @@ let pool: pg.Pool;
 const origin = 'https://money.example.com';
 const owner = 'owner@example.com';
 const password = 'correct-horse-battery';
-const secret = 'q7Vb2nR9xL4mK8sD3fH6jP1zC5wY0tUa';
+const secret = randomBytes(32).toString('hex');
 
 beforeAll(async () => {
   await admin.connect();
