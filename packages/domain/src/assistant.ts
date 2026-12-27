@@ -20,6 +20,15 @@ export type AssistantAnswer = {
   currency: string;
 };
 
+// A pattern such as /\s+this period$/ retries from every space in a long run
+// of spaces, so the suffix is compared directly instead.
+function withoutPeriodSuffix(category: string): string {
+  const suffix = 'this period';
+  if (!category.toLowerCase().endsWith(suffix)) return category;
+  const name = category.slice(0, -suffix.length);
+  return /\s$/.test(name) ? name : category;
+}
+
 export function parseAssistantQuery(text: string): AssistantQuery | null {
   const normalised = text.trim().toLowerCase();
   if (
@@ -32,7 +41,7 @@ export function parseAssistantQuery(text: string): AssistantQuery | null {
   if (categoryMatch?.[1]) {
     return {
       kind: 'category_spend',
-      categoryName: categoryMatch[1].replace(/\s+this period$/i, '').trim(),
+      categoryName: withoutPeriodSuffix(categoryMatch[1]).trim(),
     };
   }
   if (normalised.includes('unpaid bills')) {

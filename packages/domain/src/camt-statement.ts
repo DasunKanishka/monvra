@@ -4,18 +4,28 @@ import {
   type ParsedStatementLine,
 } from './import-line.js';
 
+// A statement may hold 512,000 characters of markup that never closes. Every
+// expression here stops at the next "<" and the closing tag is found in one
+// pass, so a failed match cannot rescan the rest of the statement from each
+// tag in turn.
 function innerText(block: string, tag: string): string | undefined {
-  const pattern = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i');
-  const match = pattern.exec(block);
-  const value = match?.[1]
-    ?.replace(/<[^>]+>/g, ' ')
+  const opening = new RegExp(`<${tag}(?:\\s[^<>]*)?>`, 'i').exec(block);
+  if (!opening) return undefined;
+  const start = opening.index + opening[0].length;
+  const closing = new RegExp(`</${tag}>`, 'gi');
+  closing.lastIndex = start;
+  const end = closing.exec(block)?.index;
+  if (end === undefined) return undefined;
+  const value = block
+    .slice(start, end)
+    .replace(/<[^<>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return value ? value : undefined;
 }
 
 function amountCurrency(block: string): { amount: string; currency: string } {
-  const match = /<Amt\b([^>]*)>([^<]+)<\/Amt>/i.exec(block);
+  const match = /<Amt\b([^<>]*)>([^<]+)<\/Amt>/i.exec(block);
   if (!match) {
     throw new Error('CAMT.053 amount is missing');
   }
