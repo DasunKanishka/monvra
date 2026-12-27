@@ -9,7 +9,7 @@ Date: 2026-12-22
 
 ## Purpose
 
-Describe the chosen component boundaries, infrastructure, and deployment model. This is not an implementation.
+Describe the component boundaries, infrastructure, and deployment model. Both production runtimes are prepared; deployment requires separate authorisation.
 
 ## Principles
 
@@ -58,43 +58,38 @@ Static frontend  ──REST──►  API
 | Import/export           | Parsers, mapping, dedupe, reversible batches, full export               | Ledger                              |
 | Reporting               | Aggregations and downloads                                              | Ledger and domain modules           |
 | Intelligence            | Rules, categorisation, health score, assistant                          | Domain queries; optional AI adapter |
-| Infrastructure adapters | D1/Postgres, R2/filesystem, email, cron                                 | Host environment                    |
+| Infrastructure adapters | PostgreSQL, database/filesystem files, email, cron                                 | Host environment                    |
 
 Household permissions are enforced in the API and domain, not only in the UI.
 
 ## Cloud deployment
 
-Primary pilot host: Cloudflare.
+Both deployment runtimes use PostgreSQL 16 or a compatible newer version. The portable Docker container is recommended for the zero-cost pilot. Cloudflare Workers are also prepared for deployment. Neither has been deployed.
 
-- Frontend on Workers static assets or Pages, served from a free `*.workers.dev` or `*.pages.dev` hostname.
-- API on Workers.
-- Database on D1.
-- Temporary statement files and generated reports on R2, with minimum retention.
-- Turnstile on registration and login.
-- Cron for light jobs only. Monte Carlo and large statement parsing run in the browser where practical.
+- The Docker container and Cloudflare Workers each serve the built frontend and API from one origin.
+- Cloudflare can use Neon Free PostgreSQL and a free `*.workers.dev` hostname.
+- Production stores pending import and migration files in PostgreSQL.
+- Turnstile is optional on registration and login.
+- The Worker cron expires abandoned pending files. Docker runs scheduled encrypted backups; cloud hosts that sleep use an external backup scheduler.
+- Monte Carlo runs in the browser.
 
-Workers Free limits that shape the design, verified 2026-12-22:
-
-- 100,000 requests/day
-- 10 ms CPU per invocation
-- D1: 500 MB per database, 5 GB per account, 7-day Time Travel
-- 5 Cron Triggers per account
+Workers Free limits, checked 2026-12-26, include 100,000 requests/day and 10 ms CPU per invocation. Actual Budget migration is unsupported on Workers. See [Cloudflare feasibility](../research/CLOUDFLARE-FEASIBILITY.md).
 
 If a quota is exhausted, the API fails closed with a clear warning. It does not invent balances or drop posted journals.
 
-No Cloudflare paid plan, spending-based overage, or pay-as-you-go setting is enabled without explicit authorisation.
+No paid plan, spending-based overage, or pay-as-you-go setting is enabled without explicit authorisation.
 
 ## Docker self-hosting
 
 The same frontend and API run under Docker Compose.
 
-- Database: PostgreSQL
-- Files: local filesystem adapter
+- Database: PostgreSQL in a named volume
+- Files: PostgreSQL in production; local filesystem available for development
 - Configuration: environment variables
-- Migrations: explicit, reversible where possible
-- Backup: documented dump and restore
+- Migrations: explicit, transactional upgrades with a backup before changing an existing database
+- Backup: encrypted daily backups and restoration into a separate empty database
 
-Self-hosting exists so the product is not trapped on one vendor. Cloud adapters can be replaced without rewriting ledger rules.
+Self-hosting exists so the product is not trapped on one vendor. The same encrypted backup moves an installation between Docker and Cloudflare Workers.
 
 ## Data and money flow
 
@@ -127,8 +122,8 @@ The PWA can store local drafts in IndexedDB. Sync to the server is explicit. Mul
 
 ## Backups and durability
 
-- D1 Time Travel on Free is 7 days and overwrites in place.
-- Independent export of the database and user data is required.
+- Encrypted full-database backups run daily and before upgrades with pending migrations.
+- Restore writes only to a separate empty database and removes sessions and pending authentication challenges.
 - Users can export their full Monvra history.
 - This is not bank-grade availability or durability.
 

@@ -79,7 +79,7 @@ export function TotpChallengeForm({ onVerified }: TotpChallengeFormProps) {
 
   return (
     <section className="rounded-[var(--radius-control)] border border-line bg-surface p-6">
-      <h2 className="font-serif text-2xl text-ink">Second factor required</h2>
+      <h1 className="font-serif text-2xl text-ink">Second factor required</h1>
       <p className="mt-2 max-w-xl text-muted">
         A password or passkey is not enough. Enter an authenticator code or an
         unused backup code before the workspace opens.

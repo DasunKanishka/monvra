@@ -8,6 +8,11 @@ const forbidden = [
   'hono',
   'react',
   'drizzle-orm/d1',
+  'exceljs',
+  'fflate',
+  'sql.js',
+  'better-sqlite3',
+  'node:sqlite',
 ];
 
 function listSourceFiles(directory: string): string[] {

@@ -1,4 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react';
+import { useAccessPolicy } from './access-policy';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { BotCheck, useTurnstileSiteKey } from './bot-protection';
@@ -15,6 +16,7 @@ export function RegisterForm({ onRegistered }: RegisterFormProps) {
   const [pending, setPending] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const siteKey = useTurnstileSiteKey();
+  const policy = useAccessPolicy();
   const onCaptchaToken = useCallback((token: string | null) => {
     setCaptchaToken(token);
   }, []);
@@ -55,7 +57,9 @@ export function RegisterForm({ onRegistered }: RegisterFormProps) {
 
       if (!response.ok) {
         setError(
-          'Could not create the account. Check the details and try again.',
+          response.status === 403 && policy?.privatePilot
+            ? 'Registration is unavailable in this private pilot. Only the owner can create the first account.'
+            : 'Could not create the account. Check the details and try again.',
         );
         return;
       }
@@ -86,12 +90,27 @@ export function RegisterForm({ onRegistered }: RegisterFormProps) {
     );
   }
 
+  if (policy?.privatePilot && !policy.registrationAvailable) {
+    return (
+      <section className="rounded-[var(--radius-control)] border border-line bg-surface p-6">
+        <h2 className="font-serif text-2xl text-ink">
+          Registration is unavailable
+        </h2>
+        <p className="mt-2 max-w-xl text-muted">
+          This private pilot is limited to its owner. If you already have an
+          account, sign in.
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section className="rounded-[var(--radius-control)] border border-line bg-surface p-6">
       <h2 className="font-serif text-2xl text-ink">Create an account</h2>
       <p className="mt-2 max-w-xl text-muted">
-        Register with a name, email, and password. After this, authenticator
-        enrollment is required.
+        {policy?.privatePilot
+          ? 'This private pilot is limited to its owner. Only the owner can create the first account. After this, authenticator enrollment is required.'
+          : 'Register with a name, email, and password. After this, authenticator enrollment is required.'}
       </p>
       <form className="mt-6 flex max-w-md flex-col gap-4" onSubmit={onSubmit}>
         <Input

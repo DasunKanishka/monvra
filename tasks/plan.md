@@ -1,135 +1,161 @@
-# Implementation Plan: identity — V1
+# Implementation Plan: hardening — V1
 
-Source spec: `spec/SPEC-identity.md`
+Status: approved
+Approved: 2026-12-26
+
+Source spec: `spec/SPEC-hardening.md`
 
 ## Overview
 
-Add real accounts to the foundation shell: registration, login, logout, HTTP-only sessions, mandatory TOTP, backup-code recovery, passkeys that still require TOTP, profile and preference settings, identity export and deletion, and honest unavailable states for later modules. Dogfood on local/Docker PostgreSQL. Do not deploy Cloudflare, send email, or invent financial data.
+Prepare Monvra for cloud deployment on Cloudflare Workers and any host that runs Docker containers. Both runtimes use PostgreSQL. This module adds encrypted backups and verified recovery, restricts production to the owner, and fixes security, dependency, privacy, and accessibility issues. Work stays on local `develop`, undeployed, at zero recurring cost.
 
 ## Architecture Decisions
 
-These follow the approved identity spec and ADR-005.
-
-- Better Auth is the auth library. Mount it on the existing Hono app at `/api/auth/*`.
-- Sessions use HTTP-only cookies. Tokens never go in `localStorage`.
-- PostgreSQL is the working dogfood store. D1 SQL is written; cloud deploy stays unrun.
-- Identity schema lands through Monvra migrations. Better Auth CLI migrate is not the production path.
-- TOTP enrollment is mandatory before the workspace opens. Passkeys do not skip TOTP.
-- Recovery does not claim email delivery. Authenticated password change, backup codes, and a local operator path cover dogfood.
-- Turnstile is enforced only when keys exist. Rate limiting stays on either way.
-- Password hashing stays Better Auth `scrypt`. Do not weaken it for Workers Free CPU.
-- Preference defaults: International English, `Asia/Colombo`, `LKR`. Currency preference is not FX conversion.
-- Work stays on `develop`. `master` stays protected.
+- Start with a local Cloudflare feasibility check covering authentication, ledger writes, imports, Actual Budget migration, reports, and account export. Record compatibility, CPU time, memory, bundle size, and query counts. If a feature exceeds free limits or needs an unsupported API, document it and continue with the portable container. Keep password hashing unchanged.
+- Build backup and restore before switching production to explicit upgrades, so every production upgrade of an existing database has a verified backup.
+- Use additive PostgreSQL migrations for temporary import files, backup status, and shared rate limits. Keep the existing development Compose setup. Add a separate `docker-compose.production.yml`.
+- Use one operator backup format for both runtimes: a PostgreSQL custom-format dump encrypted with AES-256-GCM. Store it in a private directory or an optional S3-compatible bucket. Restore only into a separate empty database.
+- Store pending production imports in PostgreSQL so they persist across container restarts and are captured in the same backup. Copy and verify existing local pending files during upgrade.
+- Share the Hono application between Node and Workers. Keep connection lifecycle, static serving, and scheduling in runtime-specific entry points.
+- Enforce owner-only production access on the server. Preserve development and test behaviour for existing household tests.
+- Use failing tests before behaviour changes. All tests and restore drills use isolated databases and synthetic data.
 
 ## Dependency Graph
 
 ```
-auth env + Vite /api proxy
-        │
-        ▼
-identity migrations (Postgres + D1 SQL)
-        │
-        ▼
-Better Auth mount + registration API
-        │
-        ├── registration UI
-        │         │
-        │         ▼
-        │   login / logout / session cookie
-        │         │
-        │         ▼
-        │   mandatory TOTP + backup codes
-        │         │
-        │         ├── session list / revoke + password change
-        │         ├── passkeys with TOTP still required
-        │         ├── preferences
-        │         └── export / delete + operator recovery
-        │
-        └── rate limit, Turnstile-if-keyed, SW no-cache for /api
-                  │
-                  ▼
-            docs, checklist, spec review
+Cloudflare feasibility ── dependency audit
+          │
+          ▼
+production configuration and authentication
+          │
+          ├── owner-only production access
+          └── safe migrations
+                    │
+                    ▼
+          encrypted backup and restore
+                    │
+                    ├── remote storage, scheduling, upgrades
+                    └── database storage for pending imports
+                              │
+                              ▼
+                 production container and Cloudflare Worker
+                              │
+                              ▼
+                 security controls and scoped drafts
+                              │
+                              ▼
+                 accessibility, end-to-end verification
+                              │
+                              ▼
+                       docs and spec review
 ```
 
 ## Task List
 
-See `tasks/todo.md`.
+Detailed tasks are recorded in `tasks/todo.md`.
 
-### Phase 1: Auth plumbing and registration
+### Phase 1: Feasibility and dependencies
 
-- [x] Task 1: Add auth env, secret fail-closed, and same-origin `/api` proxy
-- [x] Task 2: Add identity migrations for PostgreSQL and D1
-- [x] Task 3: Mount Better Auth and make registration work against PostgreSQL
-- [x] Task 4: Add the registration UI
+- [x] Task 1: Check Cloudflare compatibility and measure the heaviest operations
+- [x] Task 2: Audit dependencies, resolve licence findings, and check for committed secrets
 
-### Checkpoint: Registration
+### Checkpoint: Feasibility
 
-- [x] Missing `BETTER_AUTH_SECRET` fails closed
-- [x] Identity migrations apply on PostgreSQL
-- [x] A visitor can register on the local path
-- [x] Review with human before login and TOTP work
+- [x] Cloudflare results identify supported, unsupported, and unverified operations
+- [x] Dependency and secret findings are recorded
+- [x] Existing tests and build pass
 
-### Phase 2: Sessions and mandatory TOTP
+### Phase 2: Production access
 
-- [x] Task 5: Add login, logout, and session-cookie behaviour
-- [x] Task 6: Add login and logout UI and gate the shell
-- [x] Task 7: Require TOTP enrollment and challenge before workspace access
-- [x] Task 8: Add TOTP UI, local QR enrollment, and backup-code display
+- [x] Task 3: Validate production configuration and configure authentication origins and passkeys
+- [x] Task 4: Restrict production registration and household invitations to the owner-only pilot
 
-### Checkpoint: TOTP gate
+### Checkpoint: Production access
 
-- [x] Password-only login cannot open the workspace
-- [x] TOTP or an unused backup code completes sign-in
-- [x] Signed-in shell still has no fake figures
+- [x] Unsafe production configuration fails closed
+- [x] Only the configured owner can register in production
+- [x] Existing development sign-in and household tests pass
 
-### Phase 3: Recovery, sessions, passkeys, preferences
+### Phase 3: Backup and recovery
 
-- [x] Task 9: Add backup-code recovery and honest email-limitation copy
-- [x] Task 10: Add session list, session revoke, and password change
-- [x] Task 11: Add passkeys without skipping TOTP
-- [x] Task 12: Add profile, locale, timezone, and currency preferences
-- [x] Task 13: Add identity export, account deletion, and local operator recovery
+- [x] Task 5: Make PostgreSQL migrations transactional and hold migration locks on one connection
+- [x] Task 6: Create and verify encrypted database backups
+- [x] Task 7: Restore encrypted backups into a separate empty database
+- [x] Task 8: Add optional S3-compatible backup storage
+- [x] Task 9: Add daily scheduling, retention, and backup-before-upgrade
+- [x] Task 10: Show the owner a warning when backups fail or are overdue
 
-### Checkpoint: Account management
+### Checkpoint: Recovery
 
-- [x] Recovery works without outbound email
-- [x] Preferences persist with the documented defaults
-- [x] Export and deletion work for identity records only
+- [x] A restored synthetic database preserves all records and allows password and TOTP sign-in
+- [x] Failed backups prevent upgrades, and failed restores leave the live database unchanged
+- [x] Retention never removes the last valid backup
 
-### Phase 4: Hardening, docs, review
+### Phase 4: Cloud runtimes
 
-- [x] Task 14: Enforce rate limits, optional Turnstile, and no `/api` service-worker cache
-- [x] Task 15: Update identity docs, security model, privacy draft, and checklist
-- [x] Task 16: Review identity against the spec
+- [x] Task 11: Store pending production imports in PostgreSQL and expire abandoned files
+- [x] Task 12: Build and run the production container serving the web app and API
+- [x] Task 13: Connect Cloudflare Workers to PostgreSQL, authentication, and financial routes
+- [x] Task 14: Verify or document Cloudflare support for imports, reports, and webhooks
+
+### Checkpoint: Cloud runtimes
+
+- [x] The production container serves the full app and preserves data after restart
+- [x] The local Cloudflare Worker runs every supported feature
+- [x] A backup restores successfully across the supported runtimes
+
+### Phase 5: Security and privacy
+
+- [x] Task 15: Add access-control coverage across all API routes
+- [x] Task 16: Apply security headers, cache rules, and cross-origin protections on both runtimes
+- [x] Task 17: Add request-size limits and shared rate limits
+- [x] Task 18: Harden webhook delivery and add private structured request logs and generic errors
+- [x] Task 19: Scope local transaction drafts to the user and workspace
+- [x] Task 20: Review account export and deletion and document least-privilege database roles
+
+### Checkpoint: Security
+
+- [x] Every API route is classified and tested for access control
+- [x] Both runtimes send the required security headers
+- [x] Drafts do not appear for another user or workspace
+
+### Phase 6: Accessibility and completion
+
+- [x] Task 21: Audit and fix accessibility on sign-in, account, ledger, and import screens
+- [x] Task 22: Audit and fix accessibility on the remaining financial and collaboration screens
+- [x] Task 23: Run container, Worker, browser, and restore-drill verification
+- [x] Task 24: Update deployment, recovery, security, privacy, and architecture documentation
+- [x] Task 25: Review hardening against the spec and run all verification gates
 
 ### Checkpoint: Complete
 
-- [x] Spec success criteria 1–18 are met
-- [x] No ledger, FX, household, paid service, or claimed email delivery was added
+- [x] Spec success criteria 1–15 are met, with any Cloudflare limitations recorded
+- [x] Lint, typecheck, unit tests, build, format check, and e2e tests pass
+- [x] E5 is updated only after verification
 - [x] Ready for review
 
 ## Parallelization Opportunities
 
-- Task 2 can start after Task 1.
-- Task 4 depends on Task 3.
-- After Task 8, Tasks 10, 11, and 12 can proceed independently if needed.
-- Task 15 can start after the runtime behaviour exists.
-- Do not parallelize migration work with Better Auth mount changes in the same files.
+- Task 2 can run independently of Task 1.
+- Task 4 follows Task 3. Recovery work in Tasks 5–10 can proceed independently of the authentication changes.
+- Task 19 and the accessibility audits can proceed independently of most runtime work.
+- Runtime integration follows storage and migration changes. Documentation follows verified behaviour.
+- Implementation proceeds sequentially by default.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Better Auth schema or plugin API differs from the 2026-12-23 docs | High | Recheck official docs at implementation; pin versions after licence checks |
-| Password hashing or D1 batching fails on a future Worker | High | Dogfood on Docker; measure; do not weaken `scrypt` |
-| Cookies break because Vite and API are cross-origin | High | Proxy `/api` on the web origin; keep auth first-party |
-| Service worker caches authenticated API responses | High | Exclude `/api/*` from runtime caching |
-| TOTP secrets leak through logs or third-party QR services | High | Redact logs; render QR locally |
-| Email UI claims delivery | High | Show the documented limitation; no fake success |
-| Playwright e2e currently starts the API without requiring a usable identity database | Medium | Give identity e2e a real Postgres path before claiming register/login |
-| Accidental Cloudflare, Turnstile, or Resend account | High | Ask first; local path works without those accounts |
-| Scope creep into ledger or households | High | Identity only; later modules stay unavailable |
+| Cloudflare Free cannot run password hashing or other heavy operations | High | Measure first; keep security unchanged; recommend the container if Cloudflare falls short |
+| Backup or restore loses financial data | High | Test on isolated synthetic databases; verify encrypted files; restore only into a new empty database |
+| Existing local data is lost when changing storage | High | Leave development Compose intact; copy and verify pending files before removing originals |
+| Sleeping hosts miss daily backups | High | Prepare an external scheduler and warn the owner after 36 hours without a successful backup |
+| Backup storage incurs charges | Medium | Default to local storage; make remote storage optional; enforce a storage cap |
+| Production restrictions break development tests | Medium | Apply owner-only restrictions only in production and test both modes |
+| Worker bundle fails on Node-specific imports | High | Identify incompatible imports in Task 1 and isolate runtime-specific code |
+| Dependency fixes break spreadsheet imports or reports | Medium | Use compatible updates and rerun import and report tests |
+| Local tests are mistaken for hosted verification | Medium | Record hosted CPU and deployment checks as pending until the owner authorises deployment |
 
 ## Open Questions
 
-None blocking. Spec assumptions were accepted on 2026-12-23.
+None blocking.

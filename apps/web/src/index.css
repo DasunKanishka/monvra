@@ -75,3 +75,88 @@ body {
 .tabular {
   font-variant-numeric: tabular-nums;
 }
+
+@media (max-width: 480px) {
+  :root {
+    --spacing-page: 1rem;
+  }
+
+  main section.p-6 {
+    padding: 1rem;
+  }
+}
+
+main {
+  overflow-wrap: anywhere;
+}
+
+main [role='region'] table {
+  min-width: 36rem;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+main [role='region'] th,
+main [role='region'] td {
+  padding-right: 0.75rem;
+}
+
+main input,
+main select,
+main textarea,
+main svg {
+  max-width: 100%;
+}
+
+main input,
+main select,
+main textarea,
+main label {
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+:root {
+  --control-border: #756f60;
+}
+
+.dark {
+  --control-border: #7d948a;
+}
+
+input:not([type='checkbox'], [type='radio'], [type='hidden']),
+select,
+textarea,
+button.border-line {
+  border-color: var(--control-border);
+}
+
+nav[aria-label='Primary'] a {
+  display: flex;
+  align-items: center;
+  min-height: 1.5rem;
+}
+
+main input[type='checkbox'],
+main input[type='radio'] {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+
+main label:has(> input[type='checkbox']) {
+  min-height: 1.5rem;
+}

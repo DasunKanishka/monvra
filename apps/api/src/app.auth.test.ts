@@ -1,6 +1,6 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { migratePostgres } from '@monvra/infra-db';
-import { Pool } from 'pg';
+import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createApp } from './app.js';
 import { createAuth } from './auth.js';
@@ -10,15 +10,30 @@ const databaseUrl =
 const secret = 'test-only-better-auth-secret-value';
 const origin = 'http://127.0.0.1:5173';
 const password = 'correct-horse-battery';
-const pool = new Pool({ connectionString: databaseUrl });
+// Authentication rate limits are shared by client address, so isolate this file
+// from other test files that reset those limits.
+const admin = new Client({ connectionString: databaseUrl });
+const databaseName = `monvra_auth_${randomUUID().replaceAll('-', '')}`;
+let pool: Pool;
+let created = false;
 
 beforeAll(async () => {
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${databaseName}`);
+  created = true;
+  const url = new URL(databaseUrl);
+  url.pathname = `/${databaseName}`;
+  pool = new Pool({ connectionString: url.toString() });
   await migratePostgres(pool);
   await pool.query('DELETE FROM "rateLimit"');
 });
 
 afterAll(async () => {
-  await pool.end();
+  await pool?.end();
+  if (created) {
+    await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
+  }
+  await admin.end();
 });
 
 function createTestApp(secureCookies = false) {
@@ -782,6 +797,22 @@ test('invalid preference updates are rejected', async () => {
     }),
   });
   expect(updated.status).toBe(400);
+
+  const unknownCurrency = await app.request('/api/preferences', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie: enrolled.cookies,
+    },
+    body: JSON.stringify({
+      name: 'Owner',
+      locale: 'en',
+      timeZone: 'Asia/Colombo',
+      primaryCurrency: 'ZZZ',
+    }),
+  });
+  expect(unknownCurrency.status).toBe(400);
 });
 
 test('identity export returns profile data without secrets', async () => {
@@ -983,6 +1014,7 @@ test('registration, login, and TOTP endpoints are rate-limited', async () => {
 });
 
 test('Turnstile is skipped when keys are absent and required when configured', async () => {
+  await pool.query('DELETE FROM "rateLimit"');
   const openApp = createRateLimitedApp();
   const allowed = await signUp(
     openApp,
@@ -1048,4 +1080,95 @@ test('Turnstile is skipped when keys are absent and required when configured', a
     }),
   });
   expect(accepted.status).toBe(200);
+});
+
+test('production authentication and passkeys use only the configured HTTPS origin', async () => {
+  const publicOrigin = 'https://money.example.com';
+  const email = `production-origin-${Date.now()}@example.com`;
+  const auth = createAuth({
+    database: pool,
+    secret,
+    baseURL: publicOrigin,
+    secureCookies: true,
+    rateLimit: false,
+    production: true,
+    ownerEmail: email,
+  });
+  const request = (
+    path: string,
+    requestOrigin: string,
+    body?: unknown,
+    cookie = '',
+  ) =>
+    auth.handler(
+      new Request(`${publicOrigin}/api/auth${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: {
+          origin: requestOrigin,
+          cookie,
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+  const development = createAuth({
+    database: pool,
+    secret,
+    baseURL: 'http://127.0.0.1:8787',
+    rateLimit: false,
+  });
+  const created = await development.handler(
+    new Request('http://127.0.0.1:8787/api/auth/sign-up/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin },
+      body: JSON.stringify({ name: 'Owner', email, password }),
+    }),
+  );
+  expect(created.status).toBe(200);
+  const registered = await request('/sign-in/email', publicOrigin, {
+    email,
+    password,
+  });
+  expect(registered.status).toBe(200);
+  expect(sessionCookie(registered)).toContain('Secure');
+
+  for (const rejected of [
+    'http://localhost:5173',
+    'http://127.0.0.1:8787',
+    'https://other.example.com',
+  ]) {
+    const response = await request(
+      '/sign-in/email',
+      rejected,
+      { email, password },
+      cookieHeader(registered),
+    );
+    expect(response.status).toBe(403);
+  }
+
+  const enabled = await request(
+    '/two-factor/enable',
+    publicOrigin,
+    { password, method: 'totp' },
+    cookieHeader(registered),
+  );
+  expect(enabled.status).toBe(200);
+  const { totpURI } = (await enabled.json()) as { totpURI: string };
+  const verified = await request(
+    '/two-factor/verify-totp',
+    publicOrigin,
+    { code: totpCode(new URL(totpURI).searchParams.get('secret')!) },
+    cookieHeader(enabled) || cookieHeader(registered),
+  );
+  expect(verified.status).toBe(200);
+  const passkey = await request(
+    '/passkey/generate-register-options',
+    publicOrigin,
+    undefined,
+    cookieHeader(verified),
+  );
+  expect(passkey.status).toBe(200);
+  expect(((await passkey.json()) as { rp: { id: string } }).rp.id).toBe(
+    'money.example.com',
+  );
 });

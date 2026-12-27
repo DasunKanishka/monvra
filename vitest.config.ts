@@ -6,6 +6,7 @@ export default defineConfig({
       {
         test: {
           name: 'node',
+          setupFiles: ['./tests/database-cleanup.ts'],
           include: [
             'tests/**/*.test.ts',
             'packages/**/*.test.ts',

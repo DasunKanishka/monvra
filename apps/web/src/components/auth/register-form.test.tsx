@@ -125,3 +125,26 @@ test('shows an API error without claiming success', async () => {
     }),
   ).not.toBeInTheDocument();
 });
+
+test.each([true, false])(
+  'explains private pilot registration when available is %s',
+  async (registrationAvailable) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/api/access-policy') {
+          return {
+            ok: true,
+            json: async () => ({ privatePilot: true, registrationAvailable }),
+          };
+        }
+        return { ok: false, json: async () => ({}) };
+      }),
+    );
+    render(<RegisterForm onRegistered={vi.fn()} />);
+    expect(await screen.findByText(/private pilot/i)).toBeInTheDocument();
+    const email = screen.queryByLabelText(/email/i);
+    if (registrationAvailable) expect(email).toBeInTheDocument();
+    else expect(email).not.toBeInTheDocument();
+  },
+);

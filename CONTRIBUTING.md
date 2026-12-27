@@ -11,6 +11,8 @@ cp .env.example .env.local
 
 Fill `.env.local` on your machine. Do not commit `.env`, `.env.local`, `.env.development`, or `resources/`.
 
+Install [gitleaks](https://github.com/gitleaks/gitleaks#installing) (macOS: `brew install gitleaks`). `pnpm install` points Git at `.githooks/`, where the pre-commit hook scans staged changes for secrets and refuses to commit without the scanner. The same scan runs on every commit in CI.
+
 ## Quality bar
 
 Before proposing a change, run:
@@ -29,6 +31,8 @@ UI changes also need `pnpm test:e2e`.
 
 - Keep `packages/domain` free of Cloudflare, D1, R2, Hono, and React imports.
 - Store money as integer minor units.
+- Do not commit a secret-shaped value, even a made-up one in a test. Generate it when the test runs, for example `randomBytes(32).toString('hex')`. Scanners cannot tell a look-alike from a leak.
+- Use reserved names such as `example.com` for hostnames and email addresses in tests and documentation.
 - Do not add fake balances, fake charts, or sample data to a real workspace.
 - Hide unfinished modules or mark them unavailable.
 - Do not add a paid service as a requirement. Degrade, wait, or use a user-supplied key.

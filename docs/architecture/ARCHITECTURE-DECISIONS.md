@@ -59,7 +59,7 @@ UI talks to a versioned REST API. Charting library remains to be licence-checked
 
 ### Status
 
-Accepted, with documented limits
+Superseded by ADR-009
 
 ### Context
 
@@ -98,7 +98,7 @@ Do not enable paid plans or pay-as-you-go.
 
 ### Status
 
-Accepted
+Superseded by ADR-009
 
 ### Context
 
@@ -226,6 +226,34 @@ Outbound mail to other users remains an operational limitation until a domain is
 ### Consequences
 
 Pilot onboarding of the circle may be limited until email can be sent. That limitation is documented rather than hidden.
+
+## ADR-009: PostgreSQL for portable containers and Cloudflare Workers
+
+### Status
+
+Accepted on 2026-12-26 with `spec/SPEC-hardening.md`. Supersedes ADR-003 and ADR-004.
+
+### Context
+
+The owner needs to recover the complete installation after losing a host and move between hosting providers. The pilot must remain within free allowances.
+
+### Decision
+
+- Prepare both a portable Docker container and Cloudflare Workers for cloud deployment.
+- Use PostgreSQL 16 or later on both runtimes. Neon Free is the default hosted database for Cloudflare.
+- Store production pending import and migration files in PostgreSQL.
+- Use the same encrypted full-database backup to move between runtimes.
+- Recommend the Docker container for the pilot because it supports every existing feature and does not have the Workers Free CPU limit.
+- Retain the earlier D1 migrations and D1 and R2 adapters without extending them.
+
+### Alternatives considered
+
+- Keep D1 and R2 for Cloudflare. Rejected because different database and file stores complicate complete backup and movement between hosts.
+- Weaken password hashing to fit Workers Free. Rejected because authentication security takes precedence.
+
+### Consequences
+
+Both runtimes share transactional migrations and ledger behaviour. Cloudflare remains subject to hosted CPU, memory, and subrequest verification, and Actual Budget migration is unsupported there. Preparing these deployments does not authorise deploying either one. Production remains owner-only, and circle onboarding remains blocked until legal review.
 
 ## Uncertain items
 

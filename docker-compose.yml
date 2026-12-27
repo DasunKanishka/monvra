@@ -17,11 +17,13 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    env_file:
+      - path: .env.local
+        required: false
     environment:
       MONVRA_ENV: development
       PORT: 8787
       DATABASE_URL: postgres://monvra:monvra@db:5432/monvra
-      BETTER_AUTH_SECRET: docker-dev-only-secret-not-for-production
       BETTER_AUTH_URL: http://localhost:5173
     ports:
       - '8787:8787'

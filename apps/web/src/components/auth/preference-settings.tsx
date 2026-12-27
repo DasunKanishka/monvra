@@ -9,22 +9,35 @@ type Preferences = {
   primaryCurrency: string;
 };
 
+type CurrencyOption = {
+  code: string;
+  name: string;
+};
+
 export function PreferenceSettings() {
   const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
+  const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
 
   useEffect(() => {
     async function loadPreferences() {
-      const response = await fetch('/api/preferences', {
-        credentials: 'include',
-      });
-      if (!response.ok) {
+      const [preferenceResponse, currencyResponse] = await Promise.all([
+        fetch('/api/preferences', { credentials: 'include' }),
+        fetch('/api/currencies', { credentials: 'include' }),
+      ]);
+      if (!preferenceResponse.ok) {
         setError('Could not load preferences.');
         return;
       }
-      setPreferences((await response.json()) as Preferences);
+      setPreferences((await preferenceResponse.json()) as Preferences);
+      if (currencyResponse.ok) {
+        const payload = (await currencyResponse.json()) as {
+          currencies: CurrencyOption[];
+        };
+        setCurrencies(payload.currencies);
+      }
     }
 
     void loadPreferences();
@@ -102,13 +115,32 @@ export function PreferenceSettings() {
             label="Timezone"
             defaultValue={preferences.timeZone}
           />
-          <Input
-            id="preference-currency"
-            name="primaryCurrency"
-            label="Primary currency"
-            defaultValue={preferences.primaryCurrency}
-            autoComplete="off"
-          />
+          <label
+            className="flex flex-col gap-2 text-sm text-ink"
+            htmlFor="preference-currency"
+          >
+            Primary currency
+            <select
+              id="preference-currency"
+              name="primaryCurrency"
+              className="min-h-11 rounded-[var(--radius-control)] border border-line bg-surface px-3 text-ink"
+              defaultValue={preferences.primaryCurrency}
+            >
+              {(currencies.length > 0
+                ? currencies
+                : [
+                    {
+                      code: preferences.primaryCurrency,
+                      name: preferences.primaryCurrency,
+                    },
+                  ]
+              ).map((currency) => (
+                <option key={currency.code} value={currency.code}>
+                  {currency.code} — {currency.name}
+                </option>
+              ))}
+            </select>
+          </label>
           {error ? (
             <p role="alert" className="text-sm text-ink">
               {error}

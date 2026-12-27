@@ -8,6 +8,7 @@ export function loadLocalEnvFiles(
   directory: string,
   env: Record<string, string | undefined>,
 ): void {
+  if (env.MONVRA_ENV === 'production') return;
   const lockedKeys = new Set(
     Object.keys(env).filter((key) => env[key] !== undefined),
   );

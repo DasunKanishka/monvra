@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stops a commit that adds a secret-shaped value. See CONTRIBUTING.md.
+#
+# A missing scanner fails the commit. Carrying on without one is how
+# realistic-looking test secrets reached a public branch unnoticed.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo 'gitleaks is not installed, so this commit cannot be scanned.' >&2
+  echo 'Install it (macOS: brew install gitleaks) and commit again.' >&2
+  exit 1
+fi
+
+exec gitleaks git --pre-commit --staged --redact --no-banner

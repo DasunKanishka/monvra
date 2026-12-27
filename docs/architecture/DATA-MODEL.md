@@ -141,6 +141,12 @@ These are not V1 tables that the UI pretends to fill. The ledger must still be a
 - Bank aggregation connections, consent records, and provider account mappings. Imported or aggregated lines still become ordinary transactions and journals.
 - General assets, valuations, crypto wallets, and combined net-worth snapshots. They may later post valuation journals, but they do not replace C4 loans or D2 holdings.
 
+## Production operations data
+
+Both production runtimes use PostgreSQL. Migration `0020_backup_status` adds `backup_status`, a single row recording the latest backup attempt, its outcome, and the latest successful backup. Migration `0021_temporary_files` adds the private `temporary_files` table, which stores pending import or migration bytes with the user and workspace. Each file belongs to exactly one import batch or migration batch. Finishing a batch or deleting its user removes the file. Abandoned files expire after seven days.
+
+Migration `0022_rate_limits` adds `operation_rate_limit`, with one request counter and window start per user for expensive operations. Migration `0023_account_deletion` removes verification records and invitations associated with a deleted user. Encrypted full-database backups include these tables. Restore removes sessions and verification records.
+
 ## Access control
 
 - A user can read or write only records in workspaces they belong to, according to role.
@@ -154,7 +160,7 @@ These are not V1 tables that the UI pretends to fill. The ledger must still be a
 - Unique import fingerprint per account to make re-import idempotent.
 - Check constraints: minor units are integers; currency codes are present; posted journals have at least two postings.
 - Indexes for account, date, payee, category, tag, import batch, and workspace.
-- Journal posting uses one atomic unit: D1 `batch()` in cloud, ordinary SQL transactions in Docker/Postgres or local SQLite.
+- Journal posting uses ordinary SQL transactions in PostgreSQL on both Docker and Cloudflare Workers.
 
 ## What this model refuses
 

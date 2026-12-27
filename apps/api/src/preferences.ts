@@ -1,3 +1,4 @@
+import { isCurrencyCode } from '@monvra/domain';
 import { z } from 'zod';
 
 export type UserPreferences = {
@@ -20,7 +21,7 @@ export const preferencesUpdateSchema = z.object({
   name: z.string().trim().min(1).max(80),
   locale: z.literal('en'),
   timeZone: z.string().refine(isValidTimeZone),
-  primaryCurrency: z.string().regex(/^[A-Z]{3}$/),
+  primaryCurrency: z.string().refine(isCurrencyCode),
 });
 
 export function parsePreferencesUpdate(input: unknown): UserPreferences | null {

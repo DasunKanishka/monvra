@@ -95,7 +95,7 @@ export function TotpEnrollmentForm({ onEnrolled }: TotpEnrollmentFormProps) {
 
   return (
     <section className="rounded-[var(--radius-control)] border border-line bg-surface p-6">
-      <h2 className="font-serif text-2xl text-ink">Enroll an authenticator</h2>
+      <h1 className="font-serif text-2xl text-ink">Enroll an authenticator</h1>
       <p className="mt-2 max-w-xl text-muted">
         Scan the local QR code, store the backup codes, and verify a current
         authenticator code before the workspace opens.
@@ -130,7 +130,7 @@ export function TotpEnrollmentForm({ onEnrolled }: TotpEnrollmentFormProps) {
             </p>
           ) : null}
           <div>
-            <h3 className="font-medium text-ink">Backup codes</h3>
+            <h2 className="font-medium text-ink">Backup codes</h2>
             <p className="mt-1 text-sm text-muted">
               Store these codes now. They are shown once and can recover the
               account if the authenticator is lost.

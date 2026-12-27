@@ -23,6 +23,17 @@ test('shows default profile preferences from the API', async () => {
           }),
         };
       }
+      if (String(input) === '/api/currencies') {
+        return {
+          ok: true,
+          json: async () => ({
+            currencies: [
+              { code: 'LKR', name: 'Sri Lanka Rupee', minorUnit: 2 },
+              { code: 'USD', name: 'US Dollar', minorUnit: 2 },
+            ],
+          }),
+        };
+      }
       return { ok: false, json: async () => ({}) };
     }),
   );
@@ -31,7 +42,7 @@ test('shows default profile preferences from the API', async () => {
 
   expect(await screen.findByDisplayValue('Owner')).toBeInTheDocument();
   expect(screen.getByDisplayValue('Asia/Colombo')).toBeInTheDocument();
-  expect(screen.getByDisplayValue('LKR')).toBeInTheDocument();
+  expect(screen.getByLabelText('Primary currency')).toHaveValue('LKR');
   expect(screen.getByText(/international english/i)).toBeInTheDocument();
   expect(
     screen.getByText(/does not convert or invent amounts/i),
@@ -63,6 +74,17 @@ test('saves updated profile preferences without inventing amounts', async () => 
         }),
       };
     }
+    if (String(input) === '/api/currencies') {
+      return {
+        ok: true,
+        json: async () => ({
+          currencies: [
+            { code: 'LKR', name: 'Sri Lanka Rupee', minorUnit: 2 },
+            { code: 'USD', name: 'US Dollar', minorUnit: 2 },
+          ],
+        }),
+      };
+    }
     return { ok: false, json: async () => ({}) };
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -73,8 +95,7 @@ test('saves updated profile preferences without inventing amounts', async () => 
   await user.clear(name);
   await user.type(name, 'Ledger Owner');
   const currency = screen.getByLabelText('Primary currency');
-  await user.clear(currency);
-  await user.type(currency, 'USD');
+  await user.selectOptions(currency, 'USD');
   await user.click(screen.getByRole('button', { name: 'Save preferences' }));
 
   expect(fetchMock).toHaveBeenCalledWith(

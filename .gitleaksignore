@@ -1,0 +1,17 @@
+# Reviewed findings that remain in Git history.
+#
+# Each line is the fingerprint of one occurrence of a made-up authentication
+# secret that earlier commits hard-coded in API tests. It was never a
+# credential, and the tests now generate the value when they run.
+#
+# A fingerprint names one commit, file, rule, and line, so a new finding
+# anywhere else still fails the scan. Do not add a line here for a value that
+# is, or ever was, a real credential: rotate it instead.
+34ea0275c894fec333e883307ef9bc1e5374ca5f:apps/api/src/app.backup-status.test.ts:generic-api-key:19
+51d8e2d7da5e6cb083b757f161f0b55e574f1de2:apps/api/src/app.production-imports.test.ts:generic-api-key:19
+6800e7123ece44da9f1455cdbcba54a13fabd344:apps/api/src/worker.test.ts:generic-api-key:77
+6800e7123ece44da9f1455cdbcba54a13fabd344:apps/api/src/worker.test.ts:generic-api-key:87
+862789e45c68a75d7fcea79241edcbecf0d9a2bf:apps/api/src/env.test.ts:generic-api-key:70
+b07d0f8c1703200f90c01d17feb05f461836b79c:apps/api/src/app.production-access.test.ts:generic-api-key:16
+b3ca3b035da69b9ee81b4b01e6a128dce03c50a3:apps/api/src/restore.test.ts:generic-api-key:26
+eee086f30eb219f1fa6ec31e9e4c0d77800d22b0:apps/api/src/operations.test.ts:generic-api-key:230
