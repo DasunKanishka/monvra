@@ -109,10 +109,19 @@ test('production web responses include security headers and configured Turnstile
       const response = await handler(
         new Request(`https://money.example.com${path}`),
       );
-      const csp = response.headers.get('content-security-policy') ?? '';
-      expect(csp).toContain("default-src 'self'");
-      expect(csp.includes('https://challenges.cloudflare.com')).toBe(
-        turnstileEnabled,
+      // Whole directives are compared: a substring match would also accept
+      // a look-alike host such as challenges.cloudflare.com.attacker.example.
+      const directives = (
+        response.headers.get('content-security-policy') ?? ''
+      ).split('; ');
+      expect(directives).toContain("default-src 'self'");
+      expect(directives).toContain(
+        turnstileEnabled
+          ? "script-src 'self' https://challenges.cloudflare.com"
+          : "script-src 'self'",
+      );
+      expect(directives.filter((d) => d.startsWith('frame-src'))).toEqual(
+        turnstileEnabled ? ['frame-src https://challenges.cloudflare.com'] : [],
       );
       expect(response.headers.get('strict-transport-security')).toContain(
         'max-age=',

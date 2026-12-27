@@ -107,10 +107,21 @@ test('Worker web responses use runtime Turnstile settings and cache rules', asyn
             }),
         },
       });
-      const csp = response.headers.get('content-security-policy') ?? '';
-      expect(csp).toContain("default-src 'self'");
-      expect(csp).toContain("frame-ancestors 'none'");
-      expect(csp.includes('https://challenges.cloudflare.com')).toBe(turnstile);
+      // Whole directives are compared: a substring match would also accept
+      // a look-alike host such as challenges.cloudflare.com.attacker.example.
+      const directives = (
+        response.headers.get('content-security-policy') ?? ''
+      ).split('; ');
+      expect(directives).toContain("default-src 'self'");
+      expect(directives).toContain("frame-ancestors 'none'");
+      expect(directives).toContain(
+        turnstile
+          ? "script-src 'self' https://challenges.cloudflare.com"
+          : "script-src 'self'",
+      );
+      expect(directives.filter((d) => d.startsWith('frame-src'))).toEqual(
+        turnstile ? ['frame-src https://challenges.cloudflare.com'] : [],
+      );
       expect(response.headers.get('strict-transport-security')).toContain(
         'max-age=',
       );
