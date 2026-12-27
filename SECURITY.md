@@ -17,6 +17,7 @@ This repository stores identity records, manual FX records, and owner-scoped led
 Present controls:
 
 - `.env`, `.env.local`, and other env files with values are gitignored. `.env.example` holds keys only.
+- gitleaks scans staged changes before each commit and every commit in CI. Tests generate their secrets when they run.
 - The API validates `MONVRA_ENV`, `PORT`, optional `DATABASE_URL`, `BETTER_AUTH_SECRET`, and optional Turnstile keys with Zod and fails closed on invalid env.
 - `BETTER_AUTH_SECRET` must be at least 32 characters.
 - Passwords are hashed with Better Auth `scrypt`. Hashing cost is not reduced to fit Workers Free CPU.
