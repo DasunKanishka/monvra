@@ -3,7 +3,34 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execFileSync } from 'node:child_process';
-import { resolveSourceInfo } from './src/lib/source-info';
+import { join } from 'node:path';
+import { readProductionPackages } from './build/production-packages.ts';
+import { resolveSourceInfo } from './src/lib/source-info.ts';
+import {
+  renderThirdPartyNotices,
+  thirdPartyNoticesFile,
+} from './src/lib/third-party-notices.ts';
+
+// Covers what the Docker image and the Worker ship: the API, the web app,
+// and the workspace packages they depend on.
+function thirdPartyNotices(workspace: string): Plugin {
+  return {
+    name: 'monvra-third-party-notices',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: thirdPartyNoticesFile,
+        source: renderThirdPartyNotices(
+          readProductionPackages([
+            join(workspace, 'apps/api'),
+            join(workspace, 'apps/web'),
+          ]),
+        ),
+      });
+    },
+  };
+}
 
 // Returns null when the build has no Git checkout, as in the Docker image.
 function readCheckout(
@@ -111,6 +138,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       loopbackOnly(),
+      thirdPartyNotices(root),
       react(),
       tailwindcss(),
       VitePWA({
@@ -121,7 +149,11 @@ export default defineConfig(({ mode }) => {
         ],
         workbox: {
           // Source: https://vite-pwa-org.netlify.app/workbox/generate-sw
-          navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/health(?:\/|$)/],
+          navigateFallbackDenylist: [
+            /^\/api(?:\/|$)/,
+            /^\/health(?:\/|$)/,
+            /^\/third-party-notices\.txt$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /\/api(?:\/|$)/,

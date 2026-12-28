@@ -42,7 +42,7 @@ Research status comes from `docs/research/FEATURE-FEASIBILITY.md`.
 | App shell with signed-in financial modules | foundation, identity, fx, ledger, import-export, budgeting, planning, investments, business, intelligence, reporting, household, developer-platform, spreadsheet-import, third-party-migration, recurrence-detect, loan-payoff, long-term-planning |
 | PWA manifest and service worker for the shell | foundation |
 | Security headers and CSP | foundation |
-| AGPLv3 licence and Corresponding Source offer | foundation |
+| AGPLv3 licence, Corresponding Source offer showing the running commit, and third-party notices | foundation |
 | Registration, login, sessions, 2FA, recovery, profile | identity |
 | Locale and currency preference UI | identity |
 | Passkeys that still require TOTP | identity |

@@ -17,6 +17,15 @@ test('shell is keyboard reachable and free of fake figures', async ({
   ).toBeVisible();
   await expect(page.getByText(/LKR\s*\d/i)).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Source code' })).toBeVisible();
+  const noticesLink = page.getByRole('link', { name: 'Third-party notices' });
+  await expect(noticesLink).toBeVisible();
+  const notices = await page.request.get(
+    (await noticesLink.getAttribute('href')) ?? '',
+  );
+  expect(notices.headers()['content-type']).toContain('text/plain');
+  expect(await notices.text()).toContain(
+    'Third-party software distributed with Monvra',
+  );
   await expect(page.getByRole('heading', { name: 'Foundation' })).toHaveCount(
     0,
   );

@@ -11,6 +11,7 @@
 - Security headers, origin checks, request-size and rate limits, secure webhooks, and structured request logs.
 - Deployment, recovery, pilot-readiness, and incident-response runbooks.
 - Copyright notice in `NOTICE` and the README, stating version 3 of the licence or any later version.
+- Third-party notices: the web build lists the licence and notice files of every production dependency in `third-party-notices.txt`, linked beside the source offer. The Docker image carries `NOTICE` and the PostgreSQL client notice.
 - `TRADEMARKS.md`: the licence covers the code, and a modified version shared with others needs its own name and logo. Draft for legal review.
 
 ### Changed

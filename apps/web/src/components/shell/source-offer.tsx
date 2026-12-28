@@ -1,4 +1,5 @@
 import { buildSourceInfo, type SourceInfo } from '../../lib/source-info';
+import { thirdPartyNoticesFile } from '../../lib/third-party-notices';
 
 export function SourceOffer({
   source = buildSourceInfo,
@@ -22,6 +23,13 @@ export function SourceOffer({
           {source.modified ? ', with local changes' : ''})
         </>
       ) : null}
+      . It includes other free software:{' '}
+      <a
+        className="text-ink underline decoration-brass-muted underline-offset-4"
+        href={`/${thirdPartyNoticesFile}`}
+      >
+        Third-party notices
+      </a>
       .
     </p>
   );

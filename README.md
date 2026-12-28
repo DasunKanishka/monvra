@@ -143,6 +143,8 @@ Copyright (C) 2026 Dasun Kanishka.
 
 Monvra is free software. You can redistribute it and modify it under the terms of the GNU Affero General Public License, version 3 or, at your option, any later version. It comes with no warranty. The terms are in `LICENSE` and the copyright notice is in `NOTICE`.
 
+Monvra includes other free software. The web build writes each package's licence and notices to `third-party-notices.txt`, which the app links beside the source offer. The Docker image also keeps the font and PostgreSQL client notices in `/app/licenses`.
+
 The licence covers the code, not the Monvra name and logo. See `TRADEMARKS.md` before you share a modified version.
 
 ## Source offer

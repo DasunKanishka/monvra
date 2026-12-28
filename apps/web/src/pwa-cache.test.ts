@@ -17,3 +17,11 @@ test('the service worker does not cache API or health responses', () => {
   expect(config).toMatch(/\/api/);
   expect(config).toMatch(/\/health/);
 });
+
+test('the service worker does not answer the notices file with the app shell', () => {
+  const denylist = /navigateFallbackDenylist:\s*\[([^\]]*)\]/.exec(
+    readViteConfig(),
+  )?.[1];
+
+  expect(denylist).toContain('third-party-notices');
+});

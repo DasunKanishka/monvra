@@ -55,6 +55,14 @@ test('says so when the running copy differs from the commit', () => {
   expect(screen.getByText(/with local changes/i)).toBeInTheDocument();
 });
 
+test('links to the notices for the third-party software it includes', () => {
+  render(<SourceOffer />);
+
+  expect(
+    screen.getByRole('link', { name: 'Third-party notices' }),
+  ).toHaveAttribute('href', '/third-party-notices.txt');
+});
+
 test('renders without build settings', () => {
   render(<SourceOffer />);
 

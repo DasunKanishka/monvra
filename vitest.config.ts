@@ -11,6 +11,7 @@ export default defineConfig({
             'tests/**/*.test.ts',
             'packages/**/*.test.ts',
             'apps/api/**/*.test.ts',
+            'apps/web/build/**/*.test.ts',
           ],
         },
       },
