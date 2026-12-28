@@ -2,6 +2,28 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { execFileSync } from 'node:child_process';
+import { resolveSourceInfo } from './src/lib/source-info';
+
+// Returns null when the build has no Git checkout, as in the Docker image.
+function readCheckout(
+  directory: string,
+): { commit: string; modified: boolean } | null {
+  const git = (...args: string[]) =>
+    execFileSync('git', args, {
+      cwd: directory,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  try {
+    return {
+      commit: git('rev-parse', 'HEAD'),
+      modified: git('status', '--porcelain') !== '',
+    };
+  } catch {
+    return null;
+  }
+}
 
 const loopbackHostnames = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
@@ -66,7 +88,8 @@ function contentSecurityPolicy(
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, new URL('../..', import.meta.url).pathname, '');
+  const root = new URL('../..', import.meta.url).pathname;
+  const env = loadEnv(mode, root, '');
   const turnstileEnabled = Boolean(env.TURNSTILE_SITE_KEY);
   const securityHeaders = {
     'Content-Security-Policy': contentSecurityPolicy(turnstileEnabled, false),
@@ -81,6 +104,11 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
+    define: {
+      __MONVRA_SOURCE__: JSON.stringify(
+        resolveSourceInfo(env, readCheckout(root)),
+      ),
+    },
     plugins: [
       loopbackOnly(),
       react(),

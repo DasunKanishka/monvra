@@ -14,7 +14,7 @@ Complete this checklist before the owner stores personal financial data in a hos
 - [ ] The upgrade command completed successfully.
 - [ ] `pnpm audit --prod` and `pnpm audit` have been reviewed, and [dependency findings](../security/DEPENDENCY-AUDIT.md) are resolved or documented.
 - [ ] The [accessibility audit](../accessibility/AUDIT.md) has no unresolved violations.
-- [ ] The deployed version's Git commit is recorded, and the application's source link provides the Corresponding Source for that exact version under AGPL-3.0-or-later. If the deployed code differs from the linked public source, publish or otherwise offer that version to network users.
+- [ ] The deployed version's Git commit is recorded, and the application's source link provides the Corresponding Source for that exact version under AGPL-3.0-or-later. The app shell shows the commit beside the link and does not say "with local changes". If the deployed code differs from the linked public source, publish that version and set `MONVRA_SOURCE_URL` (see [source link](DOCKER-DEPLOYMENT.md#source-link)).
 - [ ] The owner knows how to follow the [incident-response procedure](INCIDENT-RESPONSE.md).
 
 ## After an authorised deployment

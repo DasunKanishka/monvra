@@ -17,6 +17,14 @@ x-app-environment: &app-environment
   MONVRA_S3_SECRET_ACCESS_KEY: ${MONVRA_S3_SECRET_ACCESS_KEY:-}
   MONVRA_S3_SESSION_TOKEN: ${MONVRA_S3_SESSION_TOKEN:-}
 
+# Both services run the same image, so they must build it the same way.
+x-app-build: &app-build
+  context: .
+  dockerfile: apps/api/Dockerfile
+  args:
+    MONVRA_SOURCE_COMMIT: ${MONVRA_SOURCE_COMMIT:-}
+    MONVRA_SOURCE_URL: ${MONVRA_SOURCE_URL:-}
+
 services:
   db:
     image: postgres:16-alpine
@@ -36,9 +44,7 @@ services:
       retries: 12
 
   app:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
+    build: *app-build
     image: monvra:production
     restart: unless-stopped
     init: true
@@ -70,9 +76,7 @@ services:
 
   backup:
     image: monvra:production
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
+    build: *app-build
     restart: unless-stopped
     init: true
     read_only: true

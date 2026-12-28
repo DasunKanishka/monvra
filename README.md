@@ -147,4 +147,6 @@ The licence covers the code, not the Monvra name and logo. See `TRADEMARKS.md` b
 
 ## Source offer
 
-Monvra is free software under the GNU Affero General Public License. If you use a deployed copy over a network, the app must offer the Corresponding Source at no charge. The foundation shell links to `https://github.com/DasunKanishka/monvra`.
+Monvra is free software under the GNU Affero General Public License. If you use a deployed copy over a network, the app must offer the Corresponding Source at no charge.
+
+The app shell shows a source link and the commit it was built from. By default the link points to that commit in `https://github.com/DasunKanishka/monvra`. If you run a modified copy, publish your version and set `MONVRA_SOURCE_URL` when you build, so the link leads to your source. See [Docker deployment](docs/deployment/DOCKER-DEPLOYMENT.md#source-link).

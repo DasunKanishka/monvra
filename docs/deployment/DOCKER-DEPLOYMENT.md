@@ -40,7 +40,7 @@ The production image serves the built web app, PWA assets, API, and health endpo
 Create a private `.env.production` file with `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `MONVRA_BACKUP_KEY`, `BETTER_AUTH_URL`, and `MONVRA_OWNER_EMAIL`. Generate each secret separately with `openssl rand -hex 32`. Set `BETTER_AUTH_URL` to the public HTTPS origin served by a TLS reverse proxy forwarding to `127.0.0.1:8787`.
 
 ```bash
-docker compose --env-file .env.production -f docker-compose.production.yml build
+MONVRA_SOURCE_COMMIT=$(git rev-parse HEAD) docker compose --env-file .env.production -f docker-compose.production.yml build
 docker compose --env-file .env.production -f docker-compose.production.yml run --rm app node apps/api/dist/operations.js upgrade
 docker compose --env-file .env.production -f docker-compose.production.yml up -d
 ```
@@ -50,6 +50,16 @@ Set `.env.production` to mode `600`. Save `BETTER_AUTH_SECRET` and `MONVRA_BACKU
 `/health` reports liveness. `/health/ready` returns 503 if PostgreSQL is unavailable or migrations are pending. Register with `MONVRA_OWNER_EMAIL` and enroll TOTP immediately. Production refuses other registrations and household invitations until legal review.
 
 The application and backup services use the same image. PostgreSQL and encrypted backups persist in named volumes. Only the application port is published, on loopback.
+
+### Source link
+
+The licence requires a deployed copy to offer its users the source of the version they are using. The app shell shows a source link and the commit the image was built from.
+
+- The image contains no Git checkout, so pass the commit as `MONVRA_SOURCE_COMMIT`, as the build command above does. It must be the full commit hash. Without it the link points to the repository and shows no version.
+- Build from a clean checkout of a commit that is published. With no other setting, the link points to that commit in `https://github.com/DasunKanishka/monvra`.
+- If you changed the code, publish your version and add `MONVRA_SOURCE_URL` to `.env.production` with the address of your source. The link then uses that address as written.
+
+Both values are fixed when the image is built. Changing them needs a rebuild.
 
 ## HTTPS and free hostnames
 

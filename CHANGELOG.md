@@ -15,6 +15,7 @@
 
 ### Changed
 
+- The source link in the app shell points to the commit the app was built from and shows it, and says when the build had local changes. Someone running a modified copy can point the link at their own source with `MONVRA_SOURCE_URL`. Docker builds take the commit from `MONVRA_SOURCE_COMMIT`.
 - Contributions from anyone other than the maintainer now need a contributor licence agreement, so the project can be licensed commercially later. The agreement is a draft, and outside pull requests are not merged until it has had legal review.
 - Local transaction drafts are scoped to the signed-in user and selected workspace.
 - The Reports screen loads all report views in one request.

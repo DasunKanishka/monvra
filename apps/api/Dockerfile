@@ -11,6 +11,10 @@ COPY packages/infra-files/package.json ./packages/infra-files/package.json
 RUN --mount=type=cache,id=monvra-pnpm,target=/pnpm-store \
     pnpm install --frozen-lockfile --store-dir /pnpm-store
 COPY . .
+# The image has no Git checkout, so the web build is told which commit it is.
+# A modified copy must also say where its own source is published.
+ARG MONVRA_SOURCE_COMMIT
+ARG MONVRA_SOURCE_URL
 RUN --mount=type=cache,id=monvra-pnpm,target=/pnpm-store \
     pnpm -r --if-present build \
  && mkdir -p /licenses \
