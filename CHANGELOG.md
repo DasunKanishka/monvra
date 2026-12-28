@@ -15,6 +15,7 @@
 
 ### Changed
 
+- Contributions from anyone other than the maintainer now need a contributor licence agreement, so the project can be licensed commercially later. The agreement is a draft, and outside pull requests are not merged until it has had legal review.
 - Local transaction drafts are scoped to the signed-in user and selected workspace.
 - The Reports screen loads all report views in one request.
 - Improved accessibility across authentication, financial, and collaboration screens; browser tests use an isolated database.

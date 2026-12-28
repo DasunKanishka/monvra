@@ -255,7 +255,38 @@ The owner needs to recover the complete installation after losing a host and mov
 
 Both runtimes share transactional migrations and ledger behaviour. Cloudflare remains subject to hosted CPU, memory, and subrequest verification, and Actual Budget migration is unsupported there. Preparing these deployments does not authorise deploying either one. Production remains owner-only, and circle onboarding remains blocked until legal review.
 
+## ADR-010: Keep AGPL-3.0-or-later and require a contributor licence agreement
+
+### Status
+
+Accepted on 2026-12-28 by the product owner. The agreement text and the name-and-logo note are drafts awaiting legal review.
+
+### Context
+
+Monvra is licensed under `AGPL-3.0-or-later` (`spec/SPEC-foundation.md`). `docs/intent/monvra.md` plans a commercial product after the pilot. `CONTRIBUTING.md` accepted contributions under the AGPL only. Under those terms, the first merged outside contribution would end the owner's ability to offer Monvra under other terms or to change its licence without that contributor's consent. On the decision date every commit was the owner's, so nothing had been lost.
+
+### Decision
+
+- Keep `AGPL-3.0-or-later` as the public licence.
+- Require a contributor licence agreement before merging work from anyone other than the owner. It is a licence grant with the right to relicense, not a copyright assignment. Draft: `docs/legal/CONTRIBUTOR-LICENSE-AGREEMENT.md`.
+- Merge no outside contribution until the agreement has passed legal review.
+- State the copyright holder in `NOTICE`, and keep the Monvra name and logo outside the licence under AGPL section 7(e) (`TRADEMARKS.md`).
+
+### Alternatives considered
+
+- Accept contributions under the AGPL only, with or without a sign-off line. Rejected because it blocks commercial licensing once outside work is merged.
+- Require copyright assignment. Rejected because a licence grant gives the owner the same practical freedom and contributors accept it more readily.
+- Move to a permissive licence such as MIT. Rejected because anyone could build a closed competing service from the code.
+- Move to a source-available licence now. Rejected because Monvra would stop being open source. The agreement keeps this possible later.
+
+### Consequences
+
+Some contributors will decline to sign. The owner can offer commercial licences or change the licence for future releases; releases already published under the AGPL stay under it. Anyone may self-host Monvra or run a competing hosted copy if they publish their changes.
+
 ## Uncertain items
+
+- The contributor licence agreement and the name-and-logo note have not had legal review.
+- Much of the code was written with AI assistance under the owner's direction. How far copyright protects such code is unsettled in several countries, and the AGPL is enforced through copyright.
 
 - Neon and Supabase commercial-use terms were not re-verified.
 - Better Auth passkey and TOTP details need implementation-time confirmation.
