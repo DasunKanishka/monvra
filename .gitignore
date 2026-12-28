@@ -1,6 +1,14 @@
 # Local brand and design source files
 resources/
 
+# AI agent tooling. Rules and skills are personal setup, not part of the product.
+.cursor/
+.claude/
+.agents/
+agent-skills/
+skills-lock.json
+tasks/
+
 # Dependencies and build output
 node_modules/
 .pnpm-store/
