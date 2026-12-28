@@ -137,6 +137,12 @@ Pilot hosting is intended to stay within current free allowances. Free-tier term
 
 See `CONTRIBUTING.md`. Report security issues through `SECURITY.md`.
 
+## Licence
+
+Copyright (C) 2026 Dasun Kanishka.
+
+Monvra is free software. You can redistribute it and modify it under the terms of the GNU Affero General Public License, version 3 or, at your option, any later version. It comes with no warranty. The terms are in `LICENSE` and the copyright notice is in `NOTICE`.
+
 ## Source offer
 
 Monvra is free software under the GNU Affero General Public License. If you use a deployed copy over a network, the app must offer the Corresponding Source at no charge. The foundation shell links to `https://github.com/DasunKanishka/monvra`.

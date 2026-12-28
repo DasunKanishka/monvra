@@ -10,6 +10,7 @@
 - Persistent pending imports in PostgreSQL with seven-day expiration, complete account export and deletion, and separate database role instructions.
 - Security headers, origin checks, request-size and rate limits, secure webhooks, and structured request logs.
 - Deployment, recovery, pilot-readiness, and incident-response runbooks.
+- Copyright notice in `NOTICE` and the README, stating version 3 of the licence or any later version.
 
 ### Changed
 
