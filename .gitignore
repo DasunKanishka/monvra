@@ -7,6 +7,7 @@ resources/
 .agents/
 agent-skills/
 skills-lock.json
+tasks/
 
 # Dependencies and build output
 node_modules/
