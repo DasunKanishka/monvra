@@ -41,6 +41,12 @@
   --color-on-error-container: #93000a;
   --color-brass: #bfa069;
   --color-brass-muted: #b8985b;
+  /* Chart series. The design names none; these are checked for colour blindness. */
+  --color-series-1: #1f7f58;
+  --color-series-2: #b8802a;
+  --color-series-3: #3a6fb5;
+  --color-series-4: #b84a32;
+  --color-series-5: #8355ab;
   /* The design's muted brass ring is 2.6:1 on the page; AA needs 3:1. */
   --color-focus: #745a2a;
   --font-sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
@@ -162,6 +168,11 @@
   --color-on-error-container: #ffdad6;
   --color-brass: #c9a86a;
   --color-brass-muted: #c9a86a;
+  --color-series-1: #2f9f72;
+  --color-series-2: #c48d35;
+  --color-series-3: #548bd2;
+  --color-series-4: #d2664a;
+  --color-series-5: #9b74c8;
   --color-focus: #c9a86a;
 }
 
