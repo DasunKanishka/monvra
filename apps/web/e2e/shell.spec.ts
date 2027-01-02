@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
@@ -57,4 +58,23 @@ test('shell has no serious accessibility violations', async ({ page }) => {
     ['serious', 'critical'].includes(violation.impact ?? ''),
   );
   expect(serious).toEqual([]);
+});
+
+test('the production build leaves out the design system gallery', async ({
+  page,
+}) => {
+  await page.goto('/design-system');
+  await expect(
+    page.getByRole('heading', { name: 'Design system gallery' }),
+  ).toHaveCount(0);
+
+  const scripts = readdirSync('dist/assets').filter((file) =>
+    file.endsWith('.js'),
+  );
+  expect(scripts.length).toBeGreaterThan(0);
+  for (const file of scripts) {
+    expect(readFileSync(`dist/assets/${file}`, 'utf8')).not.toContain(
+      'Design system gallery',
+    );
+  }
 });

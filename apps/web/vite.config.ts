@@ -131,6 +131,9 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
+    // Lets the gallery tests run beside a development server. Two servers must
+    // not share one cache.
+    cacheDir: process.env.MONVRA_VITE_CACHE_DIR,
     define: {
       __MONVRA_SOURCE__: JSON.stringify(
         resolveSourceInfo(env, readCheckout(root)),
