@@ -133,6 +133,11 @@ describe('design tokens', () => {
     );
     expect(cn('text-label-lg', 'text-label-md')).toBe('text-label-md');
   });
+
+  test('a later spacing token replaces an earlier one', () => {
+    expect(cn('px-gutter-md', 'px-gutter-sm')).toBe('px-gutter-sm');
+    expect(cn('px-gutter-md', 'px-0')).toBe('px-0');
+  });
 });
 
 describe('base controls', () => {

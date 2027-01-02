@@ -1,11 +1,21 @@
 import { clsx, type ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 
-// Without these names, tailwind-merge takes a type size such as `text-label-lg`
-// for a text colour and drops the real colour.
+// tailwind-merge only knows Tailwind's own names. Without these it takes a type
+// size such as `text-label-lg` for a text colour and drops the real colour, and
+// it keeps both of two conflicting paddings.
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
+      spacing: [
+        'gutter-xs',
+        'gutter-sm',
+        'gutter-md',
+        'gutter-lg',
+        'gutter-xl',
+        'section',
+        'page',
+      ],
       text: [
         'display-lg',
         'display-lg-mobile',

@@ -244,8 +244,7 @@ main label {
 
 input:not([type='checkbox'], [type='radio'], [type='hidden']),
 select,
-textarea,
-button.border-line {
+textarea {
   border-color: var(--color-outline);
 }
 
