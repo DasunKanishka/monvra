@@ -15,6 +15,8 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
     serviceWorkers: 'block',
+    // Colour transitions would let axe measure a button between two states.
+    contextOptions: { reducedMotion: 'reduce' },
     headless: true,
     launchOptions: executablePath ? { executablePath } : {},
   },
