@@ -106,6 +106,9 @@ importers:
       '@fontsource/playfair-display':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource/source-code-pro':
+        specifier: 6.0.3
+        version: 6.0.3
       '@monvra/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -1079,6 +1082,9 @@ packages:
 
   '@fontsource/playfair-display@5.3.1':
     resolution: {integrity: sha512-PiMKXAJBm2zIICOFnOMVF/RR4i3ebwyrS/YSMq6w1qLEkQchKAJjHuDG73ikB0VPQ5yZk/h2K6tUxX+oFrubiQ==}
+
+  '@fontsource/source-code-pro@6.0.3':
+    resolution: {integrity: sha512-2alhqfNbmG0I27xx/i5n5ktO6cchqPl5dqdj2WE5g17jaS5e+DqelkAjjwUJ++vvn+ZSERnruG5Ak9NicFOyJg==}
 
   '@hexagon/base64@1.1.28':
     resolution: {integrity: sha512-lhqDEAvWixy3bZ+UOYbPwUbBkwBq5C1LAJ/xPC8Oi+lL54oyakv/npbA0aU2hgCsx/1NUd4IBvV03+aUBWxerw==}
@@ -5051,6 +5057,8 @@ snapshots:
   '@fontsource/inter@5.3.2': {}
 
   '@fontsource/playfair-display@5.3.1': {}
+
+  '@fontsource/source-code-pro@6.0.3': {}
 
   '@hexagon/base64@1.1.28': {}
 

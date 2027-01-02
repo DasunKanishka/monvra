@@ -10,9 +10,14 @@
 - Persistent pending imports in PostgreSQL with seven-day expiration, complete account export and deletion, and separate database role instructions.
 - Security headers, origin checks, request-size and rate limits, secure webhooks, and structured request logs.
 - Deployment, recovery, pilot-readiness, and incident-response runbooks.
+- Copyright notice in `NOTICE` and the README, stating version 3 of the licence or any later version.
+- Third-party notices: the web build lists the licence and notice files of every production dependency in `third-party-notices.txt`, linked beside the source offer. The Docker image carries `NOTICE` and the PostgreSQL client notice.
+- `TRADEMARKS.md`: the licence covers the code, and a modified version shared with others needs its own name and logo. Draft for legal review.
 
 ### Changed
 
+- The source link in the app shell points to the commit the app was built from and shows it, and says when the build had local changes. Someone running a modified copy can point the link at their own source with `MONVRA_SOURCE_URL`. Docker builds take the commit from `MONVRA_SOURCE_COMMIT`.
+- Contributions from anyone other than the maintainer now need a contributor licence agreement, so the project can be licensed commercially later. The agreement is a draft, and outside pull requests are not merged until it has had legal review.
 - Local transaction drafts are scoped to the signed-in user and selected workspace.
 - The Reports screen loads all report views in one request.
 - Improved accessibility across authentication, financial, and collaboration screens; browser tests use an isolated database.

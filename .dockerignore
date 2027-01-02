@@ -5,6 +5,7 @@
 !tsconfig.json
 !tsconfig.base.json
 !LICENSE
+!NOTICE
 !apps/
 !apps/**
 !packages/

@@ -27,3 +27,14 @@ Exactly USD 0 / LKR 0 for the pilot. If a capability cannot be done honestly for
 ## Out of scope
 
 Automated bank aggregation and general asset & liability tracking for this release; paid infrastructure; mixing sample data into real books; treating the pilot as a public launch.
+
+## V2 amendment
+
+Amended: 2026-12-29, when the V2 capability map in `spec/capability-map.md` was approved.
+
+The Stitch design brief is the current product brief. V2 completes that brief.
+
+- Manual asset and liability tracking, with net worth, is in scope. This replaces the V1 exclusion above.
+- The public pages in the design are built. Production still admits only the owner until legal review, and deployment still waits for authorisation. Building those pages is not a public launch.
+- A local demo account with sample data may be used to check the interface. It stays on the local machine, is not tracked by git, and is never mixed into a real workspace.
+- Automated bank aggregation, paid infrastructure, and mixing sample data into real books stay out of scope.

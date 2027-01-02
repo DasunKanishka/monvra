@@ -41,4 +41,10 @@ UI changes also need `pnpm test:e2e`.
 
 ## Licence
 
-Contributions are accepted under `AGPL-3.0-or-later`. By contributing, you agree that your work is licensed the same way.
+Monvra is licensed under `AGPL-3.0-or-later`, and a merged contribution is released under the same licence.
+
+Contributions from anyone other than the maintainer also need a signed contributor licence agreement: `docs/legal/CONTRIBUTOR-LICENSE-AGREEMENT.md`. You keep the copyright in your work. The agreement lets the maintainer license it under other terms as well, which keeps commercial licensing possible.
+
+The agreement is a draft awaiting legal review. Until it is final, outside pull requests are welcome for discussion but are not merged.
+
+The licence does not cover the Monvra name and logo. See `TRADEMARKS.md`.

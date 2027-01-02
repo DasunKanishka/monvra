@@ -11,11 +11,18 @@ COPY packages/infra-files/package.json ./packages/infra-files/package.json
 RUN --mount=type=cache,id=monvra-pnpm,target=/pnpm-store \
     pnpm install --frozen-lockfile --store-dir /pnpm-store
 COPY . .
+# The image has no Git checkout, so the web build is told which commit it is.
+# A modified copy must also say where its own source is published.
+ARG MONVRA_SOURCE_COMMIT
+ARG MONVRA_SOURCE_URL
 RUN --mount=type=cache,id=monvra-pnpm,target=/pnpm-store \
     pnpm -r --if-present build \
  && mkdir -p /licenses \
  && cp apps/web/node_modules/@fontsource/inter/LICENSE /licenses/inter-LICENSE \
  && cp apps/web/node_modules/@fontsource/playfair-display/LICENSE /licenses/playfair-display-LICENSE \
+ && cp apps/web/node_modules/@fontsource/source-code-pro/LICENSE /licenses/source-code-pro-LICENSE \
+ && cp apps/api/assets/licenses/PostgreSQL-COPYRIGHT.txt /licenses/postgresql-COPYRIGHT \
+ && test -s apps/web/dist/third-party-notices.txt \
  && CI=true pnpm install --prod --offline --frozen-lockfile --store-dir /pnpm-store \
  && test -e apps/api/node_modules/pg/package.json
 
@@ -31,7 +38,7 @@ COPY --from=postgres:16-alpine /usr/local/bin/pg_dump /usr/local/bin/pg_restore 
 COPY --from=postgres:16-alpine /usr/local/lib/libpq.so* /usr/local/lib/
 RUN pg_dump --version && pg_restore --version && psql --version
 COPY --from=build /app/package.json /app/pnpm-workspace.yaml ./
-COPY --from=build /app/LICENSE ./LICENSE
+COPY --from=build /app/LICENSE /app/NOTICE ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/apps/api/package.json ./apps/api/package.json
 COPY --from=build /app/apps/api/node_modules ./apps/api/node_modules

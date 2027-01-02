@@ -50,6 +50,8 @@ pnpm build
 pnpm --filter @monvra/api build:worker
 ```
 
+`pnpm build` reads the commit from the Git checkout and shows it beside the app's source link. Build from a clean checkout of a published commit; otherwise the app marks the version as having local changes. See [source link](DOCKER-DEPLOYMENT.md#source-link).
+
 `.env.operator` should contain `MONVRA_ENV=production`, the migration `DATABASE_URL`, `MONVRA_BACKUP_KEY`, `BETTER_AUTH_SECRET`, and the backup storage settings. Set its permissions to `600`.
 
 3. Store the Worker secrets. Each command prompts for the value:
@@ -80,8 +82,10 @@ The hourly Worker cron at minute 17 expires abandoned pending files. It does not
 Build the image with:
 
 ```bash
-docker build -f apps/api/Dockerfile -t monvra .
+docker build -f apps/api/Dockerfile --build-arg MONVRA_SOURCE_COMMIT=$(git rev-parse HEAD) -t monvra .
 ```
+
+The build argument sets the commit shown beside the app's source link. A host that builds the image itself must be given the same build argument. See [source link](DOCKER-DEPLOYMENT.md#source-link).
 
 On Render, choose a free web service using Docker, with Dockerfile path `apps/api/Dockerfile` and the repository root as the build context. Set the production settings above, connect to an external PostgreSQL database such as Neon Free, and use `/health/ready` as the health check. Render supplies `PORT`, which the container honours. Set `BETTER_AUTH_URL` to the service's assigned HTTPS origin.
 

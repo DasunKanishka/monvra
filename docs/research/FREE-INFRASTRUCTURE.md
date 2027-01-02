@@ -194,6 +194,18 @@ Final selection belongs in `docs/architecture/ARCHITECTURE-DECISIONS.md`. This d
 - Overages: paid plans can enable pay-as-you-go. The Free plan must not enable paid overages. Quota exhaustion returns HTTP 429 and does not queue mail.
 - Fallback until a domain is authorised: document the limitation; keep recovery possible through already-authenticated sessions, TOTP backup codes, and operator-assisted recovery that does not require sending mail to third parties. Do not silently skip secure recovery.
 
+### Cloudflare Email Service
+
+- Source: https://developers.cloudflare.com/email-service/get-started/send-emails/, https://developers.cloudflare.com/email-service/platform/pricing/, https://developers.cloudflare.com/email-service/configuration/domains/, and https://developers.cloudflare.com/changelog/post/2026-11-24-email-sending-workers-free/
+- Retrieved: 2026-12-28
+- Status: verified, except where marked as inference
+- Domain constraint: "You must be using Cloudflare DNS to use Email Service." Onboarding means choosing a domain from the Cloudflare account; Cloudflare then adds MX, SPF, and DKIM records under `cf-bounce.<DOMAIN>` and a DMARC record on `_dmarc.<DOMAIN>`.
+- Free subdomain: `workers.dev` is a Cloudflare-managed zone. Source: https://developers.cloudflare.com/workers/configuration/routing/workers-dev/. Inference, not a quoted statement: a `*.workers.dev` hostname is not a domain in the account, so it cannot be onboarded as a sending domain. `*.pages.dev` hostnames are likewise provisioned by Cloudflare, so the same inference applies. Source: https://developers.cloudflare.com/pages/configuration/custom-domains/. Monvra deploys as a Worker, so only `workers.dev` matters here.
+- Workers Free: Email Sending is available since 2026-11-24, and sends only to verified destination addresses in the account. "Sending to any other recipient requires the Workers Paid plan."
+- Workers Paid: 3,000 outbound emails included per month, then $0.35 per 1,000.
+- Finding: Cloudflare Email Service is not a zero-cost path for mail to other users. It needs an owned domain on Cloudflare DNS, and a paid plan to reach recipients who are not verified in the account.
+- Product implication: the Resend finding above is unchanged. Password reset, email verification, and household invitations to other people still need an owned sending domain.
+
 ## FX and market data
 
 - CBSL publishes indicative LKR rates. Redistribution licence is uncertain. See ecosystem research.

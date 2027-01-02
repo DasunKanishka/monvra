@@ -58,6 +58,7 @@ pnpm dev
 ```
 
 - Web app: `http://localhost:5173/`
+- Design system gallery, in development only: `http://localhost:5173/design-system`
 - API health: `http://127.0.0.1:8787/health`
 
 Use `http://localhost` for passkeys. Chrome rejects WebAuthn on IP hosts, including `127.0.0.1`. Password sign-in still works on loopback addresses. The Vite development server rejects non-loopback Host headers.
@@ -70,22 +71,22 @@ The Vite preview server keeps `script-src 'self'`, and adds Cloudflare Turnstile
 
 ## Commands
 
-| Command                                   | Purpose                                                                                                                                                                                                                                        |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install`                            | Install workspace dependencies                                                                                                                                                                                                                 |
-| `pnpm dev`                                | Start the local web app and API                                                                                                                                                                                                                |
-| `pnpm --filter @monvra/web dev`           | Start the Vite app                                                                                                                                                                                                                             |
-| `pnpm --filter @monvra/api dev`           | Start the Node API                                                                                                                                                                                                                             |
-| `pnpm build`                              | Typecheck and build workspace packages                                                                                                                                                                                                         |
-| `pnpm lint`                               | ESLint                                                                                                                                                                                                                                         |
-| `pnpm format:check`                       | Prettier check                                                                                                                                                                                                                                 |
-| `pnpm typecheck`                          | TypeScript                                                                                                                                                                                                                                     |
-| `pnpm test`                               | Unit and component tests                                                                                                                                                                                                                       |
-| `pnpm test:e2e`                           | Playwright shell, FX, ledger, import, budget, planning, investments, business, intelligence, reporting, household, developer-platform, spreadsheet-import, third-party-migration, recurrence-detect, loan-payoff, and long-term-planning tests |
-| `pnpm --filter @monvra/api test:worker`   | Local Cloudflare Worker checks with an isolated database                                                                                                                                                                                       |
-| `node apps/api/dist/operations.js backup` | Create and verify an encrypted database backup                                                                                                                                                                                                 |
-| `docker compose up --build`               | API and PostgreSQL                                                                                                                                                                                                                             |
-| `docker compose down`                     | Stop Compose                                                                                                                                                                                                                                   |
+| Command                                   | Purpose                                                                                                                                                                                                                                                               |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install`                            | Install workspace dependencies                                                                                                                                                                                                                                        |
+| `pnpm dev`                                | Start the local web app and API                                                                                                                                                                                                                                       |
+| `pnpm --filter @monvra/web dev`           | Start the Vite app                                                                                                                                                                                                                                                    |
+| `pnpm --filter @monvra/api dev`           | Start the Node API                                                                                                                                                                                                                                                    |
+| `pnpm build`                              | Typecheck and build workspace packages                                                                                                                                                                                                                                |
+| `pnpm lint`                               | ESLint                                                                                                                                                                                                                                                                |
+| `pnpm format:check`                       | Prettier check                                                                                                                                                                                                                                                        |
+| `pnpm typecheck`                          | TypeScript                                                                                                                                                                                                                                                            |
+| `pnpm test`                               | Unit and component tests                                                                                                                                                                                                                                              |
+| `pnpm test:e2e`                           | Playwright design system gallery, shell, FX, ledger, import, budget, planning, investments, business, intelligence, reporting, household, developer-platform, spreadsheet-import, third-party-migration, recurrence-detect, loan-payoff, and long-term-planning tests |
+| `pnpm --filter @monvra/api test:worker`   | Local Cloudflare Worker checks with an isolated database                                                                                                                                                                                                              |
+| `node apps/api/dist/operations.js backup` | Create and verify an encrypted database backup                                                                                                                                                                                                                        |
+| `docker compose up --build`               | API and PostgreSQL                                                                                                                                                                                                                                                    |
+| `docker compose down`                     | Stop Compose                                                                                                                                                                                                                                                          |
 
 Local operator recovery, when email cannot be sent, is documented in `docs/deployment/DOCKER-DEPLOYMENT.md`.
 
@@ -137,6 +138,18 @@ Pilot hosting is intended to stay within current free allowances. Free-tier term
 
 See `CONTRIBUTING.md`. Report security issues through `SECURITY.md`.
 
+## Licence
+
+Copyright (C) 2026 Dasun Kanishka.
+
+Monvra is free software. You can redistribute it and modify it under the terms of the GNU Affero General Public License, version 3 or, at your option, any later version. It comes with no warranty. The terms are in `LICENSE` and the copyright notice is in `NOTICE`.
+
+Monvra includes other free software. The web build writes each package's licence and notices to `third-party-notices.txt`, which the app links beside the source offer. The Docker image also keeps the font and PostgreSQL client notices in `/app/licenses`.
+
+The licence covers the code, not the Monvra name and logo. See `TRADEMARKS.md` before you share a modified version.
+
 ## Source offer
 
-Monvra is free software under the GNU Affero General Public License. If you use a deployed copy over a network, the app must offer the Corresponding Source at no charge. The foundation shell links to `https://github.com/DasunKanishka/monvra`.
+Monvra is free software under the GNU Affero General Public License. If you use a deployed copy over a network, the app must offer the Corresponding Source at no charge.
+
+The app shell shows a source link and the commit it was built from. By default the link points to that commit in `https://github.com/DasunKanishka/monvra`. If you run a modified copy, publish your version and set `MONVRA_SOURCE_URL` when you build, so the link leads to your source. See [Docker deployment](docs/deployment/DOCKER-DEPLOYMENT.md#source-link).

@@ -39,3 +39,73 @@ PWA and offline drafts live in `foundation` and `ledger`. Automated bank aggrega
 ## Deployment preparation
 
 Amended 2026-12-26 by the approved [hardening specification](SPEC-hardening.md): `hardening` prepares both the portable Docker container and Cloudflare Workers for cloud deployment. Both use PostgreSQL and store pending files in the database. The Docker container is recommended for the pilot; see [Cloudflare feasibility](../docs/research/CLOUDFLARE-FEASIBILITY.md) for Worker limitations. Actual deployment still requires explicit authorisation. Production is owner-only, and circle onboarding remains blocked until legal review.
+
+## V2: complete the product to the design brief
+
+Status: approved  
+Approved: 2026-12-29  
+Proposed: 2026-12-28  
+Design source: Stitch project "Monvra Financial Intelligence Platform", starting with its "Monvra - Design System" node
+
+V1 above is built. V2 completes the product against the Stitch design brief: its feature list A–E and its sitemap of public, auth, onboarding, app, and admin pages. V1 specs stay as the record of what exists. Each V2 module gets its own spec, `spec/SPEC-<module id>.md`.
+
+### Scope decisions, 2026-12-28
+
+- The design brief is the current brief. Every feature that V1 narrowed or deferred is built in full unless it is blocked.
+- Manual asset and liability tracking with net worth is in scope. This reverses the V1 exclusion.
+- Exchange rates are fetched daily from Frankfurter, and a user override wins. This replaces the manual-only FX decision in ADR-006.
+- The assistant uses a built-in model on the Cloudflare Workers AI free allocation, with each user's consent. Users can also add their own key for Anthropic, OpenAI, Google, or an OpenAI-compatible provider. This replaces the AI decision in ADR-006.
+- There is no self-registration. A visitor requests access, the admin approves, and the admin passes on a one-time join link. The first account is the admin, created from `MONVRA_OWNER_EMAIL`. The admin can change that email. The admin can also issue password and two-factor reset links, which adjusts ADR-005.
+- Five features that appear only on design screens are in scope: rebalancing targets, an autopay flag on bills, shared-expense settlement, an advisor role limited to business books, and a tax-loss view behind a feature flag. The tax-loss view claims no Sri Lankan tax saving.
+- The interface follows the Stitch design in light and dark themes, at desktop and phone widths. Where a screen conflicts with a decision here, the decision wins and the screen is adapted in the same style.
+- Each module that owns a screen rebuilds that screen to the design and adds the missing functions in the same module.
+- The admin sees accounts, households, and system records. The admin never sees another person's financial records.
+
+### Modules
+
+| Module id               | Responsibility                                                                                                                                                                         | Depends on                                                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| design-system           | Stitch tokens for light and dark, typography, components, form controls, modals, drawers, toasts, chart components, motion                                                             | —                                                                                                                    |
+| app-shell               | Router, a route for every sitemap page, navigation on desktop and phone, page layouts, route guards; existing panels move onto their routes                                            | design-system                                                                                                        |
+| admin-access            | Admin role, access requests, approval and join links, admin email change, reset links, feature-flag storage and checks, sign-in pages, the admin users page                            | app-shell                                                                                                            |
+| notifications           | Stored in-app notifications, bell, unread count, notifications page, an interface other modules post to                                                                                | app-shell                                                                                                            |
+| fx-auto-rates           | Daily Frankfurter rates through the FX provider port, override precedence, source and date shown with every converted amount                                                           | app-shell                                                                                                            |
+| public-website          | The public pages in the sitemap, with copy limited to what the app does, and a contact form that stores submissions                                                                    | app-shell                                                                                                            |
+| ledger-completion       | Accounts and categories with edit, archive, and delete; paged, searchable transaction list; edit by reverse and repost; undo and redo; adjustment entries; journal, trial-balance, and audit views; exclude-from-report; the shared list and archive conventions | app-shell, fx-auto-rates                                                                                             |
+| attachments             | Files attached to transactions                                                                                                                                                         | ledger-completion                                                                                                    |
+| rules-completion        | Every rule condition and action in the brief, a rule builder, edit, disable, reorder, and delete, merchant management                                                                  | ledger-completion                                                                                                    |
+| import-completion       | File-type detection, keep-or-delete originals, import history, OFX or CAMT export, transfer and split detection, the remaining spreadsheet and migration gaps                          | ledger-completion                                                                                                    |
+| budgeting-completion    | Envelope edit, archive, and delete; category groups; progress; several currencies in a period; alerts before overspending; safe-to-spend periods and what-if; tag filtering            | ledger-completion, notifications                                                                                     |
+| bills-and-cash-flow     | Scheduled transactions and income, custom recurrence, bill calendar, varying amounts, payment history, unused-subscription flags, autopay flag; the complete cash-flow forecast        | ledger-completion, notifications                                                                                     |
+| goals-and-loans         | Goal allocation, history, projections, and completion; loan types, variable rates, extra payments, full amortisation, payoff plans that update schedules                               | ledger-completion                                                                                                    |
+| investments-completion  | Security types, retirement accounts, average cost, value history, performance charts, notes, rebalancing targets, the tax-loss view                                                    | ledger-completion, admin-access                                                                                      |
+| business-completion     | Invoice PDFs, partial payments, outstanding invoices, business cash-flow report, quarterly tax estimates, tax categories, personal and business classification                        | ledger-completion                                                                                                    |
+| settings                | Settings area: profile and workspace, security and passkeys, currency and budget start day, data and export                                                                            | admin-access, fx-auto-rates                                                                                          |
+| offline-drafts          | Drafts stored in IndexedDB, sync, conflict handling                                                                                                                                    | ledger-completion                                                                                                    |
+| life-planning           | Life events, income growth, distribution chart for long-term scenarios                                                                                                                 | bills-and-cash-flow, goals-and-loans                                                                                 |
+| net-worth               | Manual assets and liabilities, value updates, net-worth history                                                                                                                        | goals-and-loans, investments-completion                                                                              |
+| household-completion    | Combined household spending, shared-expense settlement, advisor role limited to business books                                                                                         | budgeting-completion, business-completion                                                                            |
+| health-score-completion | The three missing factors, a score out of 100, history, improvement suggestions                                                                                                        | budgeting-completion, bills-and-cash-flow, goals-and-loans                                                           |
+| assistant-models        | Model provider interface, built-in model with consent, user-supplied keys, all eight example questions answered from figures Monvra calculates                                         | admin-access, budgeting-completion, bills-and-cash-flow                                                              |
+| admin-console           | Admin dashboard, households, audit logs, system health, feature-flags page, security page, contact submissions                                                                         | admin-access, public-website                                                                                         |
+| reports-completion      | Merchant, business, and currency filters; the missing report types; charts; downloads for every report                                                                                 | rules-completion, budgeting-completion, bills-and-cash-flow, goals-and-loans, investments-completion, business-completion |
+| dashboard               | The dashboard page                                                                                                                                                                     | notifications, budgeting-completion, bills-and-cash-flow, goals-and-loans, net-worth, health-score-completion, assistant-models |
+| onboarding              | The eleven onboarding steps, each skippable                                                                                                                                            | import-completion, budgeting-completion, bills-and-cash-flow, goals-and-loans                                        |
+| api-expansion           | Public API beyond the ledger, webhook event log, `docs/api/API.md`                                                                                                                     | every completion module above                                                                                        |
+| release-hardening       | Accessibility, security, and end-to-end checks across the new screens in both themes; documentation brought back in line with the code                                                 | every module above                                                                                                   |
+
+Build order:  
+`design-system` → `app-shell` → `admin-access`, `notifications`, `fx-auto-rates`, `public-website` → `ledger-completion` → `attachments`, `rules-completion`, `import-completion`, `budgeting-completion`, `bills-and-cash-flow`, `goals-and-loans`, `investments-completion`, `business-completion`, `settings`, `offline-drafts` → `life-planning`, `net-worth`, `household-completion`, `health-score-completion`, `assistant-models`, `admin-console` → `reports-completion`, `dashboard`, `onboarding` → `api-expansion` → `release-hardening`
+
+### Still out of V2
+
+- Outbound mail: verification mail, emailed invitations, email and push alerts, invoice and report emails. No free way to mail other people exists without an owned domain.
+- Live share prices and news, bank aggregation, and the D3 services. No free, licensed source was found.
+- Built-in tax rates for 2026/2027. The rates are unverified; estimates use the rate table the user enters.
+- PDF statement import, until a trial on real statements shows that extraction is reliable.
+- Admitting anyone other than the owner in production, through an access request or a household invitation, until the legal review is done. The code is built and stays switched off.
+- Deployment, until it is authorised.
+
+### Local demo account
+
+Approved 2026-12-29. A local demo account with sample data is used to check the interface. It is not a V2 module. Its files and credentials live under `data/demo/`, which git already ignores. The account is never mixed into a real workspace, and nothing about it is committed. It is created when the first module that needs a signed-in check begins.

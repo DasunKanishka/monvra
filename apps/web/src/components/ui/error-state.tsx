@@ -7,10 +7,12 @@ export function ErrorState({ title, description }: ErrorStateProps) {
   return (
     <section
       role="alert"
-      className="rounded-[var(--radius-control)] border border-line bg-surface p-6"
+      className="rounded border border-error bg-surface p-gutter-md sm:p-gutter-lg"
     >
-      <h2 className="font-serif text-2xl text-ink">{title}</h2>
-      <p className="mt-2 max-w-xl text-muted">{description}</p>
+      <h2 className="font-serif text-headline-lg text-on-surface">{title}</h2>
+      <p className="mt-gutter-sm max-w-xl text-body-lg text-on-surface-variant">
+        {description}
+      </p>
     </section>
   );
 }
