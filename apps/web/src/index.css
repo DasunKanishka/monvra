@@ -248,6 +248,12 @@ textarea {
   border-color: var(--color-outline);
 }
 
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
 nav[aria-label='Primary'] a {
   display: flex;
   align-items: center;
@@ -261,6 +267,8 @@ main input[type='radio'] {
   flex-shrink: 0;
 }
 
-main label:has(> input[type='checkbox']) {
-  min-height: 1.5rem;
+@layer base {
+  main label:has(> input[type='checkbox']) {
+    min-height: 1.5rem;
+  }
 }
