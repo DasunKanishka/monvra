@@ -167,7 +167,7 @@ describe('base controls', () => {
     );
     expect(
       screen.getByRole('heading', { name: 'No workspace yet' }),
-    ).toBeInTheDocument();
+    ).toHaveClass('text-headline-lg', 'text-on-surface');
 
     rerender(
       <ErrorState
@@ -176,5 +176,6 @@ describe('base controls', () => {
       />,
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Health check failed');
+    expect(screen.getByRole('alert')).toHaveClass('border-error');
   });
 });
