@@ -78,7 +78,7 @@ API logs are JSON. Keys matching authorization, cookie, password, secret, token,
 
 ## Dependencies
 
-Application packages are pinned and must remain compatible with `AGPL-3.0-or-later`. Runtime licences checked at implementation include React MIT, Tailwind MIT, Vite MIT, `vite-plugin-pwa` MIT, Better Auth MIT, `@better-auth/passkey` MIT, `qrcode` MIT, Inter and Playfair Display OFL-1.1. Playwright is Apache-2.0. PDFKit and ExcelJS are MIT. Noto Sans Sinhala and Noto Sans Tamil are OFL-1.1. See `docs/research/REPORT-DOWNLOAD-LIBRARIES.md` for transitive licences and audit findings. axe-core is MPL-2.0 and is a development dependency.
+Application packages are pinned and must remain compatible with `AGPL-3.0-or-later`. Runtime licences checked at implementation include React MIT, Tailwind MIT, Vite MIT, `vite-plugin-pwa` MIT, Better Auth MIT, `@better-auth/passkey` MIT, `qrcode` MIT, Inter, Playfair Display, and Source Code Pro OFL-1.1. Playwright is Apache-2.0. PDFKit and ExcelJS are MIT. Noto Sans Sinhala and Noto Sans Tamil are OFL-1.1. See `docs/research/REPORT-DOWNLOAD-LIBRARIES.md` for transitive licences and audit findings. axe-core is MPL-2.0 and is a development dependency.
 
 The web build writes `third-party-notices.txt` with the licence and notice files of every production dependency, and the app links it beside the source offer. A dependency that declares no licence stops the build.
 

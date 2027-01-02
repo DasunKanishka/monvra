@@ -25,6 +25,19 @@ describe('design tokens', () => {
     expect(css).toContain('--radius-control');
     expect(css).toContain('--shadow-none');
   });
+
+  test('sets the mono face to a self-hosted Source Code Pro', () => {
+    const css = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), 'index.css'),
+      'utf8',
+    );
+
+    expect(css).toContain(
+      "@import '@fontsource/source-code-pro/latin-400.css';",
+    );
+    expect(css).toMatch(/--font-mono:\s*'Source Code Pro',/);
+    expect(css).not.toMatch(/https?:\/\//);
+  });
 });
 
 describe('base controls', () => {

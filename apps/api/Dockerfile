@@ -20,6 +20,7 @@ RUN --mount=type=cache,id=monvra-pnpm,target=/pnpm-store \
  && mkdir -p /licenses \
  && cp apps/web/node_modules/@fontsource/inter/LICENSE /licenses/inter-LICENSE \
  && cp apps/web/node_modules/@fontsource/playfair-display/LICENSE /licenses/playfair-display-LICENSE \
+ && cp apps/web/node_modules/@fontsource/source-code-pro/LICENSE /licenses/source-code-pro-LICENSE \
  && cp apps/api/assets/licenses/PostgreSQL-COPYRIGHT.txt /licenses/postgresql-COPYRIGHT \
  && test -s apps/web/dist/third-party-notices.txt \
  && CI=true pnpm install --prod --offline --frozen-lockfile --store-dir /pnpm-store \
