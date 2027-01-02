@@ -209,9 +209,12 @@ main [role='region'] table {
   word-break: normal;
 }
 
-main [role='region'] th,
-main [role='region'] td {
-  padding-right: 0.75rem;
+/* In the base layer so the shared table can set its own cell padding. */
+@layer base {
+  main [role='region'] th,
+  main [role='region'] td {
+    padding-right: 0.75rem;
+  }
 }
 
 main input,
